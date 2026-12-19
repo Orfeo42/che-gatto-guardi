@@ -1,1 +1,60 @@
-# che-gatto-guardi
+# Che gatto guardi
+
+Scheduling and billing for a dog-sitting business. It replaces the WhatsApp chats and the paper agenda: appointments are recorded per dog, pushed to each sitter's Google Calendar, marked done when the work is done, and turned into a monthly statement per customer.
+
+## Status
+
+Design agreed, first implementation not started yet.
+
+## Features (first implementation)
+
+- Customers with one or more addresses; each customer has one or more dogs.
+- Dogs with a photo and a price for each service (walk, daycare, boarding, …); prices keep their history through a `valid_from` date.
+- Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
+- A sitter marks an appointment as done explicitly; an overdue appointment that is still scheduled triggers a notification.
+- Statements per customer and period: one row per done appointment and dog, priced from the per-appointment override or else from the dog's price for that service, with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
+- Two users share all data for now; roles and a customer portal come later.
+
+## Domain model
+
+| Entity | Purpose |
+|---|---|
+| `User` | A sitter using the app; owns the Google Calendar settings that appointments are pushed to. |
+| `Customer` | The person who pays. |
+| `CustomerAddress` | Addresses of a customer, one of them the default. |
+| `Dog` | Belongs to one customer; has a photo. |
+| `Service` | A kind of work and its unit: visit, hour or night. |
+| `DogPrice` | Price of a service for a dog, valid from a date. |
+| `Appointment` | Time, service, assigned user, status (`scheduled`, `done`, `cancelled`, `no_show`) and calendar sync state. |
+| `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, price override and discount. |
+| `Invoice` / `InvoiceRow` | A statement for a customer and period, with a copy of each price it used, so later price changes never alter it. |
+
+Every amount column has a currency column next to it (default `EUR`). Timestamps are stored as `timestamptz` and shown in the time zone set by an environment variable.
+
+## Integrations
+
+Integrations sit behind interfaces, so the first implementation can run without them:
+
+- `CalendarSync`: one-way push of appointments to the assigned user's Google Calendar, through per-user OAuth. Users who pick the same calendar share it.
+- `Notifier`: sends notifications to users; channels will be added as needed.
+- `Storage`: S3-compatible object storage for dog photos.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| API contract | OpenAPI first (`api/openapi.yaml`): Go server generated with `oapi-codegen`, Dart client with `openapi-generator` |
+| Backend | Go |
+| Database | PostgreSQL, queries with `sqlc`, migrations with `goose` |
+| Frontend | Flutter: web and Android first, Windows and Linux later |
+| Authentication | Keycloak (or a similar identity provider), with Google as a login option |
+| File storage | S3-compatible object storage |
+
+## Repository layout (planned)
+
+```text
+api/openapi.yaml   API contract shared by backend and frontend
+backend/           Go service: cmd/, internal/, migrations/
+app/               Flutter application
+compose.yaml       local PostgreSQL and S3-compatible storage
+```
