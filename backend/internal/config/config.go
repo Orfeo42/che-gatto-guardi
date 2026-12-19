@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 )
@@ -16,7 +15,24 @@ const (
 	portBitSize       = 32
 )
 
-var ErrInvalidHealthPort = errors.New("invalid health port")
+var (
+	ErrInvalidHealthPort = errors.New("invalid health port")
+	ErrPortOutOfRange    = errors.New("port out of range")
+)
+
+type ValueError struct {
+	Variable string
+	Value    string
+	Err      error
+}
+
+func (e *ValueError) Error() string {
+	return "invalid configuration value"
+}
+
+func (e *ValueError) Unwrap() error {
+	return e.Err
+}
 
 type Config struct {
 	rawHealthPort string
@@ -35,10 +51,10 @@ func Load() Config {
 func (c *Config) Validate() error {
 	port, err := strconv.ParseInt(c.rawHealthPort, portBase, portBitSize)
 	if err != nil {
-		return fmt.Errorf("%w: %s=%q: %w", ErrInvalidHealthPort, healthPortEnv, c.rawHealthPort, err)
+		return &ValueError{Variable: healthPortEnv, Value: c.rawHealthPort, Err: errors.Join(ErrInvalidHealthPort, err)}
 	}
 	if port < minPort || port > maxPort {
-		return fmt.Errorf("%w: %s=%d out of range %d-%d", ErrInvalidHealthPort, healthPortEnv, port, minPort, maxPort)
+		return &ValueError{Variable: healthPortEnv, Value: c.rawHealthPort, Err: errors.Join(ErrInvalidHealthPort, ErrPortOutOfRange)}
 	}
 	c.healthPort = int(port)
 

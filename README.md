@@ -63,11 +63,10 @@ compose.yaml       local PostgreSQL and S3-compatible storage
 
 Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint.
 
-Setup: `cp .env.example .env`, then `just up` to start the local stack, then `just migrate` to apply the database migrations.
+Setup: `cp .env.example .env`, then `just up` to start the local stack.
 
 - `just up`: starts PostgreSQL and Garage with Docker Compose and prepares the Garage layout, access key and bucket.
 - `just down`: stops the local stack.
-- `just migrate`: applies the goose migrations in `backend/migrations` to the local database.
 - `just test`: runs the backend tests (`go test -short`) and the Flutter tests.
 - `just lint`: runs golangci-lint on the backend and `flutter analyze` on the app.
 - `just garage-bootstrap`: creates the Garage layout, access key and bucket if they are missing; `just up` already runs it.

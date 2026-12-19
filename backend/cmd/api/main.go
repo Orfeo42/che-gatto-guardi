@@ -25,7 +25,12 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	if err := run(); err != nil {
-		slog.ErrorContext(context.Background(), "api stopped with error", slog.Any("error", err))
+		attrs := []slog.Attr{slog.Any("error", err)}
+		var valueErr *config.ValueError
+		if errors.As(err, &valueErr) {
+			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value))
+		}
+		slog.LogAttrs(context.Background(), slog.LevelError, "api stopped with error", attrs...)
 		os.Exit(1)
 	}
 }

@@ -58,18 +58,6 @@ garage-bootstrap:
 
     "${garage[@]}" bucket allow --read --write --key "${access_key_id}" "${bucket}"
 
-migrate: check-env
-    #!/usr/bin/env bash
-    set -euo pipefail
-    host="{{ env('POSTGRES_HOST') }}"
-    port="{{ env('POSTGRES_PORT') }}"
-    user="{{ env('POSTGRES_USER') }}"
-    password="{{ env('POSTGRES_PASSWORD') }}"
-    database="{{ env('POSTGRES_DB') }}"
-    connection="host=${host} port=${port} user=${user} password=${password} dbname=${database} sslmode=disable"
-    cd backend
-    go tool goose -dir migrations postgres "${connection}" up
-
 test: test-backend test-app
 
 [working-directory: 'backend']
