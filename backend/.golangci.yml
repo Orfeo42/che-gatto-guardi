@@ -1,0 +1,66 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - revive
+    - gocritic
+    - errorlint
+    - mnd
+    - sloglint
+    - forbidigo
+    - nonamedreturns
+  settings:
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: increment-decrement
+        - name: var-naming
+        - name: var-declaration
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: indent-error-flow
+        - name: errorf
+        - name: empty-block
+        - name: superfluous-else
+        - name: unused-parameter
+        - name: unreachable-code
+        - name: redefines-builtin-id
+    gocritic:
+      enabled-checks:
+        - ruleguard
+      settings:
+        ruleguard:
+          rules: "${base-path}/rules/rules.go"
+    forbidigo:
+      forbid:
+        - pattern: '^fmt\.(Print|Println|Printf)$'
+          msg: use log/slog
+        - pattern: '^log\.'
+          msg: use log/slog
+        - pattern: '^os\.(Getenv|LookupEnv)$'
+          msg: only internal/config reads the environment
+    sloglint:
+      no-mixed-args: true
+      kv-only: false
+      attr-only: true
+      context: all
+      static-msg: true
+  exclusions:
+    rules:
+      - path: ^internal/config/
+        linters:
+          - forbidigo
+        text: only internal/config reads the environment
