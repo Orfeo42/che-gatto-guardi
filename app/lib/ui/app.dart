@@ -3,10 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories.dart';
 import '../l10n/app_localizations.dart';
+import 'core/app_theme.dart';
 import 'router.dart';
 import 'shell/shell_view_model.dart';
-
-const seedColor = Colors.teal;
 
 class App extends StatefulWidget {
   const App({
@@ -38,7 +37,9 @@ class _AppState extends State<App> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: seedColor)),
+      theme: buildLightTheme(),
+      darkTheme: buildDarkTheme(),
+      themeMode: ThemeMode.system,
       routerConfig: _router,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: const [Locale('it'), Locale('en')],
