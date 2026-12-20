@@ -34,4 +34,17 @@ void main() {
       1,
     );
   });
+
+  test('monthStart and monthEnd bound the month', () {
+    expect(monthStart(DateTime(2026, 11, 17, _lateHour)), DateTime(2026, 11));
+    expect(monthEnd(DateTime(2026, 11, 17)), DateTime(2026, 11, 30));
+    expect(monthEnd(DateTime(2026, 12, 1)), DateTime(2026, 12, 31));
+    expect(monthEnd(DateTime(2028, 2, 10)), DateTime(2028, 2, 29));
+  });
+
+  test('addMonths moves to the first of the month across years', () {
+    expect(addMonths(DateTime(2026, 12, 20), 1), DateTime(2027));
+    expect(addMonths(DateTime(2027, 1, 31), -1), DateTime(2026, 12));
+    expect(addMonths(DateTime(2026, 3, 31), -1), DateTime(2026, 2));
+  });
 }

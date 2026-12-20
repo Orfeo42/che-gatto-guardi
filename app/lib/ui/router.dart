@@ -10,7 +10,9 @@ import 'customers/customer_detail_screen.dart';
 import 'customers/customer_list_screen.dart';
 import 'destination.dart';
 import 'dogs/dog_detail_screen.dart';
-import 'placeholder_page.dart';
+import 'invoices/invoice_detail_screen.dart';
+import 'invoices/invoice_list_screen.dart';
+import 'invoices/invoice_paths.dart';
 import 'services/service_list_screen.dart';
 import 'shell/shell_screen.dart';
 import 'shell/shell_view_model.dart';
@@ -45,7 +47,10 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                     Destination.services => ServiceListScreen(
                       repository: repositories.services,
                     ),
-                    _ => PlaceholderPage(destination: destination),
+                    Destination.invoices => InvoiceListScreen(
+                      invoices: repositories.invoices,
+                      customers: repositories.customers,
+                    ),
                   },
                   routes: [
                     if (destination == Destination.agenda) ...[
@@ -97,6 +102,21 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                         ],
                       ),
                     ],
+                    if (destination == Destination.invoices)
+                      GoRoute(
+                        path: ':$invoiceIdParameter',
+                        builder: (context, state) {
+                          final invoiceId =
+                              state.pathParameters[invoiceIdParameter]!;
+                          return InvoiceDetailScreen(
+                            key: ValueKey(invoiceId),
+                            invoiceId: invoiceId,
+                            invoices: repositories.invoices,
+                            customers: repositories.customers,
+                            dogs: repositories.dogs,
+                          );
+                        },
+                      ),
                     if (destination == Destination.customers)
                       GoRoute(
                         path: ':$customerIdParameter',

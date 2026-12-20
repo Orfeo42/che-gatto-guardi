@@ -5,7 +5,6 @@
   "destinationCustomers": "Clienti",
   "destinationServices": "Servizi",
   "destinationInvoices": "Fatture",
-  "comingSoon": "In arrivo",
   "loadAppError": "Impossibile caricare i dati dell'app",
   "retry": "Riprova",
   "failureValidation": "I dati inseriti non sono validi",
@@ -195,5 +194,111 @@
         "type": "String"
       }
     }
-  }
+  },
+  "invoiceNew": "Genera fattura",
+  "invoiceCustomer": "Cliente",
+  "invoiceChooseCustomer": "Scegli un cliente",
+  "invoiceClearCustomer": "Rimuovi filtro cliente",
+  "invoicePeriodMonth": "Mese",
+  "invoicePeriodRange": "Intervallo",
+  "invoiceGenerate": "Genera",
+  "invoiceGenerateInvalid": "Impossibile generare: non c'è nulla da fatturare nel periodo, manca un prezzo o una valuta non corrisponde",
+  "invoiceGenerateConflict": "Alcuni appuntamenti sono stati fatturati nel frattempo: riprova",
+  "invoiceRangeInverted": "La data di fine è prima della data di inizio",
+  "invoiceUpdateInvalid": "Lo sconto supera l'importo a cui si applica, oppure è indicato un motivo senza sconto",
+  "invoiceNotDraft": "Solo una bozza può essere modificata: ricarica la fattura",
+  "invoiceStatusDraft": "Bozza",
+  "invoiceStatusSent": "Inviata",
+  "invoiceStatusPaid": "Pagata",
+  "invoiceFilterAll": "Tutte",
+  "invoicesEmpty": "Nessuna fattura",
+  "invoiceCreatedOn": "Creata il {date}",
+  "@invoiceCreatedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceSentOn": "Inviata il {date}",
+  "@invoiceSentOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "invoicePaidOn": "Pagata il {date}",
+  "@invoicePaidOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceRows": "Righe",
+  "invoiceRowQuantity": "{qty} {unit} × {price}",
+  "@invoiceRowQuantity": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "invoicePriceSourceOverride": "Prezzo fisso",
+  "invoicePriceSourceList": "Listino",
+  "invoiceSubtotal": "Subtotale",
+  "invoiceDiscount": "Sconto",
+  "invoiceDiscountPercentLine": "Sconto ({percent})",
+  "@invoiceDiscountPercentLine": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceDiscountReason": "Motivo: {reason}",
+  "@invoiceDiscountReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceTotal": "Totale",
+  "invoiceEditRowDiscount": "Modifica sconto",
+  "invoiceRemoveRow": "Rimuovi riga",
+  "invoiceRemoveRowConfirm": "Rimuovere questa riga? Il suo appuntamento potrà essere fatturato di nuovo.",
+  "invoiceLastRowHint": "L'ultima riga non può essere rimossa: elimina la bozza",
+  "invoiceRowConflict": "La riga non può essere rimossa: la fattura non è più una bozza oppure è l'ultima riga (elimina la bozza)",
+  "invoiceGlobalDiscount": "Sconto complessivo",
+  "invoiceDiscountNone": "Nessuno sconto",
+  "invoiceDiscountKindPercent": "Percentuale",
+  "invoiceDiscountKindAmount": "Importo",
+  "invoiceDiscountPercentField": "Percentuale (0-100)",
+  "invoiceDiscountReasonField": "Motivo",
+  "errorPercent": "Inserisci una percentuale tra 0 e 100, come 12,5",
+  "errorDiscountTooHigh": "Lo sconto non può superare {amount}",
+  "@errorDiscountTooHigh": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "errorReasonNeedsDiscount": "Il motivo richiede uno sconto",
+  "invoiceDelete": "Elimina bozza",
+  "invoiceDeleteConfirm": "Eliminare questa bozza? I suoi appuntamenti potranno essere fatturati di nuovo.",
+  "invoiceSend": "Segna come inviata",
+  "invoiceSendConfirm": "Segnare questa fattura come inviata? Non potrà più essere modificata.",
+  "invoicePay": "Segna come pagata",
+  "invoicePayConfirm": "Segnare questa fattura come pagata?",
+  "serviceBillingStep": "Passo di fatturazione (minuti)",
+  "errorBillingStep": "Inserisci un numero intero da 1 a 1440"
 }

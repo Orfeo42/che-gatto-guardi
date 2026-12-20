@@ -13,3 +13,10 @@ int calendarDaysBetween(DateTime from, DateTime to) => DateTime.utc(
   to.month,
   to.day,
 ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+
+DateTime monthStart(DateTime date) => DateTime(date.year, date.month);
+
+DateTime monthEnd(DateTime date) => DateTime(date.year, date.month + 1, 0);
+
+DateTime addMonths(DateTime date, int months) =>
+    DateTime(date.year, date.month + months);

@@ -5,7 +5,6 @@
   "destinationCustomers": "Customers",
   "destinationServices": "Services",
   "destinationInvoices": "Invoices",
-  "comingSoon": "Coming soon",
   "loadAppError": "Unable to load the app data",
   "retry": "Retry",
   "failureValidation": "The data entered is not valid",
@@ -122,5 +121,111 @@
   "appointmentDiscountLine": "Discount: {amount}",
   "appointmentPriceOverrideField": "Fixed price ({currency})",
   "appointmentDiscountField": "Discount ({currency})",
-  "appointmentNewAddressChosen": "New: {label}"
+  "appointmentNewAddressChosen": "New: {label}",
+  "invoiceNew": "Generate invoice",
+  "invoiceCustomer": "Customer",
+  "invoiceChooseCustomer": "Choose a customer",
+  "invoiceClearCustomer": "Remove customer filter",
+  "invoicePeriodMonth": "Month",
+  "invoicePeriodRange": "Custom range",
+  "invoiceGenerate": "Generate",
+  "invoiceGenerateInvalid": "Nothing to generate: there is nothing to bill in this period, a price is missing or a currency does not match",
+  "invoiceGenerateConflict": "Some appointments were billed in the meantime: try again",
+  "invoiceRangeInverted": "The end date is before the start date",
+  "invoiceUpdateInvalid": "The discount is larger than the amount it applies to, or a reason was given without a discount",
+  "invoiceNotDraft": "Only a draft can be changed: reload the invoice",
+  "invoiceStatusDraft": "Draft",
+  "invoiceStatusSent": "Sent",
+  "invoiceStatusPaid": "Paid",
+  "invoiceFilterAll": "All",
+  "invoicesEmpty": "No invoices",
+  "invoiceCreatedOn": "Created {date}",
+  "@invoiceCreatedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceSentOn": "Sent {date}",
+  "@invoiceSentOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "invoicePaidOn": "Paid {date}",
+  "@invoicePaidOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceRows": "Rows",
+  "invoiceRowQuantity": "{qty} {unit} × {price}",
+  "@invoiceRowQuantity": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "invoicePriceSourceOverride": "Fixed price",
+  "invoicePriceSourceList": "Price list",
+  "invoiceSubtotal": "Subtotal",
+  "invoiceDiscount": "Discount",
+  "invoiceDiscountPercentLine": "Discount ({percent})",
+  "@invoiceDiscountPercentLine": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceDiscountReason": "Reason: {reason}",
+  "@invoiceDiscountReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "invoiceTotal": "Total",
+  "invoiceEditRowDiscount": "Edit discount",
+  "invoiceRemoveRow": "Remove row",
+  "invoiceRemoveRowConfirm": "Remove this row? Its appointment can be billed again.",
+  "invoiceLastRowHint": "The last row cannot be removed: delete the draft instead",
+  "invoiceRowConflict": "The row cannot be removed: the invoice is no longer a draft or this is its last row (delete the draft instead)",
+  "invoiceGlobalDiscount": "Global discount",
+  "invoiceDiscountNone": "No discount",
+  "invoiceDiscountKindPercent": "Percent",
+  "invoiceDiscountKindAmount": "Amount",
+  "invoiceDiscountPercentField": "Percent (0-100)",
+  "invoiceDiscountReasonField": "Reason",
+  "errorPercent": "Enter a percentage between 0 and 100, like 12.5",
+  "errorDiscountTooHigh": "The discount cannot exceed {amount}",
+  "@errorDiscountTooHigh": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "errorReasonNeedsDiscount": "A reason needs a discount",
+  "invoiceDelete": "Delete draft",
+  "invoiceDeleteConfirm": "Delete this draft? Its appointments can be billed again.",
+  "invoiceSend": "Mark as sent",
+  "invoiceSendConfirm": "Mark this invoice as sent? It can no longer be edited.",
+  "invoicePay": "Mark as paid",
+  "invoicePayConfirm": "Mark this invoice as paid?",
+  "serviceBillingStep": "Billing step (minutes)",
+  "errorBillingStep": "Enter a whole number from 1 to 1440"
 }

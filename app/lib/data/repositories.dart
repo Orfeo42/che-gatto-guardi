@@ -2,6 +2,7 @@ import 'address_repository.dart';
 import 'appointment_repository.dart';
 import 'customer_repository.dart';
 import 'dog_repository.dart';
+import 'invoice_repository.dart';
 import 'price_repository.dart';
 import 'service_repository.dart';
 import 'settings_repository.dart';
@@ -15,6 +16,7 @@ class Repositories {
     required this.services,
     required this.prices,
     required this.appointments,
+    required this.invoices,
     required this.users,
     required this.settings,
   });
@@ -25,6 +27,7 @@ class Repositories {
   final ServiceRepository services;
   final PriceRepository prices;
   final AppointmentRepository appointments;
+  final InvoiceRepository invoices;
   final UserRepository users;
   final SettingsRepository settings;
 }

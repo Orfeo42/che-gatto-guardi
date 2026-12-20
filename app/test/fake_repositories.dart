@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cgg_api/generated/exports.dart';
@@ -6,6 +7,7 @@ import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/data/appointment_repository.dart';
 import 'package:che_gatto_guardi/data/customer_repository.dart';
 import 'package:che_gatto_guardi/data/dog_repository.dart';
+import 'package:che_gatto_guardi/data/invoice_repository.dart';
 import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
@@ -106,6 +108,7 @@ class FakeCustomerRepository implements CustomerRepository {
   final queries = <String?>[];
   final offsets = <int>[];
   final limits = <int>[];
+  final fetched = <String>[];
   final created = <CustomerInput>[];
   final updated = <CustomerInput>[];
   final deleted = <String>[];
@@ -132,6 +135,7 @@ class FakeCustomerRepository implements CustomerRepository {
   @override
   Future<Customer> get(String id) async {
     _check();
+    fetched.add(id);
     return customers.firstWhere(
       (customer) => customer.id == id,
       orElse: () => customerOne,
@@ -215,6 +219,8 @@ class FakeAddressRepository implements AddressRepository {
 class FakeDogRepository implements DogRepository {
   Dog dog = dogOne;
   List<Dog> dogs = [dogOne, dogWithoutPhoto];
+  Map<String, Dog> dogsById = {};
+  final fetched = <String>[];
   ApiFailure? failure;
   final created = <DogInput>[];
   final updated = <DogInput>[];
@@ -237,7 +243,8 @@ class FakeDogRepository implements DogRepository {
   @override
   Future<Dog> get(String id) async {
     _check();
-    return dog;
+    fetched.add(id);
+    return dogsById[id] ?? dog;
   }
 
   @override
@@ -526,6 +533,237 @@ class FakeAppointmentRepository implements AppointmentRepository {
   }
 }
 
+const invoiceCurrency = 'EUR';
+const firstRowAmountMinor = 2500;
+const secondRowAmountMinor = 1250;
+
+Money invoiceMoney(int amountMinor) =>
+    Money(amountMinor: amountMinor, currency: invoiceCurrency);
+
+InvoiceRow buildInvoiceRow({
+  String id = 'row-1',
+  String rowDogId = dogId,
+  int amountMinor = firstRowAmountMinor,
+  int? discountMinor,
+  PriceSource priceSource = PriceSource.list,
+}) {
+  return InvoiceRow(
+    id: id,
+    appointmentId: 'appointment-$id',
+    dogId: rowDogId,
+    serviceDate: '2026-11-10',
+    serviceName: 'Walk',
+    unit: ServiceUnit.hour,
+    qty: const Quantity('1.25'),
+    unitPrice: invoiceMoney(2000),
+    priceSource: priceSource,
+    discount: discountMinor == null
+        ? null
+        : InvoiceRowDiscount(
+            amountMinor: discountMinor,
+            currency: invoiceCurrency,
+          ),
+    amount: invoiceMoney(amountMinor),
+  );
+}
+
+Invoice buildInvoice({
+  String id = 'invoice-1',
+  String invoiceCustomerId = customerId,
+  InvoiceStatus status = InvoiceStatus.draft,
+  List<InvoiceRow>? rows,
+  Discount? discount,
+  int discountMinor = 0,
+  String? discountReason,
+  String periodFrom = '2026-11-01',
+  String periodTo = '2026-11-30',
+}) {
+  final invoiceRows =
+      rows ??
+      [
+        buildInvoiceRow(),
+        buildInvoiceRow(
+          id: 'row-2',
+          rowDogId: 'dog-2',
+          amountMinor: secondRowAmountMinor,
+        ),
+      ];
+  final subtotal = invoiceRows.fold<int>(
+    0,
+    (sum, row) => sum + row.amount.amountMinor,
+  );
+  return Invoice(
+    id: id,
+    customerId: invoiceCustomerId,
+    periodFrom: periodFrom,
+    periodTo: periodTo,
+    subtotal: invoiceMoney(subtotal),
+    discount: discount,
+    discountReason: discountReason,
+    total: invoiceMoney(subtotal - discountMinor),
+    status: status,
+    createdAt: DateTime.utc(2026, 12),
+    sentAt: status == InvoiceStatus.draft ? null : DateTime.utc(2026, 12, 2),
+    paidAt: status == InvoiceStatus.paid ? DateTime.utc(2026, 12, 3) : null,
+    rows: invoiceRows,
+  );
+}
+
+class InvoiceListCall {
+  const InvoiceListCall({this.customerId, this.status});
+
+  final String? customerId;
+  final InvoiceStatus? status;
+}
+
+class FakeInvoiceRepository implements InvoiceRepository {
+  List<Invoice> invoices = [];
+  Invoice? generateResult;
+  ApiFailure? failure;
+  ApiFailure? listFailure;
+  ApiFailure? writeFailure;
+  String? failureDetail;
+  final listCalls = <InvoiceListCall>[];
+  final generated = <InvoiceGenerateInput>[];
+  final updated = <InvoiceUpdateInput>[];
+  final sentIds = <String>[];
+  final paidIds = <String>[];
+  final deleted = <String>[];
+  final removedRows = <String>[];
+  Completer<void>? sendGate;
+
+  void _check() {
+    if (failure != null) {
+      throw ApiException(failure!, detail: failureDetail);
+    }
+  }
+
+  void _checkWrite() {
+    if (writeFailure != null) {
+      throw ApiException(writeFailure!);
+    }
+  }
+
+  Invoice _find(String id) {
+    _check();
+    return invoices.firstWhere(
+      (invoice) => invoice.id == id,
+      orElse: () => throw const ApiException(ApiFailure.notFound),
+    );
+  }
+
+  Invoice _replace(Invoice changed) {
+    invoices = [
+      for (final invoice in invoices)
+        if (invoice.id == changed.id) changed else invoice,
+    ];
+    return changed;
+  }
+
+  @override
+  Future<List<Invoice>> list({
+    String? customerId,
+    InvoiceStatus? status,
+  }) async {
+    listCalls.add(InvoiceListCall(customerId: customerId, status: status));
+    if (listFailure != null) {
+      throw ApiException(listFailure!);
+    }
+    _check();
+    return [
+      for (final invoice in invoices)
+        if ((customerId == null || invoice.customerId == customerId) &&
+            (status == null || invoice.status == status))
+          invoice,
+    ];
+  }
+
+  @override
+  Future<Invoice> get(String id) async => _find(id);
+
+  @override
+  Future<Invoice> generate(InvoiceGenerateInput input) async {
+    _check();
+    generated.add(input);
+    final invoice =
+        generateResult ??
+        buildInvoice(
+          invoiceCustomerId: input.customerId,
+          periodFrom: input.periodFrom,
+          periodTo: input.periodTo,
+        );
+    invoices = [...invoices, invoice];
+    return invoice;
+  }
+
+  @override
+  Future<Invoice> update(String id, InvoiceUpdateInput input) async {
+    _checkWrite();
+    final invoice = _find(id);
+    updated.add(input);
+    return invoice;
+  }
+
+  @override
+  Future<Invoice> send(String id) async {
+    _checkWrite();
+    final invoice = _find(id);
+    await sendGate?.future;
+    sentIds.add(id);
+    return _replace(
+      buildInvoice(
+        id: id,
+        invoiceCustomerId: invoice.customerId,
+        status: InvoiceStatus.sent,
+        rows: invoice.rows,
+      ),
+    );
+  }
+
+  @override
+  Future<Invoice> pay(String id) async {
+    _checkWrite();
+    final invoice = _find(id);
+    paidIds.add(id);
+    return _replace(
+      buildInvoice(
+        id: id,
+        invoiceCustomerId: invoice.customerId,
+        status: InvoiceStatus.paid,
+        rows: invoice.rows,
+      ),
+    );
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    _checkWrite();
+    _find(id);
+    deleted.add(id);
+    invoices = [
+      for (final invoice in invoices)
+        if (invoice.id != id) invoice,
+    ];
+  }
+
+  @override
+  Future<Invoice> deleteRow(String id, String rowId) async {
+    _checkWrite();
+    final invoice = _find(id);
+    removedRows.add(rowId);
+    return _replace(
+      buildInvoice(
+        id: id,
+        invoiceCustomerId: invoice.customerId,
+        rows: [
+          for (final row in invoice.rows)
+            if (row.id != rowId) row,
+        ],
+      ),
+    );
+  }
+}
+
 class FakeRepositories {
   final customers = FakeCustomerRepository();
   final addresses = FakeAddressRepository();
@@ -533,6 +771,7 @@ class FakeRepositories {
   final services = FakeServiceRepository();
   final prices = FakePriceRepository();
   final appointments = FakeAppointmentRepository();
+  final invoices = FakeInvoiceRepository();
   final users = FakeUserRepository();
   final settings = FakeSettingsRepository();
 
@@ -543,6 +782,7 @@ class FakeRepositories {
     services: services,
     prices: prices,
     appointments: appointments,
+    invoices: invoices,
     users: users,
     settings: settings,
   );

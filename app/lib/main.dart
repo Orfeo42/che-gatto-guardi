@@ -9,6 +9,7 @@ import 'data/address_repository.dart';
 import 'data/appointment_repository.dart';
 import 'data/customer_repository.dart';
 import 'data/dog_repository.dart';
+import 'data/invoice_repository.dart';
 import 'data/price_repository.dart';
 import 'data/repositories.dart';
 import 'data/service_repository.dart';
@@ -29,6 +30,7 @@ void main() {
     services: ApiServiceRepository(ServicesClient(dio)),
     prices: ApiPriceRepository(PricesClient(dio)),
     appointments: ApiAppointmentRepository(AppointmentsClient(dio)),
+    invoices: ApiInvoiceRepository(InvoicesClient(dio)),
     users: users,
     settings: settings,
   );
