@@ -12,7 +12,7 @@ class FakeUserRepository implements UserRepository {
   Future<User> me() async {
     calls++;
     if (failing) {
-      throw const ApiException();
+      throw const ApiException(ApiFailure.network);
     }
     return const User(
       id: 'user-id',

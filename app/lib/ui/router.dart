@@ -1,11 +1,20 @@
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../data/repositories.dart';
+import 'customers/customer_detail_screen.dart';
+import 'customers/customer_list_screen.dart';
 import 'destination.dart';
+import 'dogs/dog_detail_screen.dart';
 import 'placeholder_page.dart';
+import 'services/service_list_screen.dart';
 import 'shell/shell_screen.dart';
 import 'shell/shell_view_model.dart';
 
-GoRouter buildRouter(ShellViewModel shellViewModel) {
+const customerIdParameter = 'customerId';
+const dogIdParameter = 'dogId';
+
+GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
   return GoRouter(
     initialLocation: Destination.agenda.path,
     routes: [
@@ -20,8 +29,48 @@ GoRouter buildRouter(ShellViewModel shellViewModel) {
               routes: [
                 GoRoute(
                   path: destination.path,
-                  builder: (context, state) =>
-                      PlaceholderPage(destination: destination),
+                  builder: (context, state) => switch (destination) {
+                    Destination.customers => CustomerListScreen(
+                      repository: repositories.customers,
+                    ),
+                    Destination.services => ServiceListScreen(
+                      repository: repositories.services,
+                    ),
+                    _ => PlaceholderPage(destination: destination),
+                  },
+                  routes: [
+                    if (destination == Destination.customers)
+                      GoRoute(
+                        path: ':$customerIdParameter',
+                        builder: (context, state) {
+                          final customerId =
+                              state.pathParameters[customerIdParameter]!;
+                          return CustomerDetailScreen(
+                            key: ValueKey(customerId),
+                            customerId: customerId,
+                            customers: repositories.customers,
+                            addresses: repositories.addresses,
+                            dogs: repositories.dogs,
+                          );
+                        },
+                        routes: [
+                          GoRoute(
+                            path: 'dogs/:$dogIdParameter',
+                            builder: (context, state) {
+                              final dogId =
+                                  state.pathParameters[dogIdParameter]!;
+                              return DogDetailScreen(
+                                key: ValueKey(dogId),
+                                dogId: dogId,
+                                dogs: repositories.dogs,
+                                prices: repositories.prices,
+                                services: repositories.services,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ],
             ),

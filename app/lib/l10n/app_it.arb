@@ -7,5 +7,96 @@
   "destinationInvoices": "Fatture",
   "comingSoon": "In arrivo",
   "loadUserError": "Impossibile caricare l'utente",
-  "retry": "Riprova"
+  "retry": "Riprova",
+  "failureValidation": "I dati inseriti non sono validi",
+  "failureNotFound": "L'elemento non esiste più",
+  "failureConflict": "Conflitto con i dati esistenti: il nome è già in uso o l'elemento è ancora utilizzato",
+  "failureTooLarge": "La foto è troppo grande (massimo 5 MiB)",
+  "failureUnsupportedMedia": "Formato foto non supportato (usa JPEG, PNG o WebP)",
+  "failureInvalid": "Questa modifica non è consentita",
+  "failureServer": "Errore del server, riprova più tardi",
+  "failureNetwork": "Impossibile raggiungere il server",
+  "add": "Aggiungi",
+  "edit": "Modifica",
+  "delete": "Elimina",
+  "cancel": "Annulla",
+  "save": "Salva",
+  "back": "Indietro",
+  "loadMore": "Carica altri",
+  "deleteConfirm": "Eliminare {name}?",
+  "errorRequired": "Obbligatorio",
+  "errorTooLong": "Al massimo {max} caratteri",
+  "errorEmail": "Inserisci un indirizzo email valido",
+  "errorAmount": "Inserisci un importo come 12,50",
+  "customersSearch": "Cerca clienti",
+  "customersEmpty": "Nessun cliente trovato",
+  "customerNew": "Nuovo cliente",
+  "customerEdit": "Modifica cliente",
+  "fieldName": "Nome",
+  "fieldPhone": "Telefono",
+  "fieldEmail": "Email",
+  "fieldNotes": "Note",
+  "fieldBreed": "Razza",
+  "fieldLabel": "Etichetta",
+  "fieldStreet": "Via",
+  "fieldCity": "Città",
+  "fieldZip": "CAP",
+  "addressesSection": "Indirizzi",
+  "addressesEmpty": "Nessun indirizzo",
+  "addressNew": "Nuovo indirizzo",
+  "addressEdit": "Modifica indirizzo",
+  "defaultAddress": "Predefinito",
+  "makeDefault": "Rendi predefinito",
+  "dogsSection": "Cani",
+  "dogsEmpty": "Nessun cane",
+  "dogNew": "Nuovo cane",
+  "dogEdit": "Modifica cane",
+  "photoGallery": "Scegli foto",
+  "photoReplace": "Sostituisci foto",
+  "photoCamera": "Scatta foto",
+  "photoRemove": "Rimuovi foto",
+  "photoReadError": "Impossibile leggere la foto",
+  "pricesSection": "Prezzi",
+  "pricesEmpty": "Nessun prezzo",
+  "priceNew": "Nuovo prezzo",
+  "priceService": "Servizio",
+  "priceAmount": "Importo ({currency})",
+  "priceValidFrom": "Valido dal",
+  "priceFrom": "dal {date}",
+  "servicesEmpty": "Nessun servizio",
+  "priceNoServices": "Nessun servizio: crea prima un servizio nella sezione Servizi",
+  "serviceNew": "Nuovo servizio",
+  "serviceEdit": "Modifica servizio",
+  "serviceUnit": "Unità",
+  "unitVisit": "Visita",
+  "unitHour": "Ora",
+  "unitNight": "Notte",
+  "@deleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@errorTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "@priceAmount": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "@priceFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

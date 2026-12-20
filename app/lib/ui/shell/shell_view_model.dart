@@ -2,10 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/user_repository.dart';
+import '../core/safe_change_notifier.dart';
 
 enum ShellStatus { loading, loaded, error }
 
-class ShellViewModel extends ChangeNotifier {
+class ShellViewModel extends ChangeNotifier with SafeChangeNotifier {
   ShellViewModel(this._userRepository);
 
   final UserRepository _userRepository;
