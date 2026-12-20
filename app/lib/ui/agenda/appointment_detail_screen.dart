@@ -60,22 +60,14 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     super.dispose();
   }
 
-  Future<void> _run(
-    Future<void> Function() action, {
-    String? conflictMessage,
-  }) async {
+  Future<void> _run(Future<void> Function() action) async {
     try {
       await action();
     } on ApiException catch (error) {
       if (!mounted) {
         return;
       }
-      if (error.failure == ApiFailure.conflict && conflictMessage != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(conflictMessage)));
-      } else {
-        showFailure(context, error.failure);
-      }
+      showFailure(context, error.failure, code: error.code);
     }
   }
 
@@ -187,21 +179,11 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
             ),
             if (scheduled) ...[
               FilledButton(
-                onPressed: started
-                    ? () => _run(
-                        _viewModel.done,
-                        conflictMessage: l10n.appointmentNotStarted,
-                      )
-                    : null,
+                onPressed: started ? () => _run(_viewModel.done) : null,
                 child: Text(l10n.appointmentDone),
               ),
               OutlinedButton(
-                onPressed: started
-                    ? () => _run(
-                        _viewModel.noShow,
-                        conflictMessage: l10n.appointmentNotStarted,
-                      )
-                    : null,
+                onPressed: started ? () => _run(_viewModel.noShow) : null,
                 child: Text(l10n.appointmentNoShow),
               ),
               OutlinedButton(
@@ -210,10 +192,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
               ),
             ] else
               FilledButton(
-                onPressed: () => _run(
-                  _viewModel.reopen,
-                  conflictMessage: l10n.appointmentInvoiced,
-                ),
+                onPressed: () => _run(_viewModel.reopen),
                 child: Text(l10n.appointmentReopen),
               ),
           ],

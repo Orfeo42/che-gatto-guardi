@@ -1,10 +1,11 @@
+import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_generate_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
 
-const _failureDetail = 'nothing to bill';
+const _failureCode = ProblemCode.nothingToBill;
 
 void main() {
   late FakeInvoiceRepository invoices;
@@ -110,16 +111,16 @@ void main() {
     ApiFailure.network,
     ApiFailure.server,
   ]) {
-    test('a $failure failure is kept with its detail', () async {
+    test('a $failure failure is kept with its code', () async {
       invoices.failure = failure;
-      invoices.failureDetail = _failureDetail;
+      invoices.failureCode = _failureCode;
       viewModel.setCustomer(customerOne);
 
       final invoice = await viewModel.generate();
 
       expect(invoice, isNull);
       expect(viewModel.error?.failure, failure);
-      expect(viewModel.error?.detail, _failureDetail);
+      expect(viewModel.error?.code, _failureCode);
       expect(viewModel.generating, isFalse);
       expect(viewModel.canGenerate, isTrue);
     });

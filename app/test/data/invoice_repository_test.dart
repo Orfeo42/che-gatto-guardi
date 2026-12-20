@@ -297,14 +297,14 @@ void main() {
       );
     });
 
-    test('an invalid generation keeps the problem detail', () async {
+    test('an invalid generation keeps the problem code', () async {
       final adapter = RecordingAdapter(
         status: 422,
         body: jsonEncode({
           'type': 'about:blank',
           'title': 'Unprocessable Entity',
           'status': 422,
-          'detail': 'nothing to bill',
+          'code': 'nothing_to_bill',
         }),
       );
 
@@ -319,7 +319,7 @@ void main() {
         throwsA(
           isA<ApiException>()
               .having((error) => error.failure, 'failure', ApiFailure.invalid)
-              .having((error) => error.detail, 'detail', 'nothing to bill'),
+              .having((error) => error.code, 'code', ProblemCode.nothingToBill),
         ),
       );
     });

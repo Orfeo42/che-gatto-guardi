@@ -4,7 +4,6 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -78,18 +77,6 @@ class _InvoiceGenerateDialogState extends State<_InvoiceGenerateDialog> {
     if (invoice != null && mounted) {
       Navigator.pop(context, invoice);
     }
-  }
-
-  String _errorText(AppLocalizations l10n, ApiException error) {
-    final detail = error.detail;
-    final message = switch (error.failure) {
-      ApiFailure.invalid => l10n.invoiceGenerateInvalid,
-      ApiFailure.conflict => l10n.invoiceGenerateConflict,
-      _ => error.failure.message(l10n),
-    };
-    return error.failure == ApiFailure.invalid && detail != null
-        ? '$message\n$detail'
-        : message;
   }
 
   @override
@@ -190,7 +177,7 @@ class _InvoiceGenerateDialogState extends State<_InvoiceGenerateDialog> {
                 if (error != null) ...[
                   const SizedBox(height: gap),
                   Text(
-                    _errorText(l10n, error),
+                    error.code?.message(l10n) ?? error.failure.message(l10n),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),

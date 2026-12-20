@@ -11,6 +11,7 @@ import '../../data/invoice_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/confirm_dialog.dart';
 import '../core/date_time_format.dart';
+import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
@@ -18,7 +19,6 @@ import '../core/page_body.dart';
 import '../services/pricing_info_icon.dart';
 import 'invoice_detail_view_model.dart';
 import 'invoice_discount_dialogs.dart';
-import 'invoice_failure.dart';
 import 'invoice_period.dart';
 import 'invoice_status_label.dart';
 
@@ -60,23 +60,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     super.dispose();
   }
 
-  Future<bool> _run(
-    Future<void> Function() action, {
-    String? invalidMessage,
-    String? conflictMessage,
-  }) async {
+  Future<bool> _run(Future<void> Function() action) async {
     try {
       await action();
       return true;
     } on ApiException catch (error) {
       if (mounted) {
-        showInvoiceFailure(
-          context,
-          error,
-          invalidMessage: invalidMessage,
-          conflictMessage:
-              conflictMessage ?? AppLocalizations.of(context).invoiceNotDraft,
-        );
+        showFailure(context, error.failure, code: error.code);
       }
       if (error.failure == ApiFailure.conflict) {
         await _viewModel.load();
@@ -90,10 +80,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (amountMinor == null || !mounted) {
       return;
     }
-    await _run(
-      () => _viewModel.setRowDiscount(row.id, amountMinor),
-      invalidMessage: AppLocalizations.of(context).invoiceUpdateInvalid,
-    );
+    await _run(() => _viewModel.setRowDiscount(row.id, amountMinor));
   }
 
   Future<void> _removeRow(InvoiceRow row) async {
@@ -104,10 +91,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       confirmLabel: l10n.invoiceRemoveRow,
     );
     if (confirmed) {
-      await _run(
-        () => _viewModel.removeRow(row.id),
-        conflictMessage: l10n.invoiceRowConflict,
-      );
+      await _run(() => _viewModel.removeRow(row.id));
     }
   }
 
@@ -116,10 +100,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (input == null || !mounted) {
       return;
     }
-    await _run(
-      () => _viewModel.updateGlobalDiscount(input),
-      invalidMessage: AppLocalizations.of(context).invoiceUpdateInvalid,
-    );
+    await _run(() => _viewModel.updateGlobalDiscount(input));
   }
 
   Future<void> _confirmAndRun(
