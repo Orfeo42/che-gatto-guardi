@@ -49,3 +49,6 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+
+# Generated localizations
+/lib/l10n/app_localizations*.dart

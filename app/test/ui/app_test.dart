@@ -1,0 +1,128 @@
+import 'package:che_gatto_guardi/ui/app.dart';
+import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../fake_user_repository.dart';
+
+const narrowSize = Size(400, 800);
+const wideSize = Size(1200, 800);
+const pixelRatio = 1.0;
+
+const italianLocale = Locale('it');
+const englishLocale = Locale('en');
+
+Future<FakeUserRepository> pumpApp(
+  WidgetTester tester, {
+  Size size = narrowSize,
+  Locale locale = englishLocale,
+  bool failing = false,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = pixelRatio;
+  tester.platformDispatcher.localesTestValue = [locale];
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+  final repository = FakeUserRepository()..failing = failing;
+  final viewModel = ShellViewModel(repository);
+  await viewModel.load();
+  await tester.pumpWidget(App(shellViewModel: viewModel));
+  await tester.pumpAndSettle();
+  return repository;
+}
+
+void main() {
+  testWidgets('shows the user name in the app bar', (tester) async {
+    await pumpApp(tester);
+
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(fakeUserName),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('starts on the agenda destination', (tester) async {
+    await pumpApp(tester);
+
+    expect(
+      find.descendant(of: find.byType(Center), matching: find.text('Agenda')),
+      findsOneWidget,
+    );
+    expect(find.text('Coming soon'), findsOneWidget);
+  });
+
+  testWidgets('navigation switches destinations', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Customers'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(Center),
+        matching: find.text('Customers'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('narrow width shows the navigation bar', (tester) async {
+    await pumpApp(tester);
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+  });
+
+  testWidgets('wide width shows the navigation rail', (tester) async {
+    await pumpApp(tester, size: wideSize);
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('renders Italian texts', (tester) async {
+    await pumpApp(tester, locale: italianLocale);
+
+    expect(find.text('Clienti'), findsOneWidget);
+    expect(find.text('In arrivo'), findsOneWidget);
+  });
+
+  testWidgets('renders English texts', (tester) async {
+    await pumpApp(tester, locale: englishLocale);
+
+    expect(find.text('Customers'), findsOneWidget);
+    expect(find.text('Coming soon'), findsOneWidget);
+  });
+
+  testWidgets('falls back to Italian for an unsupported locale', (
+    tester,
+  ) async {
+    await pumpApp(tester, locale: const Locale('fr'));
+
+    expect(find.text('In arrivo'), findsOneWidget);
+  });
+
+  testWidgets('error shows a message and retry reloads the user', (
+    tester,
+  ) async {
+    final repository = await pumpApp(tester, failing: true);
+
+    expect(find.text('Unable to load the user'), findsOneWidget);
+    expect(find.text(fakeUserName), findsNothing);
+
+    repository.failing = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unable to load the user'), findsNothing);
+    expect(find.text(fakeUserName), findsOneWidget);
+  });
+}

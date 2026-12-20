@@ -70,6 +70,9 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 - `just test`: runs the backend tests (`go test -short`) and the Flutter tests.
 - `just lint`: runs golangci-lint on the backend and `flutter analyze` on the app.
 - `just garage-bootstrap`: creates the Garage layout, access key and bucket if they are missing; `just up` already runs it.
+- `just run-app-web`: runs the Flutter app as a web server on port 8090 (the backend's default `WEB_ORIGIN`) against the API at `http://localhost:8080/api/v1`; open `http://localhost:8090` while `just run-api` is running.
+- `just run-app-android`: runs the Flutter app on an Android emulator against the API at `http://10.0.2.2:8080/api/v1` (the emulator's alias for the host).
+- The app interface is in Italian (default) and English, following the device language.
 - `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
 - `just generate-api`: regenerates the Go server code (`oapi-codegen`) and the Dart client package `app/packages/cgg_api` (`swagger_parser`) from `api/openapi.yaml`; generated code is committed and CI fails when it is out of date.
 - `just run-api`: runs the API at `http://localhost:8080/api/v1` with the health endpoint at `http://localhost:8081/healthz`; the API has no authentication yet and acts as the configured local user, so it is for local use only.

@@ -116,3 +116,15 @@ run-api: check-env
 [working-directory: 'backend']
 generate-sql:
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src sqlc/sqlc:{{sqlc_version}} generate
+
+web_port := "8090"
+api_base_url := "http://localhost:8080/api/v1"
+android_emulator_api_base_url := "http://10.0.2.2:8080/api/v1"
+
+[working-directory: 'app']
+run-app-web:
+    fvm flutter run -d web-server --web-port {{ web_port }} --dart-define=API_BASE_URL={{ api_base_url }}
+
+[working-directory: 'app']
+run-app-android:
+    fvm flutter run -d android --dart-define=API_BASE_URL={{ android_emulator_api_base_url }}
