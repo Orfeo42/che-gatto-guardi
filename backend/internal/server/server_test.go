@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
@@ -168,6 +170,51 @@ func TestServerErrorMapping(t *testing.T) {
 			assert.Equal(t, tt.status, rec.Code)
 			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 			assert.NotContains(t, rec.Body.String(), tt.err.Error())
+		})
+	}
+}
+
+func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
+	const (
+		customersPath = "/api/v1/customers"
+		offsetTooBig  = "2147483648"
+		offsetNeg     = "-1"
+	)
+	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
+	paddedAddress := `{"label":"Home","street":" Via Roma 1","city":"Roma","zip":"00100"}`
+
+	tests := []struct {
+		name   string
+		method string
+		target string
+		body   string
+	}{
+		{name: "empty customer name", method: http.MethodPost, target: customersPath, body: `{"name":""}`},
+		{name: "blank customer name", method: http.MethodPost, target: customersPath, body: `{"name":"   "}`},
+		{name: "leading space customer name", method: http.MethodPost, target: customersPath, body: `{"name":" Rossi"}`},
+		{name: "trailing space customer name", method: http.MethodPost, target: customersPath, body: `{"name":"Rossi "}`},
+		{name: "padded address street", method: http.MethodPost, target: addressesPath, body: paddedAddress},
+		{name: "offset above int32", method: http.MethodGet, target: customersPath + "?offset=" + offsetTooBig},
+		{name: "negative offset", method: http.MethodGet, target: customersPath + "?offset=" + offsetNeg},
+	}
+
+	handler, err := server.New(
+		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+		fixedResolver{id: uuid.New()},
+		webOrigin,
+	)
+	require.NoError(t, err)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, tt.target, strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 		})
 	}
 }

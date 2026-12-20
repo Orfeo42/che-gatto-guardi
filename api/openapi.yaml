@@ -941,7 +941,7 @@ components:
       type: object
       required: [name]
       properties:
-        name: {type: string, pattern: '\S'}
+        name: {type: string, pattern: '^\S(?:.*\S)?$'}
         phone: {type: string, nullable: true}
         email: {type: string, nullable: true}
         notes: {type: string, nullable: true}
@@ -961,10 +961,10 @@ components:
       type: object
       required: [label, street, city, zip]
       properties:
-        label: {type: string, pattern: '\S'}
-        street: {type: string, pattern: '\S'}
-        city: {type: string, pattern: '\S'}
-        zip: {type: string, pattern: '\S'}
+        label: {type: string, pattern: '^\S(?:.*\S)?$'}
+        street: {type: string, pattern: '^\S(?:.*\S)?$'}
+        city: {type: string, pattern: '^\S(?:.*\S)?$'}
+        zip: {type: string, pattern: '^\S(?:.*\S)?$'}
         notes: {type: string, nullable: true}
         is_default: {type: boolean, description: On creation the first address of the customer becomes the default and otherwise the default is false. On update an absent value keeps the current one; true makes the address the default; false on the current default is rejected.}
     Dog:
@@ -981,7 +981,7 @@ components:
       type: object
       required: [name]
       properties:
-        name: {type: string, pattern: '\S'}
+        name: {type: string, pattern: '^\S(?:.*\S)?$'}
         breed: {type: string, nullable: true}
         notes: {type: string, nullable: true}
     DogPhotoInput:
@@ -1000,7 +1000,7 @@ components:
       type: object
       required: [name, unit]
       properties:
-        name: {type: string, pattern: '\S'}
+        name: {type: string, pattern: '^\S(?:.*\S)?$'}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
     DogPrice:
       type: object
@@ -1054,10 +1054,10 @@ components:
       type: object
       required: [label, street, city, zip]
       properties:
-        label: {type: string, pattern: '\S'}
-        street: {type: string, pattern: '\S'}
-        city: {type: string, pattern: '\S'}
-        zip: {type: string, pattern: '\S'}
+        label: {type: string, pattern: '^\S(?:.*\S)?$'}
+        street: {type: string, pattern: '^\S(?:.*\S)?$'}
+        city: {type: string, pattern: '^\S(?:.*\S)?$'}
+        zip: {type: string, pattern: '^\S(?:.*\S)?$'}
         notes: {type: string, nullable: true}
     AppointmentDogInput:
       type: object
