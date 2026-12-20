@@ -19,6 +19,18 @@ class const AppointmentDog({
   @JsonKey(name: "dog_id", required: true, disallowNullValue: true)
   required final String dogId,
 
+  /// Name of the dog, returned by the server.
+  @JsonKey(name: "dog_name", required: true, disallowNullValue: true)
+  required final String dogName,
+
+  /// Customer owning the dog, returned by the server.
+  @JsonKey(name: "customer_id", required: true, disallowNullValue: true)
+  required final String customerId,
+
+  /// Name of the customer owning the dog, returned by the server.
+  @JsonKey(name: "customer_name", required: true, disallowNullValue: true)
+  required final String customerName,
+
   @JsonKey(required: true, disallowNullValue: true)
   required final CustomerAddress address,
 
@@ -46,6 +58,9 @@ class const AppointmentDog({
 }) with _$AppointmentDog {
   static const _knownKeys = <String>{
     "dog_id",
+    "dog_name",
+    "customer_id",
+    "customer_name",
     "address",
     "stop_order",
     "price_override",

@@ -1075,9 +1075,12 @@ components:
         valid_from: {type: string, format: date}
     AppointmentDog:
       type: object
-      required: [dog_id, address, stop_order, price_override, discount]
+      required: [dog_id, dog_name, customer_id, customer_name, address, stop_order, price_override, discount]
       properties:
         dog_id: {type: string, format: uuid}
+        dog_name: {type: string, description: 'Name of the dog, returned by the server.'}
+        customer_id: {type: string, format: uuid, description: 'Customer owning the dog, returned by the server.'}
+        customer_name: {type: string, description: 'Name of the customer owning the dog, returned by the server.'}
         address: {$ref: '#/components/schemas/CustomerAddress'}
         stop_order: {type: integer, minimum: 1}
         price_override:

@@ -52,6 +52,7 @@ const (
 	invoiceAmount = 1000
 	eventID       = "event-1"
 	dogName       = "Rex"
+	otherDogName  = "Luna"
 )
 
 func fixedResolver(id uuid.UUID) *identitymock.MockResolver {
@@ -139,8 +140,14 @@ func (e env) createAddress(t *testing.T, customerID uuid.UUID, label, street str
 
 func (e env) createDog(t *testing.T, customerID uuid.UUID) uuid.UUID {
 	t.Helper()
+
+	return e.createNamedDog(t, customerID, dogName)
+}
+
+func (e env) createNamedDog(t *testing.T, customerID uuid.UUID, name string) uuid.UUID {
+	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO dogs (id, customer_id, name) VALUES (@id, @customer_id, @name)", pgx.NamedArgs{"id": id, "customer_id": customerID, "name": dogName})
+	e.exec(t, "INSERT INTO dogs (id, customer_id, name) VALUES (@id, @customer_id, @name)", pgx.NamedArgs{"id": id, "customer_id": customerID, "name": name})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM dogs WHERE id = @id", pgx.NamedArgs{"id": id}) })
 
 	return id
@@ -954,5 +961,47 @@ func TestOverdueNotifiedAtReset(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Nil(t, notifiedAt(created.Id))
+	})
+}
+
+func TestAppointmentDogNames(t *testing.T) {
+	e := newEnv(t)
+	firstCustomer := e.createCustomer(t)
+	e.createAddress(t, firstCustomer, labelHome, streetHome+" "+firstCustomer.String(), true)
+	firstDog := e.createNamedDog(t, firstCustomer, dogName)
+	secondCustomer := e.createCustomer(t)
+	e.createAddress(t, secondCustomer, labelHome, streetHome+" "+secondCustomer.String(), true)
+	secondDog := e.createNamedDog(t, secondCustomer, otherDogName)
+	created := e.create(t, e.input(futureStart(), stop(firstDog, firstStop), stop(secondDog, secondStop)))
+
+	assertNames := func(t *testing.T, got api.Appointment) {
+		t.Helper()
+		require.Len(t, got.Dogs, 2)
+		assert.Equal(t, dogName, got.Dogs[0].DogName)
+		assert.Equal(t, firstCustomer, got.Dogs[0].CustomerId)
+		assert.Equal(t, namePrefix+"-"+firstCustomer.String(), got.Dogs[0].CustomerName)
+		assert.Equal(t, otherDogName, got.Dogs[1].DogName)
+		assert.Equal(t, secondCustomer, got.Dogs[1].CustomerId)
+		assert.Equal(t, namePrefix+"-"+secondCustomer.String(), got.Dogs[1].CustomerName)
+	}
+
+	t.Run("the created appointment carries the names", func(t *testing.T) {
+		assertNames(t, created)
+	})
+
+	t.Run("the fetched appointment carries the names", func(t *testing.T) {
+		resp, err := e.handlers.GetAppointment(t.Context(), api.GetAppointmentRequestObject{AppointmentId: created.Id})
+
+		require.NoError(t, err)
+		got, ok := resp.(api.GetAppointment200JSONResponse)
+		require.True(t, ok)
+		assertNames(t, api.Appointment(got))
+	})
+
+	t.Run("the listed appointment carries the names", func(t *testing.T) {
+		list := e.list(t, api.ListAppointmentsParams{CustomerId: &firstCustomer})
+
+		require.Len(t, list.Items, 1)
+		assertNames(t, list.Items[0])
 	})
 }

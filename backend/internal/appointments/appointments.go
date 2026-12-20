@@ -490,10 +490,13 @@ func toAppointment(row db.Appointment, dogs []db.ListAppointmentDogsRow) api.App
 	addresses := make([]string, 0, len(dogs))
 	for _, dog := range dogs {
 		item := api.AppointmentDog{
-			DogId:     dog.AppointmentDog.DogID,
-			Address:   customers.ToAddress(dog.CustomerAddress),
-			StopOrder: int(dog.AppointmentDog.StopOrder),
-			Discount:  api.Money{AmountMinor: dog.AppointmentDog.Discount, Currency: dog.AppointmentDog.Currency},
+			DogId:        dog.AppointmentDog.DogID,
+			DogName:      dog.DogName,
+			CustomerId:   dog.AppointmentDog.CustomerID,
+			CustomerName: dog.CustomerName,
+			Address:      customers.ToAddress(dog.CustomerAddress),
+			StopOrder:    int(dog.AppointmentDog.StopOrder),
+			Discount:     api.Money{AmountMinor: dog.AppointmentDog.Discount, Currency: dog.AppointmentDog.Currency},
 		}
 		if dog.AppointmentDog.PriceOverride.Valid {
 			item.PriceOverride = &api.Money{AmountMinor: dog.AppointmentDog.PriceOverride.Int64, Currency: dog.AppointmentDog.Currency}
