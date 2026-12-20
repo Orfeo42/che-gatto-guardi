@@ -18,6 +18,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify/notifymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
 )
 
@@ -39,18 +40,6 @@ const (
 )
 
 var errSend = errors.New("send failed")
-
-type failingNotifier struct {
-	failFor uuid.UUID
-}
-
-func (f failingNotifier) Send(_ context.Context, n notify.Notification) error {
-	if n.AppointmentID == f.failFor {
-		return errSend
-	}
-
-	return nil
-}
 
 type env struct {
 	pool      *pgxpool.Pool
@@ -192,7 +181,14 @@ func TestRunOnce(t *testing.T) {
 
 	t.Run("releases the claim when sending fails so the next run retries", func(t *testing.T) {
 		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-		failing := overdue.NewJob(e.queries, failingNotifier{failFor: id}, time.Minute)
+		notifier := &notifymock.MockNotifier{SendFunc: func(_ context.Context, n notify.Notification) error {
+			if n.AppointmentID == id {
+				return errSend
+			}
+
+			return nil
+		}}
+		failing := overdue.NewJob(e.queries, notifier, time.Minute)
 
 		require.NoError(t, failing.RunOnce(t.Context()))
 		assert.Nil(t, e.overdueNotifiedAt(t, id))
