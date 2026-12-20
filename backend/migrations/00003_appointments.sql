@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS appointment_dogs (
     discount bigint NOT NULL DEFAULT 0 CHECK (discount >= 0),
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     PRIMARY KEY (appointment_id, dog_id),
-    UNIQUE (appointment_id, stop_order),
+    UNIQUE (appointment_id, stop_order) DEFERRABLE INITIALLY IMMEDIATE,
     UNIQUE (appointment_id, dog_id, customer_id, currency),
     FOREIGN KEY (dog_id, customer_id) REFERENCES dogs (id, customer_id) ON DELETE RESTRICT,
     FOREIGN KEY (address_id, customer_id) REFERENCES customer_addresses (id, customer_id) ON DELETE RESTRICT
