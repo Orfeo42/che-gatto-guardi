@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/getkin/kin-openapi/openapi3filter"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
@@ -128,7 +129,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		})
 	}
 
-	return recoverPanics(corsMiddleware.Handler(limitBody(validator(identity.Middleware(resolver)(router))))), nil
+	return corsMiddleware.Handler(recoverPanics(limitBody(validator(identity.Middleware(resolver)(router))))), nil
 }
 
 type trackingWriter struct {
@@ -164,6 +165,7 @@ func recoverPanics(next http.Handler) http.Handler {
 			}
 			slog.ErrorContext(r.Context(), "handler panicked",
 				slog.Any("panic", recovered),
+				slog.String("stack", string(debug.Stack())),
 				slog.String("method", r.Method),
 				slog.String("path", r.URL.Path),
 			)

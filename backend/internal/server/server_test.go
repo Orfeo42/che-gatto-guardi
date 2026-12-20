@@ -241,6 +241,7 @@ func TestServerRejectsTooLongText(t *testing.T) {
 		nameMaxLength = 200
 		zipMaxLength  = 20
 		paddingChar   = "a"
+		multiByteChar = "à"
 	)
 	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
 
@@ -280,6 +281,25 @@ func TestServerRejectsTooLongText(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 	})
+
+	t.Run("address zip at the limit passes validation", func(t *testing.T) {
+		rec := post(t, addressesPath, `{"label":"Home","street":"Via Roma 1","city":"Roma","zip":"`+strings.Repeat("1", zipMaxLength)+`"}`)
+
+		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("multi-byte name at the character limit passes validation", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(multiByteChar, nameMaxLength)+`"}`)
+
+		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("multi-byte name over the character limit is rejected", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(multiByteChar, nameMaxLength+1)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
 }
 
 type panicStore struct {
@@ -314,6 +334,24 @@ func TestServerRecoversPanics(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 		assert.NotContains(t, rec.Body.String(), panicMessage)
+	})
+
+	t.Run("a recovered panic keeps the CORS header", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, customersPath, strings.NewReader(`{"name":"Ada"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(headerOrigin, webOrigin)
+		rec := httptest.NewRecorder()
+
+		require.NotPanics(t, func() { handler.ServeHTTP(rec, req) })
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, webOrigin, rec.Header().Get(headerAllowOrigin))
 	})
 
 	t.Run("a panic with a value yields a problem+json 500", func(t *testing.T) {
