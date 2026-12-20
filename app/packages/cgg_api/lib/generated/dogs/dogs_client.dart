@@ -159,7 +159,7 @@ abstract class DogsClient {
 
   /// Create a dog for a customer
   ///
-  /// Error codes: 404 not_found; 502 storage_unavailable.
+  /// Error codes: 404 not_found.
   @POST('/customers/{customer_id}/dogs')
   @Headers({'Content-Type': 'application/json'})
   Future<Dog> createCustomerDog({

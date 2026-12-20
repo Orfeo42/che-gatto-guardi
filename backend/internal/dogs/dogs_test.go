@@ -3,6 +3,7 @@ package dogs_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -26,28 +27,32 @@ import (
 )
 
 const (
-	namePrefix   = "test-dog"
-	dogName      = "Rex"
-	otherName    = "Luna"
-	breedValue   = "Beagle"
-	notesValue   = "afraid of storms"
-	pageLimit    = 100
-	smallPage    = 1
-	dogRows      = 3
-	imageSide    = 4
-	pricingValue = "hourly"
-	roleValue    = "sitter"
-	emailValue   = "dogs@example.com"
-	currencyEUR  = "EUR"
-	firstStop    = 1
-	photoField   = "photo"
-	fileName     = "photo.png"
-	textPayload  = "this is not an image"
-	webpHeader   = "RIFF\x00\x00\x00\x00WEBPVP8 "
-	oversize     = dogs.MaxPhotoBytes + 1
+	namePrefix     = "test-dog"
+	dogName        = "Rex"
+	otherName      = "Luna"
+	breedValue     = "Beagle"
+	notesValue     = "afraid of storms"
+	pageLimit      = 100
+	smallPage      = 1
+	dogRows        = 3
+	imageSide      = 4
+	pricingValue   = "hourly"
+	roleValue      = "sitter"
+	emailValue     = "dogs@example.com"
+	currencyEUR    = "EUR"
+	firstStop      = 1
+	photoField     = "photo"
+	otherField     = "caption"
+	storedPhotoKey = "dogs/test/stored"
+	fileName       = "photo.png"
+	textPayload    = "this is not an image"
+	webpHeader     = "RIFF\x00\x00\x00\x00WEBPVP8 "
+	oversize       = dogs.MaxPhotoBytes + 1
 
 	smallBodyLimit = 16
 )
+
+var errStorageDown = errors.New("storage down")
 
 type env struct {
 	pool     *pgxpool.Pool
@@ -214,6 +219,7 @@ func TestDogCRUD(t *testing.T) {
 	require.NoError(t, err)
 	_, err = e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: created.Id})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func TestDogNotFound(t *testing.T) {
@@ -222,21 +228,27 @@ func TestDogNotFound(t *testing.T) {
 
 	_, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: missing})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.handlers.UpdateDog(t.Context(), api.UpdateDogRequestObject{DogId: missing, Body: &api.UpdateDogJSONRequestBody{Name: dogName}})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.handlers.DeleteDog(t.Context(), api.DeleteDogRequestObject{DogId: missing})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.handlers.DeleteDogPhoto(t.Context(), api.DeleteDogPhotoRequestObject{DogId: missing})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.putPhoto(t, missing, pngBytes(t))
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.handlers.CreateCustomerDog(t.Context(), api.CreateCustomerDogRequestObject{CustomerId: missing, Body: &api.CreateCustomerDogJSONRequestBody{Name: dogName}})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	limit, offset := pageLimit, 0
 	_, err = e.handlers.ListCustomerDogs(t.Context(), api.ListCustomerDogsRequestObject{
@@ -244,6 +256,7 @@ func TestDogNotFound(t *testing.T) {
 		Params:     api.ListCustomerDogsParams{Limit: &limit, Offset: &offset},
 	})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func TestListCustomerDogs(t *testing.T) {
@@ -386,6 +399,7 @@ func TestDogPhoto(t *testing.T) {
 		_, err := unknown.putPhoto(t, uuid.New(), pngBytes(t))
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 		assert.Empty(t, counting.PutCalls())
 	})
 
@@ -421,4 +435,89 @@ func TestDogPhoto(t *testing.T) {
 		_, found := e.photoKey(t, dog.Id)
 		assert.False(t, found)
 	})
+}
+
+func (e env) withUnavailableStorage() env {
+	failure := apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errStorageDown))
+	store := &storagemock.MockStorage{
+		PutFunc: func(context.Context, string, io.Reader, int64, string) error { return failure },
+		PresignGetFunc: func(context.Context, string) (string, error) {
+			return "", failure
+		},
+	}
+
+	return env{pool: e.pool, store: e.store, handlers: dogs.NewHandlers(e.pool, store)}
+}
+
+func (e env) createDogWithPhotoKey(t *testing.T, customerID uuid.UUID) api.Dog {
+	t.Helper()
+	dog := e.createDog(t, customerID, dogName)
+	e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": storedPhotoKey, "id": dog.Id})
+
+	return dog
+}
+
+func TestStorageUnavailable(t *testing.T) {
+	e := newEnv(t)
+	customerID := e.createCustomer(t)
+	unavailable := e.withUnavailableStorage()
+
+	t.Run("listing the dogs of a customer with a photo", func(t *testing.T) {
+		e.createDogWithPhotoKey(t, customerID)
+		limit, offset := pageLimit, 0
+
+		_, err := unavailable.handlers.ListCustomerDogs(t.Context(), api.ListCustomerDogsRequestObject{
+			CustomerId: customerID,
+			Params:     api.ListCustomerDogsParams{Limit: &limit, Offset: &offset},
+		})
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+
+	t.Run("getting a dog with a photo", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+
+		_, err := unavailable.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+
+	t.Run("updating a dog with a photo", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+
+		_, err := unavailable.handlers.UpdateDog(t.Context(), api.UpdateDogRequestObject{DogId: dog.Id, Body: &api.UpdateDogJSONRequestBody{Name: otherName}})
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+
+	t.Run("uploading a photo", func(t *testing.T) {
+		dog := e.createDog(t, customerID, dogName)
+
+		_, err := unavailable.putPhoto(t, dog.Id, pngBytes(t))
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+		_, found := e.photoKey(t, dog.Id)
+		assert.False(t, found)
+	})
+}
+
+func TestDogPhotoWithoutPhotoPart(t *testing.T) {
+	e := newEnv(t)
+	dog := e.createDog(t, e.createCustomer(t), dogName)
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	require.NoError(t, writer.WriteField(otherField, textPayload))
+	require.NoError(t, writer.Close())
+
+	_, err := e.handlers.PutDogPhoto(t.Context(), api.PutDogPhotoRequestObject{
+		DogId: dog.Id,
+		Body:  multipart.NewReader(&buf, writer.Boundary()),
+	})
+
+	require.ErrorIs(t, err, apperr.ErrInvalid)
+	require.Equal(t, apperr.ReasonInvalidUpload, apperr.ReasonOf(err))
 }

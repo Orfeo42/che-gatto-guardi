@@ -81,12 +81,7 @@ func (h *Handlers) CreateCustomerDog(ctx context.Context, request api.CreateCust
 		return nil, fmt.Errorf("commit transaction: %w", err)
 	}
 
-	dog, err := h.toDog(ctx, created)
-	if err != nil {
-		return nil, err
-	}
-
-	return api.CreateCustomerDog201JSONResponse(dog), nil
+	return api.CreateCustomerDog201JSONResponse(dogWithPhoto(created, nil)), nil
 }
 
 func (h *Handlers) GetDog(ctx context.Context, request api.GetDogRequestObject) (api.GetDogResponseObject, error) {
@@ -144,6 +139,10 @@ func (h *Handlers) toDog(ctx context.Context, dog db.Dog) (api.Dog, error) {
 		photoURL = &signed
 	}
 
+	return dogWithPhoto(dog, photoURL), nil
+}
+
+func dogWithPhoto(dog db.Dog, photoURL *string) api.Dog {
 	return api.Dog{
 		Id:         dog.ID,
 		CustomerId: dog.CustomerID,
@@ -151,7 +150,7 @@ func (h *Handlers) toDog(ctx context.Context, dog db.Dog) (api.Dog, error) {
 		Breed:      db.PtrFromText(dog.Breed),
 		Notes:      db.PtrFromText(dog.Notes),
 		PhotoUrl:   photoURL,
-	}, nil
+	}
 }
 
 func (h *Handlers) deleteObject(ctx context.Context, key string, present bool) {

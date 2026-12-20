@@ -130,7 +130,7 @@ abstract class InvoicesClient {
 
   /// Generate an invoice
   ///
-  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings). Error codes: 404 not_found; 409 already_exists; 422 invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount.
+  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings). Error codes: 404 not_found; 422 invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount.
   @POST('/invoices')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> generateInvoice({
@@ -383,7 +383,7 @@ abstract class InvoicesClient {
 
   /// Remove a row from a draft invoice
   ///
-  /// Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row. Error codes: 404 not_found; 409 invoice_not_draft, last_invoice_row.
+  /// Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row; 422 when the remaining subtotal is below the fixed global discount. Error codes: 404 not_found; 409 invoice_not_draft, last_invoice_row; 422 discount_exceeds_amount.
   @DELETE('/invoices/{invoice_id}/rows/{row_id}')
   Future<Invoice> deleteInvoiceRow({
     @Extras()

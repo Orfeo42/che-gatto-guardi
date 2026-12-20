@@ -726,6 +726,7 @@ func TestGeneratePeriod(t *testing.T) {
 		_, err := e.generate(t, uuid.New(), firstMarch, lastMarch)
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -1018,6 +1019,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: uuid.New(), Discount: eur(smallDiscount)}}})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("a row of another invoice is 404", func(t *testing.T) {
@@ -1027,6 +1029,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: other.Rows[0].Id, Discount: eur(smallDiscount)}}})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("a percent discount follows the row discount change", func(t *testing.T) {
@@ -1116,6 +1119,7 @@ func TestUpdateStateAndLookup(t *testing.T) {
 		_, err := e.update(t, uuid.New(), api.InvoiceUpdateInput{Discount: percent(t, percentTen)})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -1201,7 +1205,9 @@ func TestSendAndPay(t *testing.T) {
 		_, payErr := e.pay(t, uuid.New())
 
 		require.ErrorIs(t, sendErr, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(sendErr))
 		require.ErrorIs(t, payErr, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(payErr))
 	})
 }
 
@@ -1223,6 +1229,7 @@ func TestDeleteInvoice(t *testing.T) {
 
 		_, getErr := e.get(t, draft.Id)
 		require.ErrorIs(t, getErr, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(getErr))
 		_, reopenErr := reopen.ReopenAppointment(t.Context(), api.ReopenAppointmentRequestObject{AppointmentId: appointmentID})
 		require.NoError(t, reopenErr)
 		e.exec(t, "UPDATE appointments SET status = 'done', done_at = now(), done_by = @user_id WHERE id = @id", pgx.NamedArgs{"id": appointmentID, "user_id": e.userID})
@@ -1257,7 +1264,9 @@ func TestDeleteInvoice(t *testing.T) {
 	})
 
 	t.Run("an unknown invoice is 404", func(t *testing.T) {
-		require.ErrorIs(t, e.deleteInvoice(t, uuid.New()), apperr.ErrNotFound)
+		err := e.deleteInvoice(t, uuid.New())
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -1344,6 +1353,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 		_, err := e.deleteRow(t, draft.Id, uuid.New())
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("a row of another invoice is 404", func(t *testing.T) {
@@ -1353,12 +1363,14 @@ func TestDeleteInvoiceRow(t *testing.T) {
 		_, err := e.deleteRow(t, draft.Id, other.Rows[0].Id)
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("an unknown invoice is 404", func(t *testing.T) {
 		_, err := e.deleteRow(t, uuid.New(), uuid.New())
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -1380,6 +1392,7 @@ func TestGetAndListInvoices(t *testing.T) {
 		_, err := e.get(t, uuid.New())
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("list filters by customer and status and pages", func(t *testing.T) {
@@ -1505,5 +1518,50 @@ func TestGenerateConcurrently(t *testing.T) {
 		assert.ErrorIs(t, got, apperr.ErrInvalid)
 		assert.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(got))
 		assert.Equal(t, 1, e.countInvoices(t, d.customerID))
+	})
+}
+
+func TestUpdateInvalidDiscount(t *testing.T) {
+	e := newEnv(t)
+	const (
+		percentOverLimit = 10001
+		percentNegative  = -1
+		amountNegative   = -1
+	)
+
+	t.Run("a percent discount above one hundred percent is invalid", func(t *testing.T) {
+		draft := e.draftOfAppointments(t, amountPrice)
+
+		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentOverLimit)})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
+	})
+
+	t.Run("a negative percent discount is invalid", func(t *testing.T) {
+		draft := e.draftOfAppointments(t, amountPrice)
+
+		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentNegative)})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
+	})
+
+	t.Run("a negative amount discount is invalid", func(t *testing.T) {
+		draft := e.draftOfAppointments(t, amountPrice)
+
+		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(amountNegative))})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
+	})
+
+	t.Run("a discount without a kind is invalid", func(t *testing.T) {
+		draft := e.draftOfAppointments(t, amountPrice)
+
+		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: &api.Discount{}})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
 	})
 }

@@ -205,6 +205,8 @@ abstract class CustomersClient {
   }
 
   /// Get a customer
+  ///
+  /// Error codes: 404 not_found.
   @GET('/customers/{customer_id}')
   Future<Customer> getCustomer({
     @Extras()
