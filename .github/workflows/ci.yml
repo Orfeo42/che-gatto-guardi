@@ -89,11 +89,12 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      POSTGRES_HOST: localhost
-      POSTGRES_PORT: 5432
-      POSTGRES_USER: gatto
-      POSTGRES_PASSWORD: gatto-ci-password
-      POSTGRES_DB: gatto
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: gatto
+      PGPASSWORD: gatto-ci-password
+      PGDATABASE: gatto
+      PGSSLMODE: disable
     defaults:
       run:
         working-directory: backend
@@ -103,7 +104,6 @@ jobs:
         with:
           go-version-file: backend/go.mod
       - run: |
-          conn="host=${POSTGRES_HOST} port=${POSTGRES_PORT} user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} dbname=${POSTGRES_DB} sslmode=disable"
-          go tool goose -dir migrations postgres "${conn}" up
-          go tool goose -dir migrations postgres "${conn}" down-to 0
-          go tool goose -dir migrations postgres "${conn}" up
+          go tool goose -dir migrations postgres "" up
+          go tool goose -dir migrations postgres "" down-to 0
+          go tool goose -dir migrations postgres "" up
