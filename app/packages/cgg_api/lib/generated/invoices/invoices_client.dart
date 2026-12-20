@@ -130,7 +130,7 @@ abstract class InvoicesClient {
 
   /// Generate an invoice
   ///
-  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per unit: visit is 1; night is the number of calendar nights between the start and end dates in the business time zone, never below 1; hour is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when the appointment currency differs from the invoice currency.
+  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per unit: visit is 1; night is the number of calendar nights between the start and end dates in the business time zone, never below 1; hour is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings).
   @POST('/invoices')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> generateInvoice({
