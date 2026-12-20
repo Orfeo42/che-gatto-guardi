@@ -26,11 +26,13 @@ class InvoiceDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   Invoice? _invoice;
   String _customerName = '';
   final _dogNames = <String, String>{};
+  bool _busy = false;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
   Invoice? get invoice => _invoice;
   String get customerName => _customerName;
+  bool get isBusy => _busy;
 
   bool get isDraft => _invoice!.status == InvoiceStatus.draft;
   bool get canRemoveRow => isDraft && _invoice!.rows.length > 1;
@@ -70,37 +72,78 @@ class InvoiceDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setRowDiscount(String rowId, int amountMinor) => _change(
-    _invoices.update(
-      invoiceId,
-      InvoiceUpdateInput(
-        rowDiscounts: [
-          RowDiscountInput(
-            rowId: rowId,
-            discount: Money(
-              amountMinor: amountMinor,
-              currency: _invoice!.total.currency,
+  Future<void> setRowDiscount(String rowId, int amountMinor) async {
+    if (_busy) {
+      return;
+    }
+    await _change(
+      _invoices.update(
+        invoiceId,
+        InvoiceUpdateInput(
+          rowDiscounts: [
+            RowDiscountInput(
+              rowId: rowId,
+              discount: Money(
+                amountMinor: amountMinor,
+                currency: _invoice!.total.currency,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
-  Future<void> updateGlobalDiscount(InvoiceUpdateInput input) =>
-      _change(_invoices.update(invoiceId, input));
+  Future<void> updateGlobalDiscount(InvoiceUpdateInput input) async {
+    if (_busy) {
+      return;
+    }
+    await _change(_invoices.update(invoiceId, input));
+  }
 
-  Future<void> removeRow(String rowId) =>
-      _change(_invoices.deleteRow(invoiceId, rowId));
+  Future<void> removeRow(String rowId) async {
+    if (_busy) {
+      return;
+    }
+    await _change(_invoices.deleteRow(invoiceId, rowId));
+  }
 
-  Future<void> send() => _change(_invoices.send(invoiceId));
+  Future<void> send() async {
+    if (_busy) {
+      return;
+    }
+    await _change(_invoices.send(invoiceId));
+  }
 
-  Future<void> pay() => _change(_invoices.pay(invoiceId));
+  Future<void> pay() async {
+    if (_busy) {
+      return;
+    }
+    await _change(_invoices.pay(invoiceId));
+  }
 
-  Future<void> delete() => _invoices.delete(invoiceId);
+  Future<void> delete() async {
+    if (_busy) {
+      return;
+    }
+    _busy = true;
+    notifyListeners();
+    try {
+      await _invoices.delete(invoiceId);
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
 
   Future<void> _change(Future<Invoice> request) async {
-    _invoice = await request;
+    _busy = true;
     notifyListeners();
+    try {
+      _invoice = await request;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 }

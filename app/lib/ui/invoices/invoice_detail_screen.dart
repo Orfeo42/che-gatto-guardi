@@ -175,6 +175,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final discountMinor =
         invoice.subtotal.amountMinor - invoice.total.amountMinor;
     final reason = invoice.discountReason;
+    final busy = _viewModel.isBusy;
     return PageBody(
       children: [
         Row(
@@ -244,29 +245,33 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           children: [
             if (invoice.status == InvoiceStatus.draft) ...[
               FilledButton(
-                onPressed: () => _confirmAndRun(
-                  _viewModel.send,
-                  message: l10n.invoiceSendConfirm,
-                  confirmLabel: l10n.invoiceSend,
-                ),
+                onPressed: busy
+                    ? null
+                    : () => _confirmAndRun(
+                        _viewModel.send,
+                        message: l10n.invoiceSendConfirm,
+                        confirmLabel: l10n.invoiceSend,
+                      ),
                 child: Text(l10n.invoiceSend),
               ),
               OutlinedButton(
-                onPressed: _editGlobalDiscount,
+                onPressed: busy ? null : _editGlobalDiscount,
                 child: Text(l10n.invoiceGlobalDiscount),
               ),
               OutlinedButton(
-                onPressed: _delete,
+                onPressed: busy ? null : _delete,
                 child: Text(l10n.invoiceDelete),
               ),
             ],
             if (invoice.status == InvoiceStatus.sent)
               FilledButton(
-                onPressed: () => _confirmAndRun(
-                  _viewModel.pay,
-                  message: l10n.invoicePayConfirm,
-                  confirmLabel: l10n.invoicePay,
-                ),
+                onPressed: busy
+                    ? null
+                    : () => _confirmAndRun(
+                        _viewModel.pay,
+                        message: l10n.invoicePayConfirm,
+                        confirmLabel: l10n.invoicePay,
+                      ),
                 child: Text(l10n.invoicePay),
               ),
           ],
@@ -336,12 +341,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           if (_viewModel.isDraft) ...[
             IconButton(
               tooltip: l10n.invoiceEditRowDiscount,
-              onPressed: () => _editRowDiscount(row),
+              onPressed: _viewModel.isBusy ? null : () => _editRowDiscount(row),
               icon: const Icon(Icons.edit),
             ),
             IconButton(
               tooltip: l10n.invoiceRemoveRow,
-              onPressed: _viewModel.canRemoveRow ? () => _removeRow(row) : null,
+              onPressed: _viewModel.canRemoveRow && !_viewModel.isBusy
+                  ? () => _removeRow(row)
+                  : null,
               icon: const Icon(Icons.delete),
             ),
           ],

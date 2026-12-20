@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
@@ -67,6 +69,7 @@ class _Texts {
     required this.rangeInverted,
     required this.notDraft,
     required this.kindAmount,
+    required this.kindNone,
     required this.periodRange,
   });
 
@@ -105,6 +108,7 @@ class _Texts {
   final String rangeInverted;
   final String notDraft;
   final String kindAmount;
+  final String kindNone;
   final String periodRange;
 }
 
@@ -144,6 +148,7 @@ const _english = _Texts(
   rangeInverted: 'The end date is before the start date',
   notDraft: 'Only a draft can be changed: reload the invoice',
   kindAmount: 'Amount',
+  kindNone: 'No discount',
   periodRange: 'Custom range',
 );
 
@@ -183,6 +188,7 @@ const _italian = _Texts(
   rangeInverted: 'La data di fine è prima della data di inizio',
   notDraft: 'Solo una bozza può essere modificata: ricarica la fattura',
   kindAmount: 'Importo',
+  kindNone: 'Nessuno sconto',
   periodRange: 'Intervallo',
 );
 
@@ -595,6 +601,72 @@ void main() {
           _inDialog(find.byType(TextFormField)).first,
         );
         expect(value.controller!.text, isEmpty);
+      });
+
+      testWidgets('choosing no discount removes it with its reason', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          invoices: [
+            buildInvoice(
+              discount: Discount.asPercentDiscount(
+                basisPoints: _percentBasisPoints,
+              ),
+              discountReason: _reason,
+            ),
+          ],
+        );
+        await _openDetail(tester, customerOne.name);
+        await _tap(
+          tester,
+          find.widgetWithText(OutlinedButton, texts.globalDiscount),
+        );
+        await _tap(
+          tester,
+          _inDialog(find.byType(DropdownButtonFormField<DiscountKind>)),
+        );
+        await _tap(tester, find.text(texts.kindNone).last);
+        await _tap(tester, _inDialog(find.text(texts.save)));
+
+        expect(find.text(texts.reasonNeedsDiscount), findsNothing);
+        final input = fakes.invoices.updated.single;
+        expect((input.discount as PercentDiscount).basisPoints, 0);
+        expect(input.discountReason, isEmpty);
+      });
+
+      testWidgets('the action buttons are disabled while a send is pending', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          invoices: [buildInvoice()],
+        );
+        fakes.invoices.sendGate = Completer<void>();
+        await _openDetail(tester, customerOne.name);
+        final sendButton = find.widgetWithText(FilledButton, texts.send);
+
+        await _tap(tester, sendButton);
+        await _tap(
+          tester,
+          _inDialog(find.widgetWithText(FilledButton, texts.send)),
+        );
+
+        expect(_enabled(tester, sendButton), isFalse);
+        expect(
+          _enabled(
+            tester,
+            find.widgetWithText(OutlinedButton, texts.globalDiscount),
+          ),
+          isFalse,
+        );
+
+        fakes.invoices.sendGate!.complete();
+        await tester.pumpAndSettle();
+
+        expect(fakes.invoices.sentIds, hasLength(1));
       });
 
       testWidgets('an end date before the start date is explained', (

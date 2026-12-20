@@ -173,6 +173,9 @@ class _GlobalDiscountDialogState extends State<_GlobalDiscountDialog> {
             final kind = value ?? _kind;
             if (kind != _kind) {
               _value.clear();
+              if (kind == DiscountKind.none) {
+                _reason.clear();
+              }
             }
             _kind = kind;
           }),

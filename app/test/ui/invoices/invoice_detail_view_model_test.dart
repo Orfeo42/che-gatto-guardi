@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
@@ -163,6 +165,31 @@ void main() {
       expect(viewModel.invoice!.status, InvoiceStatus.paid);
       expect(invoices.sentIds, [_invoiceId]);
       expect(invoices.paidIds, [_invoiceId]);
+    });
+
+    test('a second action while one is pending is ignored', () async {
+      await loadInvoice(buildInvoice());
+      invoices.sendGate = Completer<void>();
+
+      final first = viewModel.send();
+      expect(viewModel.isBusy, isTrue);
+      await viewModel.send();
+      await viewModel.delete();
+      invoices.sendGate!.complete();
+      await first;
+
+      expect(invoices.sentIds, [_invoiceId]);
+      expect(invoices.deleted, isEmpty);
+      expect(viewModel.isBusy, isFalse);
+    });
+
+    test('a failing write clears the busy flag', () async {
+      await loadInvoice(buildInvoice());
+      invoices.writeFailure = ApiFailure.conflict;
+
+      await expectLater(viewModel.send(), throwsA(isA<ApiException>()));
+
+      expect(viewModel.isBusy, isFalse);
     });
 
     test('delete removes the draft', () async {

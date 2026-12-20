@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cgg_api/generated/exports.dart';
@@ -629,6 +630,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
   final paidIds = <String>[];
   final deleted = <String>[];
   final removedRows = <String>[];
+  Completer<void>? sendGate;
 
   void _check() {
     if (failure != null) {
@@ -706,6 +708,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
   Future<Invoice> send(String id) async {
     _checkWrite();
     final invoice = _find(id);
+    await sendGate?.future;
     sentIds.add(id);
     return _replace(
       buildInvoice(
