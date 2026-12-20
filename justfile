@@ -1,6 +1,8 @@
 set dotenv-load
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+db_conn := "host=" + env('POSTGRES_HOST') + " port=" + env('POSTGRES_PORT') + " user=" + env('POSTGRES_USER') + " password=" + env('POSTGRES_PASSWORD') + " dbname=" + env('POSTGRES_DB') + " sslmode=disable"
+
 up: check-env && garage-bootstrap
     docker compose up -d --wait
 
@@ -97,36 +99,12 @@ generate-api-dart:
 
 [working-directory: 'backend']
 migrate: check-env
-    #!/usr/bin/env bash
-    set -euo pipefail
-    host="{{ env('POSTGRES_HOST') }}"
-    port="{{ env('POSTGRES_PORT') }}"
-    user="{{ env('POSTGRES_USER') }}"
-    password="{{ env('POSTGRES_PASSWORD') }}"
-    dbname="{{ env('POSTGRES_DB') }}"
-    dsn="host=${host} port=${port} user=${user} password=${password} dbname=${dbname} sslmode=disable"
-    go tool goose -dir migrations postgres "${dsn}" up
+    @go tool goose -dir migrations postgres "{{ db_conn }}" up
 
 [working-directory: 'backend']
 migrate-down: check-env
-    #!/usr/bin/env bash
-    set -euo pipefail
-    host="{{ env('POSTGRES_HOST') }}"
-    port="{{ env('POSTGRES_PORT') }}"
-    user="{{ env('POSTGRES_USER') }}"
-    password="{{ env('POSTGRES_PASSWORD') }}"
-    dbname="{{ env('POSTGRES_DB') }}"
-    dsn="host=${host} port=${port} user=${user} password=${password} dbname=${dbname} sslmode=disable"
-    go tool goose -dir migrations postgres "${dsn}" down-to 0
+    @go tool goose -dir migrations postgres "{{ db_conn }}" down-to 0
 
 [working-directory: 'backend']
 migrate-status: check-env
-    #!/usr/bin/env bash
-    set -euo pipefail
-    host="{{ env('POSTGRES_HOST') }}"
-    port="{{ env('POSTGRES_PORT') }}"
-    user="{{ env('POSTGRES_USER') }}"
-    password="{{ env('POSTGRES_PASSWORD') }}"
-    dbname="{{ env('POSTGRES_DB') }}"
-    dsn="host=${host} port=${port} user=${user} password=${password} dbname=${dbname} sslmode=disable"
-    go tool goose -dir migrations postgres "${dsn}" status
+    @go tool goose -dir migrations postgres "{{ db_conn }}" status

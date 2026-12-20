@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS customer_addresses (
     zip text NOT NULL,
     notes text NULL,
     is_default boolean NOT NULL DEFAULT false,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (id, customer_id)
 );
 
 CREATE INDEX IF NOT EXISTS customer_addresses_customer_id_idx ON customer_addresses (customer_id);
@@ -41,7 +42,8 @@ CREATE TABLE IF NOT EXISTS dogs (
     breed text NULL,
     photo_key text NULL,
     notes text NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (id, customer_id)
 );
 
 CREATE INDEX IF NOT EXISTS dogs_customer_id_idx ON dogs (customer_id);

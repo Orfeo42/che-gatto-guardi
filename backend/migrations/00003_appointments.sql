@@ -27,14 +27,17 @@ CREATE INDEX IF NOT EXISTS appointments_done_by_idx ON appointments (done_by);
 
 CREATE TABLE IF NOT EXISTS appointment_dogs (
     appointment_id uuid NOT NULL REFERENCES appointments (id) ON DELETE CASCADE,
-    dog_id uuid NOT NULL REFERENCES dogs (id) ON DELETE RESTRICT,
-    address_id uuid NOT NULL REFERENCES customer_addresses (id) ON DELETE RESTRICT,
+    customer_id uuid NOT NULL,
+    dog_id uuid NOT NULL,
+    address_id uuid NOT NULL,
     stop_order integer NOT NULL CHECK (stop_order >= 1),
     price_override bigint NULL CHECK (price_override >= 0),
     discount bigint NULL CHECK (discount >= 0),
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     PRIMARY KEY (appointment_id, dog_id),
-    UNIQUE (appointment_id, stop_order)
+    UNIQUE (appointment_id, stop_order),
+    FOREIGN KEY (dog_id, customer_id) REFERENCES dogs (id, customer_id) ON DELETE RESTRICT,
+    FOREIGN KEY (address_id, customer_id) REFERENCES customer_addresses (id, customer_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS appointment_dogs_dog_id_idx ON appointment_dogs (dog_id);
