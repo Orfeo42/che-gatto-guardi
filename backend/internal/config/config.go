@@ -5,6 +5,7 @@ import (
 	"net/mail"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 )
 
@@ -19,10 +20,14 @@ const (
 	postgresDBEnv       = "POSTGRES_DB"
 	localUserNameEnv    = "LOCAL_USER_NAME"
 	localUserEmailEnv   = "LOCAL_USER_EMAIL"
+	defaultCurrencyEnv  = "DEFAULT_CURRENCY"
 
 	defaultHealthPort = "8081"
 	defaultAPIPort    = "8080"
 	defaultWebOrigin  = "http://localhost:8090"
+	defaultCurrency   = "EUR"
+
+	currencyPattern = "^[A-Z]{3}$"
 
 	schemeHTTP  = "http"
 	schemeHTTPS = "https"
@@ -41,7 +46,10 @@ var (
 	ErrMissingValue      = errors.New("missing value")
 	ErrInvalidOrigin     = errors.New("invalid origin")
 	ErrInvalidEmail      = errors.New("invalid email")
+	ErrInvalidCurrency   = errors.New("invalid currency")
 )
+
+var currencyRegexp = regexp.MustCompile(currencyPattern)
 
 type ValueError struct {
 	Variable string
@@ -76,12 +84,14 @@ type Config struct {
 	rawWebOrigin     string
 	rawPostgresPort  string
 	rawLocalUserMail string
+	rawCurrency      string
 
 	healthPort int
 	apiPort    int
 	webOrigin  string
 	postgres   Postgres
 	localUser  LocalUser
+	currency   string
 }
 
 func Load() Config {
@@ -91,6 +101,7 @@ func Load() Config {
 		rawWebOrigin:     envOrDefault(webOriginEnv, defaultWebOrigin),
 		rawPostgresPort:  os.Getenv(postgresPortEnv),
 		rawLocalUserMail: os.Getenv(localUserEmailEnv),
+		rawCurrency:      envOrDefault(defaultCurrencyEnv, defaultCurrency),
 		postgres: Postgres{
 			Host:     os.Getenv(postgresHostEnv),
 			User:     os.Getenv(postgresUserEnv),
@@ -158,11 +169,16 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: localUserEmailEnv, Value: c.rawLocalUserMail, Err: ErrInvalidEmail}
 	}
 
+	if !currencyRegexp.MatchString(c.rawCurrency) {
+		return &ValueError{Variable: defaultCurrencyEnv, Value: c.rawCurrency, Err: ErrInvalidCurrency}
+	}
+
 	c.healthPort = healthPort
 	c.apiPort = apiPort
 	c.webOrigin = c.rawWebOrigin
 	c.postgres.Port = uint16(postgresPort)
 	c.localUser.Email = c.rawLocalUserMail
+	c.currency = c.rawCurrency
 
 	return nil
 }
@@ -185,6 +201,10 @@ func (c Config) Postgres() Postgres {
 
 func (c Config) LocalUser() LocalUser {
 	return c.localUser
+}
+
+func (c Config) DefaultCurrency() string {
+	return c.currency
 }
 
 func envOrDefault(variable, fallback string) string {

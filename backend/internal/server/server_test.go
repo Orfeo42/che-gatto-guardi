@@ -117,7 +117,7 @@ func TestServer(t *testing.T) {
 	}{
 		{name: "limit out of range", method: http.MethodGet, target: "/api/v1/users?limit=0", status: http.StatusBadRequest},
 		{name: "malformed path id", method: http.MethodGet, target: "/api/v1/customers/not-a-uuid", status: http.StatusBadRequest},
-		{name: "unimplemented operation", method: http.MethodGet, target: "/api/v1/services", status: http.StatusNotImplemented},
+		{name: "unimplemented operation", method: http.MethodGet, target: "/api/v1/invoices", status: http.StatusNotImplemented},
 		{name: "unknown route", method: http.MethodGet, target: "/api/v1/unknown", status: http.StatusNotFound},
 	}
 	for _, tt := range problems {
@@ -181,6 +181,7 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 		offsetNeg     = "-1"
 	)
 	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
+	negativePrice := `{"service_id":"` + uuid.NewString() + `","price":{"amount_minor":-1,"currency":"EUR"},"valid_from":"2026-01-01"}`
 	paddedAddress := `{"label":"Home","street":" Via Roma 1","city":"Roma","zip":"00100"}`
 
 	tests := []struct {
@@ -194,6 +195,7 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 		{name: "leading space customer name", method: http.MethodPost, target: customersPath, body: `{"name":" Rossi"}`},
 		{name: "trailing space customer name", method: http.MethodPost, target: customersPath, body: `{"name":"Rossi "}`},
 		{name: "padded address street", method: http.MethodPost, target: addressesPath, body: paddedAddress},
+		{name: "negative price amount", method: http.MethodPost, target: "/api/v1/dogs/" + uuid.NewString() + "/prices", body: negativePrice},
 		{name: "offset above int32", method: http.MethodGet, target: customersPath + "?offset=" + offsetTooBig},
 		{name: "negative offset", method: http.MethodGet, target: customersPath + "?offset=" + offsetNeg},
 	}
@@ -217,4 +219,43 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 		})
 	}
+}
+
+func TestSpecDocumentsMappedStatuses(t *testing.T) {
+	spec, err := api.GetSpec()
+	require.NoError(t, err)
+
+	t.Run("mutations document conflict and unprocessable", func(t *testing.T) {
+		var missing []string
+		for path, item := range spec.Paths.Map() {
+			for method, operation := range item.Operations() {
+				if method == http.MethodGet {
+					continue
+				}
+				for _, status := range []int{http.StatusConflict, http.StatusUnprocessableEntity} {
+					if operation.Responses.Status(status) == nil {
+						missing = append(missing, fmt.Sprintf("%s %s (%s) lacks %d", method, path, operation.OperationID, status))
+					}
+				}
+			}
+		}
+
+		assert.Empty(t, missing)
+	})
+
+	t.Run("operations with a path parameter document not found", func(t *testing.T) {
+		var missing []string
+		for path, item := range spec.Paths.Map() {
+			if !strings.Contains(path, "{") {
+				continue
+			}
+			for method, operation := range item.Operations() {
+				if operation.Responses.Status(http.StatusNotFound) == nil {
+					missing = append(missing, fmt.Sprintf("%s %s (%s) lacks %d", method, path, operation.OperationID, http.StatusNotFound))
+				}
+			}
+		}
+
+		assert.Empty(t, missing)
+	})
 }

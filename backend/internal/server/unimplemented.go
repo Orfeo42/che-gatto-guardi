@@ -6,6 +6,8 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -20,11 +22,15 @@ type fallback struct {
 type (
 	usersHandlers     = users.Handlers
 	customersHandlers = customers.Handlers
+	servicesHandlers  = services.Handlers
+	pricesHandlers    = prices.Handlers
 )
 
 type handlers struct {
 	*usersHandlers
 	*customersHandlers
+	*servicesHandlers
+	*pricesHandlers
 	fallback
 }
 
@@ -122,18 +128,6 @@ func (unimplemented) PutDogPhoto(context.Context, api.PutDogPhotoRequestObject) 
 	return nil, errNotImplemented
 }
 
-func (unimplemented) ListDogPrices(context.Context, api.ListDogPricesRequestObject) (api.ListDogPricesResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) CreateDogPrice(context.Context, api.CreateDogPriceRequestObject) (api.CreateDogPriceResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) DeleteDogPrice(context.Context, api.DeleteDogPriceRequestObject) (api.DeleteDogPriceResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (unimplemented) ListInvoices(context.Context, api.ListInvoicesRequestObject) (api.ListInvoicesResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -159,22 +153,6 @@ func (unimplemented) SendInvoice(context.Context, api.SendInvoiceRequestObject) 
 }
 
 func (unimplemented) GetMe(context.Context, api.GetMeRequestObject) (api.GetMeResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) ListServices(context.Context, api.ListServicesRequestObject) (api.ListServicesResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) CreateService(context.Context, api.CreateServiceRequestObject) (api.CreateServiceResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) DeleteService(context.Context, api.DeleteServiceRequestObject) (api.DeleteServiceResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) UpdateService(context.Context, api.UpdateServiceRequestObject) (api.UpdateServiceResponseObject, error) {
 	return nil, errNotImplemented
 }
 
