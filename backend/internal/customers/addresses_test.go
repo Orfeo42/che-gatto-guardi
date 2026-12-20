@@ -176,6 +176,38 @@ func TestUpdateCustomerAddress(t *testing.T) {
 		assert.Equal(t, []string{labelWork}, defaultLabels(e.listAddresses(t, customer.Id, pageLimit, 0)))
 	})
 
+	t.Run("missing is_default keeps the current default", func(t *testing.T) {
+		customer := e.createCustomer(t, uniqueName())
+		first := e.createAddress(t, customer.Id, labelHome, false)
+		e.createAddress(t, customer.Id, labelWork, false)
+		body := addressInput(labelHoliday, false)
+		body.IsDefault = nil
+
+		resp, err := e.handlers.UpdateCustomerAddress(t.Context(), api.UpdateCustomerAddressRequestObject{CustomerId: customer.Id, AddressId: first.Id, Body: body})
+
+		require.NoError(t, err)
+		updated, ok := resp.(api.UpdateCustomerAddress200JSONResponse)
+		require.True(t, ok)
+		assert.True(t, updated.IsDefault)
+		assert.Equal(t, []string{labelHoliday}, defaultLabels(e.listAddresses(t, customer.Id, pageLimit, 0)))
+	})
+
+	t.Run("missing is_default keeps a non-default address non-default", func(t *testing.T) {
+		customer := e.createCustomer(t, uniqueName())
+		e.createAddress(t, customer.Id, labelHome, false)
+		second := e.createAddress(t, customer.Id, labelWork, false)
+		body := addressInput(labelHoliday, false)
+		body.IsDefault = nil
+
+		resp, err := e.handlers.UpdateCustomerAddress(t.Context(), api.UpdateCustomerAddressRequestObject{CustomerId: customer.Id, AddressId: second.Id, Body: body})
+
+		require.NoError(t, err)
+		updated, ok := resp.(api.UpdateCustomerAddress200JSONResponse)
+		require.True(t, ok)
+		assert.False(t, updated.IsDefault)
+		assert.Equal(t, []string{labelHome}, defaultLabels(e.listAddresses(t, customer.Id, pageLimit, 0)))
+	})
+
 	t.Run("unsetting the current default is invalid", func(t *testing.T) {
 		customer := e.createCustomer(t, uniqueName())
 		first := e.createAddress(t, customer.Id, labelHome, false)

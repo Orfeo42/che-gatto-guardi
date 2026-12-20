@@ -23,14 +23,9 @@ class const CustomerAddressInput({
 
   @JsonKey(includeIfNull: false) final String? notes,
 
-  @JsonKey(
-    name: "is_default",
-    disallowNullValue: true,
-    readValue: CustomerAddressInput._presentValue,
-    fromJson: CustomerAddressInput._read_isDefault,
-    toJson: CustomerAddressInput._write_isDefault,
-  )
-  final bool isDefault = false,
+  /// On creation the first address of the customer becomes the default and otherwise the default is false. On update an absent value keeps the current one; true makes the address the default; false on the current default is rejected.
+  @JsonKey(name: "is_default", disallowNullValue: true, includeIfNull: false)
+  final bool? isDefault,
 
   @JsonKey(
     readValue: CustomerAddressInput._extras,
@@ -51,14 +46,6 @@ class const CustomerAddressInput({
   factory CustomerAddressInput.fromJson(Map<String, Object?> json) =>
       _$CustomerAddressInputFromJson(json);
 
-  static bool _read_isDefault(Object value) {
-    final data = (value as ({Object? value})).value;
-    return data as bool;
-  }
-
-  static Object? _write_isDefault(bool value) => value;
-  static Object? _presentValue(Map<Object?, Object?> json, String key) =>
-      json.containsKey(key) ? (value: json[key]) : null;
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

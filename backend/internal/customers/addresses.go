@@ -99,7 +99,10 @@ func (h *Handlers) UpdateCustomerAddress(ctx context.Context, request api.Update
 	}
 
 	body := request.Body
-	isDefault := body.IsDefault != nil && *body.IsDefault
+	isDefault := current.IsDefault
+	if body.IsDefault != nil {
+		isDefault = *body.IsDefault
+	}
 	if current.IsDefault && !isDefault {
 		return nil, fmt.Errorf("unset default address: %w", apperr.ErrInvalid)
 	}

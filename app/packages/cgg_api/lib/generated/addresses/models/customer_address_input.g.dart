@@ -18,11 +18,7 @@ CustomerAddressInput _$CustomerAddressInputFromJson(Map<String, dynamic> json) {
     city: json['city'] as String,
     zip: json['zip'] as String,
     notes: json['notes'] as String?,
-    isDefault: CustomerAddressInput._presentValue(json, 'is_default') == null
-        ? false
-        : CustomerAddressInput._read_isDefault(
-            CustomerAddressInput._presentValue(json, 'is_default') as Object,
-          ),
+    isDefault: json['is_default'] as bool?,
     additionalProperties:
         CustomerAddressInput._extras(json, 'additionalProperties') == null
         ? const {}
@@ -40,5 +36,5 @@ Map<String, dynamic> _$CustomerAddressInputToJson(
   'city': instance.city,
   'zip': instance.zip,
   'notes': ?instance.notes,
-  'is_default': ?CustomerAddressInput._write_isDefault(instance.isDefault),
+  'is_default': ?instance.isDefault,
 };

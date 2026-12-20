@@ -773,7 +773,7 @@ components:
       name: offset
       in: query
       description: Number of items to skip.
-      schema: {type: integer, default: 0, minimum: 0}
+      schema: {type: integer, default: 0, minimum: 0, maximum: 2147483647}
     CustomerNameQuery:
       name: q
       in: query
@@ -941,7 +941,7 @@ components:
       type: object
       required: [name]
       properties:
-        name: {type: string}
+        name: {type: string, pattern: '\S'}
         phone: {type: string, nullable: true}
         email: {type: string, nullable: true}
         notes: {type: string, nullable: true}
@@ -961,12 +961,12 @@ components:
       type: object
       required: [label, street, city, zip]
       properties:
-        label: {type: string}
-        street: {type: string}
-        city: {type: string}
-        zip: {type: string}
+        label: {type: string, pattern: '\S'}
+        street: {type: string, pattern: '\S'}
+        city: {type: string, pattern: '\S'}
+        zip: {type: string, pattern: '\S'}
         notes: {type: string, nullable: true}
-        is_default: {type: boolean, default: false}
+        is_default: {type: boolean, description: On creation the first address of the customer becomes the default and otherwise the default is false. On update an absent value keeps the current one; true makes the address the default; false on the current default is rejected.}
     Dog:
       type: object
       required: [id, customer_id, name, breed, notes, photo_url]
@@ -981,7 +981,7 @@ components:
       type: object
       required: [name]
       properties:
-        name: {type: string}
+        name: {type: string, pattern: '\S'}
         breed: {type: string, nullable: true}
         notes: {type: string, nullable: true}
     DogPhotoInput:
@@ -1000,7 +1000,7 @@ components:
       type: object
       required: [name, unit]
       properties:
-        name: {type: string}
+        name: {type: string, pattern: '\S'}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
     DogPrice:
       type: object
@@ -1054,10 +1054,10 @@ components:
       type: object
       required: [label, street, city, zip]
       properties:
-        label: {type: string}
-        street: {type: string}
-        city: {type: string}
-        zip: {type: string}
+        label: {type: string, pattern: '\S'}
+        street: {type: string, pattern: '\S'}
+        city: {type: string, pattern: '\S'}
+        zip: {type: string, pattern: '\S'}
         notes: {type: string, nullable: true}
     AppointmentDogInput:
       type: object
