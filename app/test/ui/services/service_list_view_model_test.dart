@@ -6,7 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
 
-const _input = ServiceInput(name: 'Sitting', unit: ServiceUnit.visit);
+const _input = ServiceInput(
+  name: 'Sitting',
+  unit: ServiceUnit.visit,
+  billingStepMinutes: defaultBillingStepMinutes,
+);
 
 void main() {
   late FakeServiceRepository repository;

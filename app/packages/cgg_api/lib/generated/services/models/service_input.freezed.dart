@@ -51,7 +51,7 @@ abstract mixin class $ServiceInputCopyWith<$Res>  {
   factory $ServiceInputCopyWith(ServiceInput value, $Res Function(ServiceInput) _then) = _$ServiceInputCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true, fromJson: ServiceInput._read_unit, toJson: ServiceInput._write_unit) ServiceUnit unit,@JsonKey(name: "billing_step_minutes", disallowNullValue: true, readValue: ServiceInput._presentValue, fromJson: ServiceInput._read_billingStepMinutes, toJson: ServiceInput._write_billingStepMinutes) int billingStepMinutes,@JsonKey(readValue: ServiceInput._extras, fromJson: ServiceInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true, fromJson: ServiceInput._read_unit, toJson: ServiceInput._write_unit) ServiceUnit unit,@JsonKey(name: "billing_step_minutes", required: true, disallowNullValue: true, fromJson: ServiceInput._read_billingStepMinutes, toJson: ServiceInput._write_billingStepMinutes) int billingStepMinutes,@JsonKey(readValue: ServiceInput._extras, fromJson: ServiceInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 

@@ -61,7 +61,7 @@ func uniqueName() string {
 
 func (e env) createService(t *testing.T, name string, unit api.ServiceUnit) api.Service {
 	t.Helper()
-	resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Unit: unit}})
+	resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Unit: unit, BillingStepMinutes: defaultStep}})
 	require.NoError(t, err)
 	created, ok := resp.(api.CreateService201JSONResponse)
 	require.True(t, ok)
@@ -88,7 +88,7 @@ func TestCreateServiceDuplicateName(t *testing.T) {
 	name := uniqueName()
 	e.createService(t, name, api.Visit)
 
-	_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Unit: api.Night}})
+	_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Unit: api.Night, BillingStepMinutes: defaultStep}})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
 }
@@ -100,7 +100,7 @@ func TestUpdateService(t *testing.T) {
 
 	resp, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 		ServiceId: created.Id,
-		Body:      &api.UpdateServiceJSONRequestBody{Name: newName, Unit: api.Night},
+		Body:      &api.UpdateServiceJSONRequestBody{Name: newName, Unit: api.Night, BillingStepMinutes: defaultStep},
 	})
 
 	require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestUpdateServiceDuplicateName(t *testing.T) {
 
 	_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 		ServiceId: second.Id,
-		Body:      &api.UpdateServiceJSONRequestBody{Name: first.Name, Unit: api.Visit},
+		Body:      &api.UpdateServiceJSONRequestBody{Name: first.Name, Unit: api.Visit, BillingStepMinutes: defaultStep},
 	})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
@@ -127,7 +127,7 @@ func TestUpdateServiceUnknown(t *testing.T) {
 
 	_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 		ServiceId: uuid.New(),
-		Body:      &api.UpdateServiceJSONRequestBody{Name: uniqueName(), Unit: api.Visit},
+		Body:      &api.UpdateServiceJSONRequestBody{Name: uniqueName(), Unit: api.Visit, BillingStepMinutes: defaultStep},
 	})
 
 	require.ErrorIs(t, err, apperr.ErrNotFound)
@@ -219,16 +219,9 @@ func TestListServices(t *testing.T) {
 func TestServiceBillingStep(t *testing.T) {
 	e := newEnv(t)
 
-	t.Run("created with no step defaults to 15", func(t *testing.T) {
-		created := e.createService(t, uniqueName(), api.Hour)
-
-		assert.Equal(t, defaultStep, created.BillingStepMinutes)
-	})
-
 	t.Run("created with a step keeps it", func(t *testing.T) {
-		step := customStep
 		resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{
-			Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Unit: api.Hour, BillingStepMinutes: &step},
+			Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Unit: api.Hour, BillingStepMinutes: customStep},
 		})
 		require.NoError(t, err)
 		created, ok := resp.(api.CreateService201JSONResponse)
@@ -242,11 +235,10 @@ func TestServiceBillingStep(t *testing.T) {
 
 	t.Run("updated step is persisted", func(t *testing.T) {
 		created := e.createService(t, uniqueName(), api.Hour)
-		step := updatedStep
 
 		resp, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 			ServiceId: created.Id,
-			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Unit: created.Unit, BillingStepMinutes: &step},
+			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Unit: created.Unit, BillingStepMinutes: updatedStep},
 		})
 
 		require.NoError(t, err)

@@ -26,7 +26,7 @@ class const Service({
   )
   required final ServiceUnit unit,
 
-  /// Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step.
+  /// Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.
   @JsonKey(
     name: "billing_step_minutes",
     required: true,

@@ -24,15 +24,15 @@ class const ServiceInput({
   )
   required final ServiceUnit unit,
 
-  /// Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step. An absent value is 15.
+  /// Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.
   @JsonKey(
     name: "billing_step_minutes",
+    required: true,
     disallowNullValue: true,
-    readValue: ServiceInput._presentValue,
     fromJson: ServiceInput._read_billingStepMinutes,
     toJson: ServiceInput._write_billingStepMinutes,
   )
-  final int billingStepMinutes = 15,
+  required final int billingStepMinutes,
 
   @JsonKey(
     readValue: ServiceInput._extras,
@@ -48,14 +48,8 @@ class const ServiceInput({
 
   static ServiceUnit _read_unit(Object? value) => ServiceUnit.fromJson(value);
   static Object? _write_unit(ServiceUnit value) => value.toJson();
-  static int _read_billingStepMinutes(Object value) {
-    final data = (value as ({Object? value})).value;
-    return data as int;
-  }
-
+  static int _read_billingStepMinutes(Object? value) => value as int;
   static Object? _write_billingStepMinutes(int value) => value;
-  static Object? _presentValue(Map<Object?, Object?> json, String key) =>
-      json.containsKey(key) ? (value: json[key]) : null;
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

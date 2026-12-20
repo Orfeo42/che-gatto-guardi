@@ -682,7 +682,7 @@ paths:
     post:
       operationId: generateInvoice
       summary: Generate an invoice
-      description: Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when the appointment currency differs from the invoice currency.
+      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per unit: visit is 1; night is the number of calendar nights between the start and end dates in the business time zone, never below 1; hour is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when the appointment currency differs from the invoice currency.'
       tags: [Invoices]
       requestBody:
         required: true
@@ -1120,14 +1120,14 @@ components:
         id: {type: string, format: uuid}
         name: {type: string}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
-        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step.}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.'}
     ServiceInput:
       type: object
-      required: [name, unit]
+      required: [name, unit, billing_step_minutes]
       properties:
         name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
-        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, default: 15, description: Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step. An absent value is 15.}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.'}
     DogPrice:
       type: object
       required: [id, dog_id, service_id, price, valid_from]
@@ -1222,7 +1222,7 @@ components:
         service_date: {type: string, format: date}
         service_name: {type: string}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
-        qty: {$ref: '#/components/schemas/Quantity'}
+        qty: {description: 'Display only: billed_minutes / 60 rounded half-up to 2 decimals for the hour unit, the plain quantity for the other units. Never multiplied to get the amount.', allOf: [{$ref: '#/components/schemas/Quantity'}]}
         unit_price: {$ref: '#/components/schemas/Money'}
         price_source: {$ref: '#/components/schemas/PriceSource'}
         discount:
@@ -1230,7 +1230,7 @@ components:
           nullable: true
           allOf:
             - $ref: '#/components/schemas/Money'
-        amount: {$ref: '#/components/schemas/Money'}
+        amount: {description: 'For the hour unit round_half_up(billed_minutes × unit_price / 60) minus the row discount; for the other units round_half_up(qty × unit_price) minus the row discount.', allOf: [{$ref: '#/components/schemas/Money'}]}
     Invoice:
       type: object
       description: The discount property is absent when the invoice has no global discount.
@@ -1266,7 +1266,7 @@ components:
         discount: {$ref: '#/components/schemas/Money'}
     InvoiceUpdateInput:
       type: object
-      description: Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason.
+      description: Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason. A non-empty discount_reason with no resulting discount (a zero discount in the same request, or no discount on the invoice) answers 422.
       properties:
         discount: {$ref: '#/components/schemas/Discount'}
         discount_reason: {type: string, maxLength: 2000}

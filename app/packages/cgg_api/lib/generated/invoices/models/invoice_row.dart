@@ -40,6 +40,7 @@ class const InvoiceRow({
   )
   required final ServiceUnit unit,
 
+  /// Display only: billed_minutes / 60 rounded half-up to 2 decimals for the hour unit, the plain quantity for the other units. Never multiplied to get the amount.
   @JsonKey(
     required: true,
     fromJson: InvoiceRow._read_qty,
@@ -61,6 +62,7 @@ class const InvoiceRow({
 
   @JsonKey(required: true) required final InvoiceRowDiscount? discount,
 
+  /// For the hour unit round_half_up(billed_minutes × unit_price / 60) minus the row discount; for the other units round_half_up(qty × unit_price) minus the row discount.
   @JsonKey(required: true, disallowNullValue: true) required final Money amount,
 
   @JsonKey(

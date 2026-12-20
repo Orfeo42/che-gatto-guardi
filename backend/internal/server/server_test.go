@@ -312,6 +312,14 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour","billing_step_minutes":0}`)
 	})
 
+	t.Run("billing step missing", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour"}`)
+	})
+
+	t.Run("billing step missing on update", func(t *testing.T) {
+		assertRejected(t, http.MethodPut, servicesPath+"/"+uuid.NewString(), `{"name":"Walk","unit":"hour"}`)
+	})
+
 	t.Run("billing step above the maximum", func(t *testing.T) {
 		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour","billing_step_minutes":1441}`)
 	})

@@ -7,6 +7,8 @@ import '../core/limits.dart';
 import '../core/validators.dart';
 import 'service_unit_label.dart';
 
+const int newServiceBillingStepMinutes = 15;
+
 Future<ServiceInput?> showServiceForm(
   BuildContext context, {
   Service? service,
@@ -43,7 +45,13 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
       title: widget.service == null ? l10n.serviceNew : l10n.serviceEdit,
       onSave: () => Navigator.pop(
         context,
-        ServiceInput(name: _name.text.trim(), unit: _unit),
+        ServiceInput(
+          name: _name.text.trim(),
+          unit: _unit,
+          billingStepMinutes:
+              widget.service?.billingStepMinutes ??
+              newServiceBillingStepMinutes,
+        ),
       ),
       fields: [
         TextFormField(
