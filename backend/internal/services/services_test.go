@@ -23,6 +23,9 @@ const (
 	serviceCount = 3
 	roleValue    = "sitter"
 	emailValue   = "service@example.com"
+
+	priceAmount   = 1500
+	priceCurrency = "EUR"
 )
 
 type env struct {
@@ -155,6 +158,24 @@ func TestDeleteServiceUsedByAppointment(t *testing.T) {
 	e.exec(t, "INSERT INTO appointments (id, start_at, end_at, service_id, user_id) VALUES (@id, now(), now() + interval '1 hour', @service_id, @user_id)",
 		pgx.NamedArgs{"id": appointmentID, "service_id": created.Id, "user_id": userID})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM appointments WHERE id = @id", pgx.NamedArgs{"id": appointmentID}) })
+
+	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: created.Id})
+
+	require.ErrorIs(t, err, apperr.ErrForeignKey)
+}
+
+func TestDeleteServiceUsedByPrice(t *testing.T) {
+	e := newEnv(t)
+	created := e.createService(t, uniqueName(), api.Visit)
+	customerID, dogID, priceID := uuid.New(), uuid.New(), uuid.New()
+	e.exec(t, "INSERT INTO customers (id, name) VALUES (@id, @name)", pgx.NamedArgs{"id": customerID, "name": namePrefix})
+	t.Cleanup(func() { e.exec(t, "DELETE FROM customers WHERE id = @id", pgx.NamedArgs{"id": customerID}) })
+	e.exec(t, "INSERT INTO dogs (id, customer_id, name) VALUES (@id, @customer_id, @name)",
+		pgx.NamedArgs{"id": dogID, "customer_id": customerID, "name": namePrefix})
+	t.Cleanup(func() { e.exec(t, "DELETE FROM dogs WHERE id = @id", pgx.NamedArgs{"id": dogID}) })
+	e.exec(t, "INSERT INTO dog_prices (id, dog_id, service_id, amount, currency, valid_from) VALUES (@id, @dog_id, @service_id, @amount, @currency, current_date)",
+		pgx.NamedArgs{"id": priceID, "dog_id": dogID, "service_id": created.Id, "amount": priceAmount, "currency": priceCurrency})
+	t.Cleanup(func() { e.exec(t, "DELETE FROM dog_prices WHERE id = @id", pgx.NamedArgs{"id": priceID}) })
 
 	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: created.Id})
 
