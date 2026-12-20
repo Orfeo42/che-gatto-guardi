@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,6 +41,8 @@ const (
 	headerRequestMethod = "Access-Control-Request-Method"
 	headerAllowOrigin   = "Access-Control-Allow-Origin"
 )
+
+var boundExemptFormats = []string{"uuid", "date", "date-time", "binary"}
 
 var errUnclassified = errors.New("unclassified failure")
 
@@ -228,6 +233,103 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 		})
 	}
+}
+
+func TestServerRejectsTooLongText(t *testing.T) {
+	const (
+		customersPath = "/api/v1/customers"
+		nameMaxLength = 200
+		zipMaxLength  = 20
+		paddingChar   = "a"
+	)
+	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
+
+	handler, err := server.New(
+		server.Handlers{Users: users.NewHandlers(&fakeStore{})},
+		fixedResolver{id: uuid.New()},
+		webOrigin,
+	)
+	require.NoError(t, err)
+
+	post := func(t *testing.T, target, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		return rec
+	}
+
+	t.Run("customer name over the limit is rejected", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(paddingChar, nameMaxLength+1)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+
+	t.Run("text at the limit passes validation", func(t *testing.T) {
+		body := `{"start_at":"2026-01-01T10:00:00Z","end_at":"2026-01-01T11:00:00Z","service_id":"` + uuid.NewString() +
+			`","user_id":"` + uuid.NewString() + `","dogs":[{"dog_id":"` + uuid.NewString() +
+			`","stop_order":0,"new_address":{"label":"` + strings.Repeat(paddingChar, nameMaxLength) +
+			`","street":"Via Roma 1","city":"Roma","zip":"` + strings.Repeat("1", zipMaxLength) + `"}}]}`
+
+		rec := post(t, "/api/v1/appointments", body)
+
+		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("address zip over the limit is rejected", func(t *testing.T) {
+		rec := post(t, addressesPath, `{"label":"Home","street":"Via Roma 1","city":"Roma","zip":"`+strings.Repeat("1", zipMaxLength+1)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+}
+
+func TestSpecBoundsRequestText(t *testing.T) {
+	spec, err := api.GetSpec()
+	require.NoError(t, err)
+
+	unbounded := map[string]bool{}
+	var walk func(owner string, schema *openapi3.Schema, seen map[*openapi3.Schema]bool)
+	walk = func(owner string, schema *openapi3.Schema, seen map[*openapi3.Schema]bool) {
+		if schema == nil || seen[schema] {
+			return
+		}
+		seen[schema] = true
+		for name, ref := range schema.Properties {
+			property := ref.Value
+			if property.Type.Is(openapi3.TypeString) &&
+				property.MaxLength == nil &&
+				len(property.Enum) == 0 &&
+				!slices.Contains(boundExemptFormats, property.Format) {
+				unbounded[owner+"."+name] = true
+			}
+			walk(owner+"."+name, property, seen)
+		}
+		if schema.Items != nil {
+			walk(owner+"[]", schema.Items.Value, seen)
+		}
+		for _, group := range []openapi3.SchemaRefs{schema.AllOf, schema.OneOf, schema.AnyOf} {
+			for _, ref := range group {
+				walk(owner, ref.Value, seen)
+			}
+		}
+	}
+
+	for path, item := range spec.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.RequestBody == nil {
+				continue
+			}
+			for _, media := range operation.RequestBody.Value.Content {
+				walk(method+" "+path, media.Schema.Value, map[*openapi3.Schema]bool{})
+			}
+		}
+	}
+
+	assert.Empty(t, slices.Sorted(maps.Keys(unbounded)))
 }
 
 func TestSpecDocumentsMappedStatuses(t *testing.T) {
