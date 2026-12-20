@@ -25,7 +25,11 @@ const (
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+
+	err := run(ctx)
+	stop()
+	if err != nil {
 		attrs := []slog.Attr{slog.Any("error", err)}
 		var valueErr *config.ValueError
 		if errors.As(err, &valueErr) {
@@ -36,14 +40,11 @@ func main() {
 	}
 }
 
-func run() error {
+func run(ctx context.Context) error {
 	cfg := config.Load()
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("validate config: %w", err)
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.HealthPort()),
