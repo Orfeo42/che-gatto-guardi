@@ -11,6 +11,7 @@ import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
 import 'package:che_gatto_guardi/data/service_repository.dart';
 
+import 'fake_settings_repository.dart';
 import 'fake_user_repository.dart';
 
 const customerId = 'customer-1';
@@ -530,6 +531,7 @@ class FakeRepositories {
   final prices = FakePriceRepository();
   final appointments = FakeAppointmentRepository();
   final users = FakeUserRepository();
+  final settings = FakeSettingsRepository();
 
   Repositories get repositories => Repositories(
     customers: customers,
@@ -539,5 +541,6 @@ class FakeRepositories {
     prices: prices,
     appointments: appointments,
     users: users,
+    settings: settings,
   );
 }

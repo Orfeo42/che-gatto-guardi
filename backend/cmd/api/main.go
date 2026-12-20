@@ -27,6 +27,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
@@ -99,6 +100,7 @@ func run(ctx context.Context) error {
 	}
 	domain := server.Handlers{
 		Users:        users.NewHandlers(queries),
+		Settings:     settings.NewHandlers(cfg.DefaultCurrency()),
 		Customers:    customers.NewHandlers(pool),
 		Services:     services.NewHandlers(pool),
 		Prices:       prices.NewHandlers(pool, cfg.DefaultCurrency()),

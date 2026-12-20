@@ -30,6 +30,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity/identitymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -39,6 +40,7 @@ const (
 	userName    = "Ada"
 	userEmail   = "ada@example.com"
 	userCount   = 5
+	currency    = "CHF"
 	defaultPage = 50
 
 	headerOrigin        = "Origin"
@@ -121,6 +123,18 @@ func TestServer(t *testing.T) {
 		require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 		assert.Equal(t, user.ID, got.Id)
 		assert.Equal(t, userName, got.Name)
+	})
+
+	t.Run("GET /settings returns the configured currency", func(t *testing.T) {
+		settingsHandler, err := server.New(server.Handlers{Settings: settings.NewHandlers(currency)}, fixedResolver(uuid.New()), webOrigin)
+		require.NoError(t, err)
+
+		rec := do(t, settingsHandler, http.MethodGet, "/api/v1/settings", nil)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		var got api.Settings
+		require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
+		assert.Equal(t, currency, got.DefaultCurrency)
 	})
 
 	t.Run("GET /users applies the spec defaults", func(t *testing.T) {

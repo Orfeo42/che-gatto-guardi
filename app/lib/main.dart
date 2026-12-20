@@ -12,6 +12,7 @@ import 'data/dog_repository.dart';
 import 'data/price_repository.dart';
 import 'data/repositories.dart';
 import 'data/service_repository.dart';
+import 'data/settings_repository.dart';
 import 'data/user_repository.dart';
 import 'ui/app.dart';
 import 'ui/shell/shell_view_model.dart';
@@ -19,7 +20,8 @@ import 'ui/shell/shell_view_model.dart';
 void main() {
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
   final users = ApiUserRepository(UsersClient(dio));
-  final shellViewModel = ShellViewModel(users);
+  final settings = ApiSettingsRepository(SettingsClient(dio));
+  final shellViewModel = ShellViewModel(users, settings);
   final repositories = Repositories(
     customers: ApiCustomerRepository(CustomersClient(dio)),
     addresses: ApiAddressRepository(AddressesClient(dio)),
@@ -28,6 +30,7 @@ void main() {
     prices: ApiPriceRepository(PricesClient(dio)),
     appointments: ApiAppointmentRepository(AppointmentsClient(dio)),
     users: users,
+    settings: settings,
   );
   unawaited(shellViewModel.load());
   runApp(App(shellViewModel: shellViewModel, repositories: repositories));

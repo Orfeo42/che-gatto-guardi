@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_settings_repository.dart';
 import '../../fake_user_repository.dart';
 
 const phoneSize = Size(390, 1600);
@@ -178,7 +179,7 @@ Future<FakeRepositories> _pumpApp(
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
   final fakes = FakeRepositories();
   fakes.appointments.appointments = appointments;
-  final shell = ShellViewModel(fakes.users);
+  final shell = ShellViewModel(fakes.users, fakes.settings);
   await shell.load();
   await tester.pumpWidget(
     App(shellViewModel: shell, repositories: fakes.repositories),
@@ -447,6 +448,24 @@ void main() {
         expect(input.dogs[1].stopOrder, _secondStopOrder);
         expect(find.text(texts.editTitle), findsNothing);
         expect(find.text(texts.openRoute), findsOneWidget);
+      });
+
+      testWidgets('the editor labels the amounts with the served currency', (
+        tester,
+      ) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(startAt: _noonOf(today), dogs: const [firstStop]),
+          ],
+        );
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        await _tap(tester, find.byTooltip(texts.edit));
+
+        expect(find.textContaining('($testCurrency)'), findsWidgets);
+        expect(find.textContaining('(EUR)'), findsNothing);
       });
 
       testWidgets('a new appointment requires the times', (tester) async {

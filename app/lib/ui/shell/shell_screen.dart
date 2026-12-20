@@ -33,14 +33,21 @@ class ShellScreen extends StatelessWidget {
               return const SizedBox.shrink();
             }
             return MaterialBanner(
-              content: Text(l10n.loadUserError),
+              content: Text(l10n.loadAppError),
               actions: [
                 TextButton(onPressed: viewModel.load, child: Text(l10n.retry)),
               ],
             );
           },
         ),
-        Expanded(child: navigationShell),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: viewModel,
+            builder: (context, _) => viewModel.status == ShellStatus.loaded
+                ? navigationShell
+                : const SizedBox.shrink(),
+          ),
+        ),
       ],
     );
     return Scaffold(

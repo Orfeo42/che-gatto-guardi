@@ -51,6 +51,8 @@ export 'services/models/service_input.dart';
 export 'services/models/service_list.dart';
 export 'services/models/service_unit.dart';
 export 'services/services_client.dart';
+export 'settings/models/settings.dart';
+export 'settings/settings_client.dart';
 export 'users/models/problem.dart';
 export 'users/models/user.dart';
 export 'users/models/user_list.dart';

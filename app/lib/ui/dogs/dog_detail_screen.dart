@@ -30,12 +30,14 @@ class DogDetailScreen extends StatefulWidget {
     required this.dogs,
     required this.prices,
     required this.services,
+    required this.currency,
   });
 
   final String dogId;
   final DogRepository dogs;
   final PriceRepository prices;
   final ServiceRepository services;
+  final String currency;
 
   @override
   State<DogDetailScreen> createState() => _DogDetailScreenState();
@@ -47,6 +49,7 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
     widget.dogs,
     widget.prices,
     widget.services,
+    widget.currency,
   );
   final _picker = ImagePicker();
 

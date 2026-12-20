@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'recording_adapter.dart';
 
+const _testCurrency = 'EUR';
 const _appointmentId = 'a1';
 const _firstPageSize = 2;
 const _total = 3;
@@ -157,12 +158,9 @@ void main() {
           addressId: 'address-1',
           priceOverride: AppointmentDogInputPriceOverride(
             amountMinor: _priceMinor,
-            currency: defaultCurrency,
+            currency: _testCurrency,
           ),
-          discount: Money(
-            amountMinor: _discountMinor,
-            currency: defaultCurrency,
-          ),
+          discount: Money(amountMinor: _discountMinor, currency: _testCurrency),
         ),
       ],
     );
@@ -189,11 +187,11 @@ void main() {
       expect(dog.containsKey('new_address'), isFalse);
       expect(dog['price_override'], {
         'amount_minor': _priceMinor,
-        'currency': defaultCurrency,
+        'currency': _testCurrency,
       });
       expect(dog['discount'], {
         'amount_minor': _discountMinor,
-        'currency': defaultCurrency,
+        'currency': _testCurrency,
       });
     });
 

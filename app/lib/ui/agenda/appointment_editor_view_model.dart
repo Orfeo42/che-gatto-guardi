@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
-import '../../data/paging.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../core/calendar.dart';
@@ -54,11 +53,13 @@ class AppointmentEditorViewModel extends ChangeNotifier
     this._services,
     this._users,
     this._addresses, {
+    required this.currency,
     DateTime? today,
   }) : _date = dayStart(today ?? DateTime.now()),
        _endDate = dayStart(today ?? DateTime.now());
 
   final String? appointmentId;
+  final String currency;
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
   final UserRepository _users;
@@ -318,11 +319,11 @@ class AppointmentEditorViewModel extends ChangeNotifier
           ? null
           : AppointmentDogInputPriceOverride(
               amountMinor: override,
-              currency: defaultCurrency,
+              currency: currency,
             ),
       discount: Money(
         amountMinor: parseAmountMinor(dog.discountText) ?? 0,
-        currency: defaultCurrency,
+        currency: currency,
       ),
     );
   }

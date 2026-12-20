@@ -9,7 +9,6 @@ import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/customer_repository.dart';
 import '../../data/dog_repository.dart';
-import '../../data/paging.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -38,6 +37,7 @@ class AppointmentEditorScreen extends StatefulWidget {
     required this.addresses,
     required this.customers,
     required this.dogs,
+    required this.currency,
   });
 
   final String? appointmentId;
@@ -47,6 +47,7 @@ class AppointmentEditorScreen extends StatefulWidget {
   final AddressRepository addresses;
   final CustomerRepository customers;
   final DogRepository dogs;
+  final String currency;
 
   @override
   State<AppointmentEditorScreen> createState() =>
@@ -60,6 +61,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     widget.services,
     widget.users,
     widget.addresses,
+    currency: widget.currency,
   );
   final _formKey = GlobalKey<FormState>();
 
@@ -433,7 +435,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                 Expanded(
                   child: _amountField(
                     dog.priceOverrideText,
-                    l10n.appointmentPriceOverrideField(defaultCurrency),
+                    l10n.appointmentPriceOverrideField(widget.currency),
                     (text) => _viewModel.setPriceOverrideText(index, text),
                     l10n,
                   ),
@@ -442,7 +444,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                 Expanded(
                   child: _amountField(
                     dog.discountText,
-                    l10n.appointmentDiscountField(defaultCurrency),
+                    l10n.appointmentDiscountField(widget.currency),
                     (text) => _viewModel.setDiscountText(index, text),
                     l10n,
                   ),

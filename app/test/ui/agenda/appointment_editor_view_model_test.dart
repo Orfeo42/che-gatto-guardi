@@ -1,12 +1,12 @@
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
-import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/ui/agenda/appointment_editor_view_model.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_settings_repository.dart';
 import '../../fake_user_repository.dart';
 
 final _day = DateTime(2026, 12, 23);
@@ -59,6 +59,7 @@ void main() {
     services,
     users,
     addresses,
+    currency: testCurrency,
     today: _day,
   );
 
@@ -68,6 +69,7 @@ void main() {
     services,
     users,
     addresses,
+    currency: testCurrency,
     today: _day,
   );
 
@@ -180,7 +182,7 @@ void main() {
         expect(first.addressId, defaultAddress.id);
         expect(first.newAddress, isNull);
         expect(first.priceOverride?.amountMinor, _priceMinor);
-        expect(first.priceOverride?.currency, defaultCurrency);
+        expect(first.priceOverride?.currency, testCurrency);
         expect(first.discount?.amountMinor, _discountMinor);
         final second = input.dogs[1];
         expect(second.stopOrder, _secondStopOrder);

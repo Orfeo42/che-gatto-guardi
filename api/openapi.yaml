@@ -13,6 +13,8 @@ security:
 tags:
   - name: Users
     description: Authenticated user and user list.
+  - name: Settings
+    description: Server settings the app needs.
   - name: Customers
     description: Customers.
   - name: Addresses
@@ -56,6 +58,19 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/UserList'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /settings:
+    get:
+      operationId: getSettings
+      summary: Get the server settings
+      tags: [Settings]
+      responses:
+        '200':
+          description: Get the server settings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Settings'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /customers:
@@ -901,6 +916,15 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/ValidationProblem'}
   schemas:
+    Settings:
+      type: object
+      required: [default_currency]
+      properties:
+        default_currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          maxLength: 3
+          description: The currency every amount sent to the server must use.
     UserRole:
       type: string
       enum: [admin, sitter, customer]
