@@ -40,6 +40,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/User'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /users:
     get:
       operationId: listUsers
@@ -54,7 +55,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/UserList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /customers:
     get:
       operationId: listCustomers
@@ -70,7 +73,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
     post:
       operationId: createCustomer
       summary: Create a customer
@@ -86,7 +91,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /customers/{customer_id}:
     parameters:
@@ -101,7 +108,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     put:
       operationId: updateCustomer
@@ -118,7 +127,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
     delete:
@@ -128,7 +139,9 @@ paths:
       responses:
         '204':
           description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /customers/{customer_id}/addresses:
@@ -147,7 +160,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerAddressList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     post:
       operationId: createCustomerAddress
@@ -164,7 +179,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerAddress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /customers/{customer_id}/addresses/{address_id}:
@@ -186,7 +203,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerAddress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
     delete:
@@ -196,7 +215,9 @@ paths:
       responses:
         '204':
           description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /customers/{customer_id}/dogs:
@@ -215,7 +236,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DogList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     post:
       operationId: createCustomerDog
@@ -232,7 +255,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /dogs/{dog_id}:
@@ -248,7 +273,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     put:
       operationId: updateDog
@@ -265,7 +292,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
     delete:
@@ -275,7 +304,9 @@ paths:
       responses:
         '204':
           description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /dogs/{dog_id}/photo:
@@ -296,7 +327,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
     delete:
@@ -306,7 +339,9 @@ paths:
       responses:
         '204':
           description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
   /services:
     get:
@@ -322,7 +357,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ServiceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
     post:
       operationId: createService
       summary: Create a service
@@ -338,7 +375,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Service'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /services/{service_id}:
     parameters:
@@ -358,7 +397,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Service'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
     delete:
@@ -368,7 +409,9 @@ paths:
       responses:
         '204':
           description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /dogs/{dog_id}/prices:
@@ -387,7 +430,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DogPriceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     post:
       operationId: createDogPrice
@@ -404,7 +449,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DogPrice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /dogs/{dog_id}/prices/{price_id}:
@@ -418,7 +465,9 @@ paths:
       responses:
         '204':
           description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
   /appointments:
     get:
@@ -439,7 +488,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AppointmentList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
     post:
       operationId: createAppointment
       summary: Create an appointment
@@ -455,7 +506,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /appointments/{appointment_id}:
     parameters:
@@ -470,7 +523,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     put:
       operationId: updateAppointment
@@ -487,7 +542,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
@@ -504,7 +561,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /appointments/{appointment_id}/done:
@@ -520,7 +579,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /appointments/{appointment_id}/no-show:
@@ -536,7 +597,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /invoices:
@@ -555,7 +618,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/InvoiceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
     post:
       operationId: generateInvoice
       summary: Generate an invoice
@@ -571,7 +636,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /invoices/{invoice_id}:
@@ -587,7 +654,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
     patch:
       operationId: updateInvoice
@@ -604,7 +673,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
@@ -621,7 +692,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
   /invoices/{invoice_id}/pay:
@@ -637,7 +710,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
 components:
@@ -740,8 +815,18 @@ components:
       description: Only invoices with this status.
       schema: {$ref: '#/components/schemas/InvoiceStatus'}
   responses:
+    BadRequest:
+      description: The request is malformed or a parameter is invalid.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
     Unauthorized:
       description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: The authenticated user is not allowed to perform this operation.
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
@@ -1059,7 +1144,7 @@ components:
         discount: {$ref: '#/components/schemas/Money'}
     InvoiceUpdateInput:
       type: object
-      description: Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount.
+      description: Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason.
       properties:
         discount: {$ref: '#/components/schemas/Discount'}
         discount_reason: {type: string}

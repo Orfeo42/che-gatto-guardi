@@ -78,8 +78,10 @@ lint-backend pkgs="./...":
 lint-app:
     fvm flutter analyze
 
+redocly_version := "2.97.0"
+
 lint-api:
-    npx --yes @redocly/cli@2.97.0 lint api/openapi.yaml --config api/redocly.yaml
+    npx --yes @redocly/cli@{{redocly_version}} lint api/openapi.yaml --config api/redocly.yaml
 
 generate-api: generate-api-go generate-api-dart
 
