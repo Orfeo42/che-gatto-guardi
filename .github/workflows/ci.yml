@@ -45,3 +45,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: docker compose --env-file .env.example config -q
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: backend/go.mod
+      - uses: subosito/flutter-action@v2.24.0
+        with:
+          channel: stable
+          flutter-version-file: app/pubspec.yaml
+      - run: npx --yes @redocly/cli@2.97.0 lint api/openapi.yaml --config api/redocly.yaml
+      - run: go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../api/openapi.yaml
+        working-directory: backend
+      - run: |
+          dart pub get
+          dart run swagger_parser
+          dart run build_runner build
+        working-directory: app/packages/cgg_api
+      - run: git diff --exit-code
+      - run: test -z "$(git status --porcelain)"

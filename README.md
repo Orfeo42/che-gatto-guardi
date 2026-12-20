@@ -70,3 +70,5 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack.
 - `just test`: runs the backend tests (`go test -short`) and the Flutter tests.
 - `just lint`: runs golangci-lint on the backend and `flutter analyze` on the app.
 - `just garage-bootstrap`: creates the Garage layout, access key and bucket if they are missing; `just up` already runs it.
+- `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
+- `just generate-api`: regenerates the Go server code (`oapi-codegen`) and the Dart client package `app/packages/cgg_api` (`swagger_parser`) from `api/openapi.yaml`; generated code is committed and CI fails when it is out of date.

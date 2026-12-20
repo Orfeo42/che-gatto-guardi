@@ -1,0 +1,6 @@
+swagger_parser:
+  schema_path: ../../../api/openapi.yaml
+  output_directory: lib/generated
+  generation:
+    http_client: retrofit
+    serializer: freezed
