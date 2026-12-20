@@ -3,10 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../core/form_dialog.dart';
+import '../core/limits.dart';
 import '../core/money.dart';
-
-const int _datePickerYearsBack = 5;
-const int _datePickerYearsAhead = 5;
 
 Future<DogPriceInput?> showPriceForm(
   BuildContext context, {
@@ -48,8 +46,8 @@ class _PriceFormDialogState extends State<_PriceFormDialog> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _date ?? now,
-      firstDate: DateTime(now.year - _datePickerYearsBack),
-      lastDate: DateTime(now.year + _datePickerYearsAhead),
+      firstDate: DateTime(now.year - datePickerYearsBack),
+      lastDate: DateTime(now.year + datePickerYearsAhead),
     );
     if (picked == null || !mounted) {
       return;

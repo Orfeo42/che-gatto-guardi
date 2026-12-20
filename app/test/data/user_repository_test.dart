@@ -89,4 +89,32 @@ void main() {
 
     expect(_repository(adapter).me(), throwsA(isA<ApiException>()));
   });
+
+  test('list returns the users', () async {
+    final adapter = _FakeAdapter(
+      body: jsonEncode({
+        'items': [
+          {
+            'id': _userId,
+            'oidc_subject': 'subject',
+            'name': _userName,
+            'email': 'local@example.com',
+            'role': 'admin',
+            'calendar_id': null,
+          },
+        ],
+        'total': 1,
+      }),
+    );
+
+    final users = await _repository(adapter).list();
+
+    expect(users.single.name, _userName);
+  });
+
+  test('list maps a 500 response to ApiException', () async {
+    final adapter = _FakeAdapter(status: _serverErrorStatus, body: '{}');
+
+    expect(_repository(adapter).list(), throwsA(isA<ApiException>()));
+  });
 }

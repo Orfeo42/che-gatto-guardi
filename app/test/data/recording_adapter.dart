@@ -5,10 +5,16 @@ import 'package:dio/dio.dart';
 const baseUrl = 'http://localhost/api/v1';
 
 class RecordingAdapter implements HttpClientAdapter {
-  RecordingAdapter({this.status = 200, this.body = '{}', this.error});
+  RecordingAdapter({
+    this.status = 200,
+    this.body = '{}',
+    this.bodies = const [],
+    this.error,
+  });
 
   final int status;
   final String body;
+  final List<String> bodies;
   final Object? error;
   final requests = <RequestOptions>[];
 
@@ -23,7 +29,7 @@ class RecordingAdapter implements HttpClientAdapter {
       throw error!;
     }
     return ResponseBody.fromString(
-      body,
+      bodies.isEmpty ? body : bodies[requests.length - 1],
       status,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],

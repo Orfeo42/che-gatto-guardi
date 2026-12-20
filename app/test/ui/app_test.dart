@@ -54,10 +54,13 @@ void main() {
     await pumpApp(tester);
 
     expect(
-      find.descendant(of: find.byType(Center), matching: find.text('Agenda')),
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Agenda'),
+      ),
       findsOneWidget,
     );
-    expect(find.text('Coming soon'), findsOneWidget);
+    expect(find.text('No appointments'), findsOneWidget);
   });
 
   testWidgets('navigation switches destinations', (tester) async {
@@ -92,14 +95,14 @@ void main() {
     await pumpApp(tester, locale: italianLocale);
 
     expect(find.text('Clienti'), findsOneWidget);
-    expect(find.text('In arrivo'), findsOneWidget);
+    expect(find.text('Nessun appuntamento'), findsOneWidget);
   });
 
   testWidgets('renders English texts', (tester) async {
     await pumpApp(tester, locale: englishLocale);
 
     expect(find.text('Customers'), findsOneWidget);
-    expect(find.text('Coming soon'), findsOneWidget);
+    expect(find.text('No appointments'), findsOneWidget);
   });
 
   testWidgets('falls back to Italian for an unsupported locale', (
@@ -107,7 +110,7 @@ void main() {
   ) async {
     await pumpApp(tester, locale: const Locale('fr'));
 
-    expect(find.text('In arrivo'), findsOneWidget);
+    expect(find.text('Nessun appuntamento'), findsOneWidget);
   });
 
   testWidgets('error shows a message and retry reloads the user', (

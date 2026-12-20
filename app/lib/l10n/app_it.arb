@@ -98,5 +98,101 @@
         "type": "String"
       }
     }
+  },
+  "agendaModeDay": "Giorno",
+  "agendaModeWeek": "Settimana",
+  "agendaModeList": "Elenco",
+  "agendaToday": "Oggi",
+  "agendaPrevious": "Precedente",
+  "agendaNext": "Successivo",
+  "agendaEmpty": "Nessun appuntamento",
+  "agendaAssignee": "Assegnatario",
+  "agendaAllUsers": "Tutti gli assegnatari",
+  "agendaStatus": "Stato",
+  "agendaFilterToMark": "Da segnare",
+  "agendaFilterAll": "Tutti",
+  "agendaRangeFrom": "Dal",
+  "agendaRangeTo": "Al",
+  "agendaRangeClear": "Rimuovi date",
+  "statusScheduled": "Programmato",
+  "statusDone": "Completato",
+  "statusCancelled": "Annullato",
+  "statusNoShow": "Non presentato",
+  "appointmentNew": "Nuovo appuntamento",
+  "appointmentEdit": "Modifica appuntamento",
+  "appointmentTime": "Orario",
+  "appointmentService": "Servizio",
+  "appointmentStops": "Fermate",
+  "appointmentOpenRoute": "Apri percorso",
+  "appointmentRouteError": "Impossibile aprire il percorso",
+  "appointmentCancel": "Annulla appuntamento",
+  "appointmentCancelConfirm": "Annullare questo appuntamento?",
+  "appointmentDone": "Segna come completato",
+  "appointmentNoShow": "Segna come non presentato",
+  "appointmentReopen": "Riapri",
+  "appointmentNotStartedHint": "Disponibile dopo l'inizio dell'appuntamento",
+  "appointmentNotStarted": "L'appuntamento non è ancora iniziato",
+  "appointmentInvoiced": "Appuntamento già fatturato: non può essere riaperto",
+  "appointmentDate": "Data",
+  "appointmentStart": "Inizio",
+  "appointmentEnd": "Fine",
+  "appointmentAddress": "Indirizzo",
+  "appointmentRemoveDog": "Rimuovi cane",
+  "appointmentReorderDog": "Trascina per riordinare",
+  "appointmentPickDog": "Aggiungi un cane",
+  "appointmentDogAdded": "Già aggiunto",
+  "errorEndBeforeStart": "La fine deve essere dopo l'inizio",
+  "errorNoDogs": "Aggiungi almeno un cane",
+  "errorAddressRequired": "Scegli un indirizzo per ogni cane",
+  "appointmentDogLabel": "{dog} ({customer})",
+  "appointmentPriceOverrideLine": "Prezzo: {amount}",
+  "appointmentDiscountLine": "Sconto: {amount}",
+  "appointmentPriceOverrideField": "Prezzo fisso ({currency})",
+  "appointmentDiscountField": "Sconto ({currency})",
+  "appointmentNewAddressChosen": "Nuovo: {label}",
+  "@appointmentDogLabel": {
+    "placeholders": {
+      "dog": {
+        "type": "String"
+      },
+      "customer": {
+        "type": "String"
+      }
+    }
+  },
+  "@appointmentPriceOverrideLine": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@appointmentDiscountLine": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@appointmentPriceOverrideField": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "@appointmentDiscountField": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "@appointmentNewAddressChosen": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }

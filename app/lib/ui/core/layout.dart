@@ -7,3 +7,5 @@ const double thumbnailSize = 48;
 const double photoSize = 240;
 const double dialogFieldGap = 12;
 const int notesMaxLines = 4;
+const double fabClearance = 80;
+const double pickerHeight = 420;

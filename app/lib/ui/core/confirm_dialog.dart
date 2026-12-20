@@ -2,7 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 
-Future<bool> confirmDelete(BuildContext context, String message) async {
+Future<bool> confirmDelete(BuildContext context, String message) {
+  return confirmAction(
+    context,
+    message: message,
+    confirmLabel: AppLocalizations.of(context).delete,
+  );
+}
+
+Future<bool> confirmAction(
+  BuildContext context, {
+  required String message,
+  required String confirmLabel,
+}) async {
   final l10n = AppLocalizations.of(context);
   final confirmed = await showDialog<bool>(
     context: context,
@@ -15,7 +27,7 @@ Future<bool> confirmDelete(BuildContext context, String message) async {
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: Text(l10n.delete),
+          child: Text(confirmLabel),
         ),
       ],
     ),

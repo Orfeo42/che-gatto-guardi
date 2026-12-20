@@ -3,12 +3,15 @@ import 'dart:typed_data';
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/address_repository.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/appointment_repository.dart';
 import 'package:che_gatto_guardi/data/customer_repository.dart';
 import 'package:che_gatto_guardi/data/dog_repository.dart';
 import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
 import 'package:che_gatto_guardi/data/service_repository.dart';
+
+import 'fake_user_repository.dart';
 
 const customerId = 'customer-1';
 const secondCustomerId = 'customer-2';
@@ -344,12 +347,189 @@ class FakePriceRepository implements PriceRepository {
   }
 }
 
+const noDiscount = Money(amountMinor: 0, currency: 'EUR');
+const routeUrl = 'https://maps.example.com/route';
+const firstStop = AppointmentDog(
+  dogId: dogId,
+  dogName: 'Rex',
+  customerId: customerId,
+  customerName: 'Mario Rossi',
+  address: defaultAddress,
+  stopOrder: 1,
+  priceOverride: null,
+  discount: noDiscount,
+);
+const secondStop = AppointmentDog(
+  dogId: 'dog-2',
+  dogName: 'Luna',
+  customerId: customerId,
+  customerName: 'Mario Rossi',
+  address: otherAddress,
+  stopOrder: 2,
+  priceOverride: AppointmentDogPriceOverride(
+    amountMinor: 2000,
+    currency: 'EUR',
+  ),
+  discount: Money(amountMinor: 300, currency: 'EUR'),
+);
+
+Appointment buildAppointment({
+  String id = 'appointment-1',
+  required DateTime startAt,
+  Duration length = const Duration(hours: 1),
+  AppointmentStatus status = AppointmentStatus.scheduled,
+  String userId = fakeUserId,
+  List<AppointmentDog> dogs = const [firstStop],
+}) {
+  return Appointment(
+    id: id,
+    startAt: startAt,
+    endAt: startAt.add(length),
+    serviceId: serviceId,
+    userId: userId,
+    status: status,
+    doneAt: null,
+    doneBy: null,
+    calendarSyncStatus: CalendarSyncStatus.pending,
+    dogs: dogs,
+    routeUrl: routeUrl,
+  );
+}
+
+class AppointmentListCall {
+  const AppointmentListCall({
+    this.from,
+    this.to,
+    this.userId,
+    this.status,
+    this.customerId,
+  });
+
+  final DateTime? from;
+  final DateTime? to;
+  final String? userId;
+  final AppointmentStatus? status;
+  final String? customerId;
+}
+
+class FakeAppointmentRepository implements AppointmentRepository {
+  List<Appointment> appointments = [];
+  ApiFailure? failure;
+  ApiFailure? listFailure;
+  final listCalls = <AppointmentListCall>[];
+  final created = <AppointmentInput>[];
+  final updated = <AppointmentInput>[];
+  final updatedIds = <String>[];
+  final cancelled = <String>[];
+  final doneIds = <String>[];
+  final noShowIds = <String>[];
+  final reopened = <String>[];
+
+  void _check() {
+    if (failure != null) {
+      throw ApiException(failure!);
+    }
+  }
+
+  Appointment _find(String id) {
+    _check();
+    return appointments.firstWhere(
+      (appointment) => appointment.id == id,
+      orElse: () => throw const ApiException(ApiFailure.notFound),
+    );
+  }
+
+  Appointment _setStatus(String id, AppointmentStatus status) {
+    final changed = _find(id).copyWith(status: status);
+    appointments = [
+      for (final appointment in appointments)
+        if (appointment.id == id) changed else appointment,
+    ];
+    return changed;
+  }
+
+  @override
+  Future<List<Appointment>> list({
+    DateTime? from,
+    DateTime? to,
+    String? userId,
+    AppointmentStatus? status,
+    String? customerId,
+  }) async {
+    listCalls.add(
+      AppointmentListCall(
+        from: from,
+        to: to,
+        userId: userId,
+        status: status,
+        customerId: customerId,
+      ),
+    );
+    if (listFailure != null) {
+      throw ApiException(listFailure!);
+    }
+    _check();
+    return [
+      for (final appointment in appointments)
+        if ((userId == null || appointment.userId == userId) &&
+            (status == null || appointment.status == status) &&
+            (from == null || !appointment.endAt.isBefore(from)) &&
+            (to == null || !appointment.startAt.isAfter(to)))
+          appointment,
+    ];
+  }
+
+  @override
+  Future<Appointment> get(String id) async => _find(id);
+
+  @override
+  Future<Appointment> create(AppointmentInput input) async {
+    _check();
+    created.add(input);
+    return buildAppointment(startAt: input.startAt);
+  }
+
+  @override
+  Future<Appointment> update(String id, AppointmentInput input) async {
+    _check();
+    updatedIds.add(id);
+    updated.add(input);
+    return _find(id);
+  }
+
+  @override
+  Future<Appointment> cancel(String id) async {
+    cancelled.add(id);
+    return _setStatus(id, AppointmentStatus.cancelled);
+  }
+
+  @override
+  Future<Appointment> done(String id) async {
+    doneIds.add(id);
+    return _setStatus(id, AppointmentStatus.done);
+  }
+
+  @override
+  Future<Appointment> noShow(String id) async {
+    noShowIds.add(id);
+    return _setStatus(id, AppointmentStatus.noShow);
+  }
+
+  @override
+  Future<Appointment> reopen(String id) async {
+    reopened.add(id);
+    return _setStatus(id, AppointmentStatus.scheduled);
+  }
+}
+
 class FakeRepositories {
   final customers = FakeCustomerRepository();
   final addresses = FakeAddressRepository();
   final dogs = FakeDogRepository();
   final services = FakeServiceRepository();
   final prices = FakePriceRepository();
+  final appointments = FakeAppointmentRepository();
+  final users = FakeUserRepository();
 
   Repositories get repositories => Repositories(
     customers: customers,
@@ -357,5 +537,7 @@ class FakeRepositories {
     dogs: dogs,
     services: services,
     prices: prices,
+    appointments: appointments,
+    users: users,
   );
 }
