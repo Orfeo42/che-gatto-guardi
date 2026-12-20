@@ -393,18 +393,20 @@ func TestSpecBoundsRequestText(t *testing.T) {
 			return
 		}
 		seen[schema] = true
+		if schema.Type.Is(openapi3.TypeString) &&
+			schema.MaxLength == nil &&
+			len(schema.Enum) == 0 &&
+			!slices.Contains(boundExemptFormats, schema.Format) {
+			unbounded[owner] = true
+		}
 		for name, ref := range schema.Properties {
-			property := ref.Value
-			if property.Type.Is(openapi3.TypeString) &&
-				property.MaxLength == nil &&
-				len(property.Enum) == 0 &&
-				!slices.Contains(boundExemptFormats, property.Format) {
-				unbounded[owner+"."+name] = true
-			}
-			walk(owner+"."+name, property, seen)
+			walk(owner+"."+name, ref.Value, seen)
 		}
 		if schema.Items != nil {
 			walk(owner+"[]", schema.Items.Value, seen)
+		}
+		if schema.AdditionalProperties.Schema != nil {
+			walk(owner+"{}", schema.AdditionalProperties.Schema.Value, seen)
 		}
 		for _, group := range []openapi3.SchemaRefs{schema.AllOf, schema.OneOf, schema.AnyOf} {
 			for _, ref := range group {
