@@ -21,6 +21,7 @@ final _rangeTo = DateTime(2026, 12, 3);
 final _rangeAfterTo = DateTime(2026, 12, 4);
 const _eveningHour = 22;
 const _overnightHours = 12;
+const _boundaryHours = 2;
 const _runningMinutes = 10;
 const _afterNoonHours = 15;
 const _toleranceSeconds = 1;
@@ -171,6 +172,19 @@ void main() {
   test('an appointment starting exactly at the range end is dropped', () async {
     appointments.appointments = [
       buildAppointment(id: 'boundary', startAt: _thursday),
+    ];
+    await viewModel.load();
+
+    expect(viewModel.days, isEmpty);
+  });
+
+  test('an appointment ending exactly at the range start is dropped', () async {
+    appointments.appointments = [
+      buildAppointment(
+        id: 'boundary',
+        startAt: _tuesday.add(const Duration(hours: _eveningHour)),
+        length: const Duration(hours: _boundaryHours),
+      ),
     ];
     await viewModel.load();
 

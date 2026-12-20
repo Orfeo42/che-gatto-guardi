@@ -190,7 +190,8 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
         for (final appointment in appointments)
           if (toMark
               ? !appointment.endAt.isAfter(now)
-              : to == null || appointment.startAt.isBefore(to))
+              : (to == null || appointment.startAt.isBefore(to)) &&
+                    (from == null || appointment.endAt.isAfter(from)))
             appointment,
       ];
       _status = LoadStatus.loaded;
