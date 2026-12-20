@@ -78,7 +78,7 @@ test-db: check-env && (_migrate (env('POSTGRES_DB') + test_db_suffix) "up")
     "${psql[@]}" createdb -U "${POSTGRES_USER}" "${test_db}"
 
 [working-directory: 'backend']
-test-integration pkgs="./...": test-db
+test-integration pkgs="./...": garage-bootstrap test-db
     #!/usr/bin/env bash
     set -euo pipefail
     export POSTGRES_DB="${POSTGRES_DB}{{ test_db_suffix }}"
