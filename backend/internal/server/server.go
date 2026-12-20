@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/getkin/kin-openapi/openapi3filter"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
@@ -128,5 +129,50 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		})
 	}
 
-	return corsMiddleware.Handler(limitBody(validator(identity.Middleware(resolver)(router)))), nil
+	return corsMiddleware.Handler(recoverPanics(limitBody(validator(identity.Middleware(resolver)(router))))), nil
+}
+
+type trackingWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (t *trackingWriter) WriteHeader(status int) {
+	t.wrote = true
+	t.ResponseWriter.WriteHeader(status)
+}
+
+func (t *trackingWriter) Write(b []byte) (int, error) {
+	t.wrote = true
+
+	return t.ResponseWriter.Write(b)
+}
+
+func (t *trackingWriter) Unwrap() http.ResponseWriter {
+	return t.ResponseWriter
+}
+
+func recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tw := &trackingWriter{ResponseWriter: w}
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			if err, ok := recovered.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+				panic(recovered)
+			}
+			slog.ErrorContext(r.Context(), "handler panicked",
+				slog.Any("panic", recovered),
+				slog.String("stack", string(debug.Stack())),
+				slog.String("method", r.Method),
+				slog.String("path", r.URL.Path),
+			)
+			if !tw.wrote {
+				problem.Write(w, http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(tw, r)
+	})
 }

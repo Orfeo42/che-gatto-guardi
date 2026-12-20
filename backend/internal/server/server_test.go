@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,6 +41,8 @@ const (
 	headerRequestMethod = "Access-Control-Request-Method"
 	headerAllowOrigin   = "Access-Control-Allow-Origin"
 )
+
+var boundExemptFormats = []string{"uuid", "date", "date-time", "binary"}
 
 var errUnclassified = errors.New("unclassified failure")
 
@@ -228,6 +233,200 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 		})
 	}
+}
+
+func TestServerRejectsTooLongText(t *testing.T) {
+	const (
+		customersPath = "/api/v1/customers"
+		nameMaxLength = 200
+		zipMaxLength  = 20
+		paddingChar   = "a"
+		multiByteChar = "à"
+	)
+	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
+
+	handler, err := server.New(
+		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+		fixedResolver{id: uuid.New()},
+		webOrigin,
+	)
+	require.NoError(t, err)
+
+	post := func(t *testing.T, target, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		return rec
+	}
+
+	t.Run("customer name over the limit is rejected", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(paddingChar, nameMaxLength+1)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+
+	t.Run("text at the limit passes validation", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(paddingChar, nameMaxLength)+`"}`)
+
+		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("address zip over the limit is rejected", func(t *testing.T) {
+		rec := post(t, addressesPath, `{"label":"Home","street":"Via Roma 1","city":"Roma","zip":"`+strings.Repeat("1", zipMaxLength+1)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+
+	t.Run("address zip at the limit passes validation", func(t *testing.T) {
+		rec := post(t, addressesPath, `{"label":"Home","street":"Via Roma 1","city":"Roma","zip":"`+strings.Repeat("1", zipMaxLength)+`"}`)
+
+		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("multi-byte name at the character limit passes validation", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(multiByteChar, nameMaxLength)+`"}`)
+
+		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("multi-byte name over the character limit is rejected", func(t *testing.T) {
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(multiByteChar, nameMaxLength+1)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+}
+
+type panicStore struct {
+	fakeStore
+	value error
+}
+
+func (p *panicStore) GetUser(context.Context, uuid.UUID) (db.User, error) {
+	panic(p.value)
+}
+
+func TestServerRecoversPanics(t *testing.T) {
+	const (
+		customersPath = "/api/v1/customers"
+		mePath        = "/api/v1/me"
+		panicMessage  = "boom"
+	)
+
+	t.Run("a panicking handler yields a problem+json 500", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, customersPath, strings.NewReader(`{"name":"Ada"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+
+		require.NotPanics(t, func() { handler.ServeHTTP(rec, req) })
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+		assert.NotContains(t, rec.Body.String(), panicMessage)
+	})
+
+	t.Run("a recovered panic keeps the CORS header", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, customersPath, strings.NewReader(`{"name":"Ada"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(headerOrigin, webOrigin)
+		rec := httptest.NewRecorder()
+
+		require.NotPanics(t, func() { handler.ServeHTTP(rec, req) })
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, webOrigin, rec.Header().Get(headerAllowOrigin))
+	})
+
+	t.Run("a panic with a value yields a problem+json 500", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&panicStore{value: errors.New(panicMessage)})},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+
+		var rec *httptest.ResponseRecorder
+		require.NotPanics(t, func() { rec = do(t, handler, http.MethodGet, mePath, nil) })
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+		assert.NotContains(t, rec.Body.String(), panicMessage)
+	})
+
+	t.Run("http.ErrAbortHandler is re-panicked", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&panicStore{value: http.ErrAbortHandler})},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+
+		assert.PanicsWithValue(t, http.ErrAbortHandler, func() { do(t, handler, http.MethodGet, mePath, nil) })
+	})
+}
+
+func TestSpecBoundsRequestText(t *testing.T) {
+	spec, err := api.GetSpec()
+	require.NoError(t, err)
+
+	unbounded := map[string]bool{}
+	var walk func(owner string, schema *openapi3.Schema, seen map[*openapi3.Schema]bool)
+	walk = func(owner string, schema *openapi3.Schema, seen map[*openapi3.Schema]bool) {
+		if schema == nil || seen[schema] {
+			return
+		}
+		seen[schema] = true
+		if schema.Type.Is(openapi3.TypeString) &&
+			schema.MaxLength == nil &&
+			len(schema.Enum) == 0 &&
+			!slices.Contains(boundExemptFormats, schema.Format) {
+			unbounded[owner] = true
+		}
+		for name, ref := range schema.Properties {
+			walk(owner+"."+name, ref.Value, seen)
+		}
+		if schema.Items != nil {
+			walk(owner+"[]", schema.Items.Value, seen)
+		}
+		if schema.AdditionalProperties.Schema != nil {
+			walk(owner+"{}", schema.AdditionalProperties.Schema.Value, seen)
+		}
+		for _, group := range []openapi3.SchemaRefs{schema.AllOf, schema.OneOf, schema.AnyOf} {
+			for _, ref := range group {
+				walk(owner, ref.Value, seen)
+			}
+		}
+	}
+
+	for path, item := range spec.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.RequestBody == nil {
+				continue
+			}
+			for _, media := range operation.RequestBody.Value.Content {
+				walk(method+" "+path, media.Schema.Value, map[*openapi3.Schema]bool{})
+			}
+		}
+	}
+
+	assert.Empty(t, slices.Sorted(maps.Keys(unbounded)))
 }
 
 func TestSpecDocumentsMappedStatuses(t *testing.T) {

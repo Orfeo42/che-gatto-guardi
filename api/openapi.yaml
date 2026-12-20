@@ -905,7 +905,7 @@ components:
       required: [amount_minor, currency]
       properties:
         amount_minor: {type: integer, format: int64, minimum: 0}
-        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        currency: {type: string, pattern: '^[A-Z]{3}$', maxLength: 3}
     Quantity:
       type: string
       pattern: '^\d{1,6}(\.\d{1,2})?$'
@@ -977,10 +977,10 @@ components:
       type: object
       required: [name]
       properties:
-        name: {type: string, pattern: '^\S(?:.*\S)?$'}
-        phone: {type: string, nullable: true}
-        email: {type: string, nullable: true}
-        notes: {type: string, nullable: true}
+        name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        phone: {type: string, nullable: true, maxLength: 50}
+        email: {type: string, nullable: true, maxLength: 254}
+        notes: {type: string, nullable: true, maxLength: 2000}
     CustomerAddress:
       type: object
       required: [id, customer_id, label, street, city, zip, notes, is_default]
@@ -997,11 +997,11 @@ components:
       type: object
       required: [label, street, city, zip]
       properties:
-        label: {type: string, pattern: '^\S(?:.*\S)?$'}
-        street: {type: string, pattern: '^\S(?:.*\S)?$'}
-        city: {type: string, pattern: '^\S(?:.*\S)?$'}
-        zip: {type: string, pattern: '^\S(?:.*\S)?$'}
-        notes: {type: string, nullable: true}
+        label: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        street: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        city: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        zip: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 20}
+        notes: {type: string, nullable: true, maxLength: 2000}
         is_default: {type: boolean, description: On creation the first address of the customer becomes the default and otherwise the default is false. On update an absent value keeps the current one; true makes the address the default; false on the current default is rejected.}
     Dog:
       type: object
@@ -1017,9 +1017,9 @@ components:
       type: object
       required: [name]
       properties:
-        name: {type: string, pattern: '^\S(?:.*\S)?$'}
-        breed: {type: string, nullable: true}
-        notes: {type: string, nullable: true}
+        name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        breed: {type: string, nullable: true, maxLength: 200}
+        notes: {type: string, nullable: true, maxLength: 2000}
     DogPhotoInput:
       type: object
       required: [photo]
@@ -1036,7 +1036,7 @@ components:
       type: object
       required: [name, unit]
       properties:
-        name: {type: string, pattern: '^\S(?:.*\S)?$'}
+        name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
     DogPrice:
       type: object
@@ -1090,11 +1090,11 @@ components:
       type: object
       required: [label, street, city, zip]
       properties:
-        label: {type: string, pattern: '^\S(?:.*\S)?$'}
-        street: {type: string, pattern: '^\S(?:.*\S)?$'}
-        city: {type: string, pattern: '^\S(?:.*\S)?$'}
-        zip: {type: string, pattern: '^\S(?:.*\S)?$'}
-        notes: {type: string, nullable: true}
+        label: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        street: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        city: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
+        zip: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 20}
+        notes: {type: string, nullable: true, maxLength: 2000}
     AppointmentDogInput:
       type: object
       description: At most one of address_id and new_address; with neither, the default address of the customer is used.
@@ -1183,7 +1183,7 @@ components:
       description: Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason.
       properties:
         discount: {$ref: '#/components/schemas/Discount'}
-        discount_reason: {type: string}
+        discount_reason: {type: string, maxLength: 2000}
         row_discounts: {type: array, items: {$ref: '#/components/schemas/RowDiscountInput'}}
     UserList:
       type: object
