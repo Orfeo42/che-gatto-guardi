@@ -27,20 +27,20 @@ $ServiceInputCopyWith<ServiceInput> get copyWith => _$ServiceInputCopyWithImpl<S
 @override
 bool operator ==(Object other) {
   final _this = this as ServiceInput;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ServiceInput&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.unit, _this.unit) || other.unit == _this.unit)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ServiceInput&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.unit, _this.unit) || other.unit == _this.unit)&&(identical(other.billingStepMinutes, _this.billingStepMinutes) || other.billingStepMinutes == _this.billingStepMinutes)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ServiceInput;
-  return Object.hash(runtimeType,_this.name,_this.unit,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.name,_this.unit,_this.billingStepMinutes,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as ServiceInput;
-  return 'ServiceInput(name: ${_this.name}, unit: ${_this.unit}, additionalProperties: ${_this.additionalProperties})';
+  return 'ServiceInput(name: ${_this.name}, unit: ${_this.unit}, billingStepMinutes: ${_this.billingStepMinutes}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $ServiceInputCopyWith<$Res>  {
   factory $ServiceInputCopyWith(ServiceInput value, $Res Function(ServiceInput) _then) = _$ServiceInputCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true, fromJson: ServiceInput._read_unit, toJson: ServiceInput._write_unit) ServiceUnit unit,@JsonKey(readValue: ServiceInput._extras, fromJson: ServiceInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true, fromJson: ServiceInput._read_unit, toJson: ServiceInput._write_unit) ServiceUnit unit,@JsonKey(name: "billing_step_minutes", disallowNullValue: true, readValue: ServiceInput._presentValue, fromJson: ServiceInput._read_billingStepMinutes, toJson: ServiceInput._write_billingStepMinutes) int billingStepMinutes,@JsonKey(readValue: ServiceInput._extras, fromJson: ServiceInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,11 +68,12 @@ class _$ServiceInputCopyWithImpl<$Res>
 
 /// Create a copy of ServiceInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? unit = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? unit = null,Object? billingStepMinutes = null,Object? additionalProperties = null,}) {
   return _then(ServiceInput(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,unit: null == unit ? _self.unit : unit // ignore: cast_nullable_to_non_nullable
-as ServiceUnit,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as ServiceUnit,billingStepMinutes: null == billingStepMinutes ? _self.billingStepMinutes : billingStepMinutes // ignore: cast_nullable_to_non_nullable
+as int,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

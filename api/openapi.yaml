@@ -682,6 +682,7 @@ paths:
     post:
       operationId: generateInvoice
       summary: Generate an invoice
+      description: Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when the appointment currency differs from the invoice currency.
       tags: [Invoices]
       requestBody:
         required: true
@@ -719,6 +720,7 @@ paths:
     patch:
       operationId: updateInvoice
       summary: Update a draft invoice
+      description: Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount.
       tags: [Invoices]
       requestBody:
         required: true
@@ -737,12 +739,48 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      operationId: deleteInvoice
+      summary: Delete a draft invoice
+      description: Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409.
+      tags: [Invoices]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /invoices/{invoice_id}/rows/{row_id}:
+    parameters:
+      - $ref: '#/components/parameters/InvoiceId'
+      - $ref: '#/components/parameters/RowId'
+    delete:
+      operationId: deleteInvoiceRow
+      summary: Remove a row from a draft invoice
+      description: Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row.
+      tags: [Invoices]
+      responses:
+        '200':
+          description: Remove a row from a draft invoice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /invoices/{invoice_id}/send:
     parameters:
       - $ref: '#/components/parameters/InvoiceId'
     post:
       operationId: sendInvoice
       summary: Send an invoice
+      description: Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
       tags: [Invoices]
       responses:
         '200':
@@ -762,6 +800,7 @@ paths:
     post:
       operationId: payInvoice
       summary: Mark an invoice as paid
+      description: Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
       tags: [Invoices]
       responses:
         '200':
@@ -823,6 +862,12 @@ components:
       in: path
       required: true
       description: Invoice id.
+      schema: {type: string, format: uuid}
+    RowId:
+      name: row_id
+      in: path
+      required: true
+      description: Invoice row id.
       schema: {type: string, format: uuid}
     Limit:
       name: limit
@@ -1070,17 +1115,19 @@ components:
         photo: {type: string, format: binary}
     Service:
       type: object
-      required: [id, name, unit]
+      required: [id, name, unit, billing_step_minutes]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step.}
     ServiceInput:
       type: object
       required: [name, unit]
       properties:
         name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
         unit: {$ref: '#/components/schemas/ServiceUnit'}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, default: 15, description: Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step. An absent value is 15.}
     DogPrice:
       type: object
       required: [id, dog_id, service_id, price, valid_from]
@@ -1204,6 +1251,7 @@ components:
         rows: {type: array, items: {$ref: '#/components/schemas/InvoiceRow'}}
     InvoiceGenerateInput:
       type: object
+      description: An appointment belongs to the period by its start date in the business time zone; period_from and period_to are both included. Only done appointments not yet billed are taken.
       required: [customer_id, period_from, period_to]
       properties:
         customer_id: {type: string, format: uuid}

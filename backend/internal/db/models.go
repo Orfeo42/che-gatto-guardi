@@ -539,10 +539,11 @@ type InvoiceRow struct {
 }
 
 type Service struct {
-	ID        uuid.UUID
-	Name      string
-	Unit      ServiceUnit
-	CreatedAt pgtype.Timestamptz
+	ID                 uuid.UUID
+	Name               string
+	Unit               ServiceUnit
+	CreatedAt          pgtype.Timestamptz
+	BillingStepMinutes int32
 }
 
 type User struct {

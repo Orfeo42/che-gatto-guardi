@@ -248,6 +248,7 @@ func TestServerErrorMapping(t *testing.T) {
 func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 	const (
 		customersPath = "/api/v1/customers"
+		servicesPath  = "/api/v1/services"
 		offsetTooBig  = "2147483648"
 		offsetNeg     = "-1"
 	)
@@ -305,6 +306,14 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 
 	t.Run("padded dog name", func(t *testing.T) {
 		assertRejected(t, http.MethodPost, dogsPath, `{"name":"Rex "}`)
+	})
+
+	t.Run("billing step below the minimum", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour","billing_step_minutes":0}`)
+	})
+
+	t.Run("billing step above the maximum", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour","billing_step_minutes":1441}`)
 	})
 
 	t.Run("offset above int32", func(t *testing.T) {

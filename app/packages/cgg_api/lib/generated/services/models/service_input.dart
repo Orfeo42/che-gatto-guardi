@@ -24,6 +24,16 @@ class const ServiceInput({
   )
   required final ServiceUnit unit,
 
+  /// Billing step in minutes for the hour unit; durations round to the nearest step and are never billed below one step. An absent value is 15.
+  @JsonKey(
+    name: "billing_step_minutes",
+    disallowNullValue: true,
+    readValue: ServiceInput._presentValue,
+    fromJson: ServiceInput._read_billingStepMinutes,
+    toJson: ServiceInput._write_billingStepMinutes,
+  )
+  final int billingStepMinutes = 15,
+
   @JsonKey(
     readValue: ServiceInput._extras,
     fromJson: ServiceInput._readExtras,
@@ -31,13 +41,21 @@ class const ServiceInput({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$ServiceInput {
-  static const _knownKeys = <String>{"name", "unit"};
+  static const _knownKeys = <String>{"name", "unit", "billing_step_minutes"};
 
   factory ServiceInput.fromJson(Map<String, Object?> json) =>
       _$ServiceInputFromJson(json);
 
   static ServiceUnit _read_unit(Object? value) => ServiceUnit.fromJson(value);
   static Object? _write_unit(ServiceUnit value) => value.toJson();
+  static int _read_billingStepMinutes(Object value) {
+    final data = (value as ({Object? value})).value;
+    return data as int;
+  }
+
+  static Object? _write_billingStepMinutes(int value) => value;
+  static Object? _presentValue(Map<Object?, Object?> json, String key) =>
+      json.containsKey(key) ? (value: json[key]) : null;
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

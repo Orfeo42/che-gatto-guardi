@@ -24,6 +24,9 @@ const (
 	roleValue    = "sitter"
 	emailValue   = "service@example.com"
 
+	defaultStep   = 15
+	customStep    = 30
+	updatedStep   = 45
 	priceAmount   = 1500
 	priceCurrency = "EUR"
 )
@@ -103,7 +106,7 @@ func TestUpdateService(t *testing.T) {
 	require.NoError(t, err)
 	updated, ok := resp.(api.UpdateService200JSONResponse)
 	require.True(t, ok)
-	assert.Equal(t, api.Service{Id: created.Id, Name: newName, Unit: api.Night}, api.Service(updated))
+	assert.Equal(t, api.Service{Id: created.Id, Name: newName, Unit: api.Night, BillingStepMinutes: defaultStep}, api.Service(updated))
 }
 
 func TestUpdateServiceDuplicateName(t *testing.T) {
@@ -211,4 +214,57 @@ func TestListServices(t *testing.T) {
 	require.True(t, ok)
 	assert.Len(t, paged.Items, smallPage)
 	assert.Equal(t, list.Total, paged.Total)
+}
+
+func TestServiceBillingStep(t *testing.T) {
+	e := newEnv(t)
+
+	t.Run("created with no step defaults to 15", func(t *testing.T) {
+		created := e.createService(t, uniqueName(), api.Hour)
+
+		assert.Equal(t, defaultStep, created.BillingStepMinutes)
+	})
+
+	t.Run("created with a step keeps it", func(t *testing.T) {
+		step := customStep
+		resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{
+			Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Unit: api.Hour, BillingStepMinutes: &step},
+		})
+		require.NoError(t, err)
+		created, ok := resp.(api.CreateService201JSONResponse)
+		require.True(t, ok)
+		t.Cleanup(func() {
+			e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": created.Id})
+		})
+
+		assert.Equal(t, customStep, created.BillingStepMinutes)
+	})
+
+	t.Run("updated step is persisted", func(t *testing.T) {
+		created := e.createService(t, uniqueName(), api.Hour)
+		step := updatedStep
+
+		resp, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
+			ServiceId: created.Id,
+			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Unit: created.Unit, BillingStepMinutes: &step},
+		})
+
+		require.NoError(t, err)
+		updated, ok := resp.(api.UpdateService200JSONResponse)
+		require.True(t, ok)
+		assert.Equal(t, updatedStep, updated.BillingStepMinutes)
+
+		limit, offset := pageLimit, 0
+		listed, err := e.handlers.ListServices(t.Context(), api.ListServicesRequestObject{Params: api.ListServicesParams{Limit: &limit, Offset: &offset}})
+		require.NoError(t, err)
+		list, ok := listed.(api.ListServices200JSONResponse)
+		require.True(t, ok)
+		var steps []int
+		for _, item := range list.Items {
+			if item.Id == created.Id {
+				steps = append(steps, item.BillingStepMinutes)
+			}
+		}
+		assert.Equal(t, []int{updatedStep}, steps)
+	})
 }
