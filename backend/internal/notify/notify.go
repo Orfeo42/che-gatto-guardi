@@ -17,6 +17,7 @@ type Notification struct {
 	AppointmentID uuid.UUID
 }
 
+//go:generate go tool moq -rm -out notifymock/notifier_mock.go -pkg notifymock . Notifier:MockNotifier
 type Notifier interface {
 	Send(ctx context.Context, n Notification) error
 }

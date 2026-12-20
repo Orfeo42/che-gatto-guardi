@@ -12,31 +12,34 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 )
 
+func assertProblem(t *testing.T, status int) {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+
+	problem.Write(rec, status)
+
+	assert.Equal(t, status, rec.Code)
+	assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, map[string]any{
+		"type":   "about:blank",
+		"title":  http.StatusText(status),
+		"status": float64(status),
+	}, got)
+}
+
 func TestWrite(t *testing.T) {
-	tests := []struct {
-		name   string
-		status int
-	}{
-		{name: "bad request", status: http.StatusBadRequest},
-		{name: "not found", status: http.StatusNotFound},
-		{name: "internal server error", status: http.StatusInternalServerError},
-	}
+	t.Run("bad request", func(t *testing.T) {
+		assertProblem(t, http.StatusBadRequest)
+	})
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
+	t.Run("not found", func(t *testing.T) {
+		assertProblem(t, http.StatusNotFound)
+	})
 
-			problem.Write(rec, tt.status)
-
-			assert.Equal(t, tt.status, rec.Code)
-			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
-			var got map[string]any
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-			assert.Equal(t, map[string]any{
-				"type":   "about:blank",
-				"title":  http.StatusText(tt.status),
-				"status": float64(tt.status),
-			}, got)
-		})
-	}
+	t.Run("internal server error", func(t *testing.T) {
+		assertProblem(t, http.StatusInternalServerError)
+	})
 }

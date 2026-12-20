@@ -12,6 +12,7 @@ import (
 
 type contextKey struct{}
 
+//go:generate go tool moq -rm -out identitymock/resolver_mock.go -pkg identitymock . Resolver:MockResolver
 type Resolver interface {
 	Resolve(r *http.Request) (uuid.UUID, error)
 }

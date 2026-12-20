@@ -13,7 +13,9 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity/identitymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 )
 
@@ -25,27 +27,6 @@ const (
 )
 
 var errResolve = errors.New("resolve failed")
-
-type fixedResolver struct {
-	id  uuid.UUID
-	err error
-}
-
-func (f fixedResolver) Resolve(*http.Request) (uuid.UUID, error) {
-	return f.id, f.err
-}
-
-type fakeStore struct {
-	got db.UpsertUserParams
-	id  uuid.UUID
-	err error
-}
-
-func (f *fakeStore) UpsertUser(_ context.Context, arg db.UpsertUserParams) (db.User, error) {
-	f.got = arg
-
-	return db.User{ID: f.id}, f.err
-}
 
 func TestMiddleware(t *testing.T) {
 	t.Run("stores the resolved id in the context", func(t *testing.T) {
@@ -59,7 +40,9 @@ func TestMiddleware(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, requestURL, nil)
 
-		identity.Middleware(fixedResolver{id: want})(next).ServeHTTP(rec, req)
+		identity.Middleware(&identitymock.MockResolver{
+			ResolveFunc: func(*http.Request) (uuid.UUID, error) { return want, nil },
+		})(next).ServeHTTP(rec, req)
 
 		assert.Equal(t, http.StatusNoContent, rec.Code)
 		assert.True(t, found)
@@ -74,7 +57,9 @@ func TestMiddleware(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, requestURL, nil)
 
-		identity.Middleware(fixedResolver{err: errResolve})(next).ServeHTTP(rec, req)
+		identity.Middleware(&identitymock.MockResolver{
+			ResolveFunc: func(*http.Request) (uuid.UUID, error) { return uuid.Nil, errResolve },
+		})(next).ServeHTTP(rec, req)
 
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
@@ -90,27 +75,28 @@ func TestUserID(t *testing.T) {
 
 func TestNewLocal(t *testing.T) {
 	t.Run("upserts the local admin and resolves its id", func(t *testing.T) {
-		store := &fakeStore{id: uuid.New()}
+		queries := db.New(dbtest.NewTx(t))
 
-		local, err := identity.NewLocal(t.Context(), store, config.LocalUser{Name: localName, Email: localEmail})
+		local, err := identity.NewLocal(t.Context(), queries, config.LocalUser{Name: localName, Email: localEmail})
 		require.NoError(t, err)
 		id, err := local.Resolve(httptest.NewRequestWithContext(t.Context(), http.MethodGet, requestURL, nil))
 
 		require.NoError(t, err)
-		assert.Equal(t, store.id, id)
-		assert.Equal(t, db.UpsertUserParams{
-			OidcSubject: localSub,
-			Name:        localName,
-			Email:       localEmail,
-			Role:        db.UserRoleAdmin,
-		}, store.got)
+		stored, err := queries.GetUser(t.Context(), id)
+		require.NoError(t, err)
+		assert.Equal(t, localSub, stored.OidcSubject)
+		assert.Equal(t, localName, stored.Name)
+		assert.Equal(t, localEmail, stored.Email)
+		assert.Equal(t, db.UserRoleAdmin, stored.Role)
 	})
 
 	t.Run("store error is returned", func(t *testing.T) {
-		store := &fakeStore{err: errResolve}
+		queries := db.New(dbtest.NewTx(t))
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
 
-		_, err := identity.NewLocal(t.Context(), store, config.LocalUser{})
+		_, err := identity.NewLocal(canceled, queries, config.LocalUser{})
 
-		require.ErrorIs(t, err, errResolve)
+		require.ErrorIs(t, err, context.Canceled)
 	})
 }

@@ -89,6 +89,10 @@ generate-api: generate-api-go generate-api-dart
 generate-api-go:
     go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../api/openapi.yaml
 
+[working-directory: 'backend']
+generate-mocks:
+    go generate ./...
+
 [working-directory: 'app/packages/cgg_api']
 generate-api-dart:
     fvm dart pub get

@@ -22,6 +22,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage/storagemock"
 )
 
 const (
@@ -47,17 +48,6 @@ const (
 
 	smallBodyLimit = 16
 )
-
-type countingStore struct {
-	storage.Storage
-	puts int
-}
-
-func (c *countingStore) Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error {
-	c.puts++
-
-	return c.Storage.Put(ctx, key, body, size, contentType)
-}
 
 type env struct {
 	pool     *pgxpool.Pool
@@ -388,13 +378,13 @@ func TestDogPhoto(t *testing.T) {
 	})
 
 	t.Run("unknown dog is rejected before any upload", func(t *testing.T) {
-		counting := &countingStore{Storage: e.store}
+		counting := &storagemock.MockStorage{PutFunc: e.store.Put}
 		unknown := env{pool: e.pool, store: e.store, handlers: dogs.NewHandlers(e.pool, counting)}
 
 		_, err := unknown.putPhoto(t, uuid.New(), pngBytes(t))
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
-		assert.Zero(t, counting.puts)
+		assert.Empty(t, counting.PutCalls())
 	})
 
 	t.Run("body read over the request limit is too large", func(t *testing.T) {
