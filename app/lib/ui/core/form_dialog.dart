@@ -9,11 +9,13 @@ class FormDialog extends StatefulWidget {
     required this.title,
     required this.fields,
     required this.onSave,
+    this.canSave = true,
   });
 
   final String title;
   final List<Widget> fields;
   final VoidCallback onSave;
+  final bool canSave;
 
   @override
   State<FormDialog> createState() => _FormDialogState();
@@ -47,11 +49,13 @@ class _FormDialogState extends State<FormDialog> {
           child: Text(l10n.cancel),
         ),
         FilledButton(
-          onPressed: () {
-            if (_formKey.currentState!.validate()) {
-              widget.onSave();
-            }
-          },
+          onPressed: widget.canSave
+              ? () {
+                  if (_formKey.currentState!.validate()) {
+                    widget.onSave();
+                  }
+                }
+              : null,
           child: Text(l10n.save),
         ),
       ],

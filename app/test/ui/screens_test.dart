@@ -1,6 +1,7 @@
 import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/customers/customer_list_screen.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -235,5 +236,58 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fakes.customers.created.single.name, 'Gianni');
+  });
+
+  testWidgets('the default address menu has no delete entry', (tester) async {
+    await _pumpApp(tester, _variants[1]);
+    await _openTab(tester, 'Customers');
+    await tester.tap(find.text('Mario Rossi'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Home'),
+        matching: find.byIcon(Icons.more_vert),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Office'),
+        matching: find.byIcon(Icons.more_vert),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
+  testWidgets('the price form shows a hint and cannot save without services', (
+    tester,
+  ) async {
+    final fakes = await _pumpApp(tester, _variants[1]);
+    fakes.services.services = [];
+    await _openTab(tester, 'Customers');
+    await tester.tap(find.text('Mario Rossi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rex'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No services yet: create one in the Services tab first'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
+          .onPressed,
+      isNull,
+    );
   });
 }

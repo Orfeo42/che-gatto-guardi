@@ -69,6 +69,11 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
       if (mounted) {
         showFailure(context, error.failure);
       }
+      return;
+    }
+    final reloadFailure = _viewModel.reloadFailure;
+    if (mounted && reloadFailure != null) {
+      showFailure(context, reloadFailure);
     }
   }
 

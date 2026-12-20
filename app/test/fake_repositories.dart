@@ -271,6 +271,7 @@ class FakeDogRepository implements DogRepository {
 class FakeServiceRepository implements ServiceRepository {
   List<Service> services = [walkService, boardingService];
   ApiFailure? failure;
+  ApiFailure? listFailure;
   final created = <ServiceInput>[];
   final updated = <ServiceInput>[];
   final deleted = <String>[];
@@ -283,6 +284,9 @@ class FakeServiceRepository implements ServiceRepository {
 
   @override
   Future<List<Service>> list() async {
+    if (listFailure != null) {
+      throw ApiException(listFailure!);
+    }
     _check();
     return services;
   }

@@ -67,6 +67,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       if (mounted) {
         showFailure(context, error.failure);
       }
+      return;
+    }
+    final reloadFailure = _viewModel.reloadFailure;
+    if (mounted && reloadFailure != null) {
+      showFailure(context, reloadFailure);
     }
   }
 
@@ -139,6 +144,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     await context.push('/customers/${widget.customerId}/dogs/$dogId');
     if (mounted) {
       await _viewModel.refresh();
+      final reloadFailure = _viewModel.reloadFailure;
+      if (mounted && reloadFailure != null) {
+        showFailure(context, reloadFailure);
+      }
     }
   }
 
@@ -256,10 +265,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     value: _AddressAction.makeDefault,
                     child: Text(l10n.makeDefault),
                   ),
-                PopupMenuItem(
-                  value: _AddressAction.delete,
-                  child: Text(l10n.delete),
-                ),
+                if (!address.isDefault || _viewModel.addresses.length == 1)
+                  PopupMenuItem(
+                    value: _AddressAction.delete,
+                    child: Text(l10n.delete),
+                  ),
               ],
             ),
           ),

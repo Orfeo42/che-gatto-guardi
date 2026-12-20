@@ -66,6 +66,14 @@ class _PriceFormDialogState extends State<_PriceFormDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    if (widget.services.isEmpty) {
+      return FormDialog(
+        title: l10n.priceNew,
+        canSave: false,
+        onSave: () {},
+        fields: [Text(l10n.priceNoServices)],
+      );
+    }
     return FormDialog(
       title: l10n.priceNew,
       onSave: () => Navigator.pop(

@@ -26,12 +26,14 @@ class CustomerDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   Customer? _customer;
   List<CustomerAddress> _addressList = const [];
   List<Dog> _dogList = const [];
+  ApiFailure? _reloadFailure;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
   Customer? get customer => _customer;
   List<CustomerAddress> get addresses => _addressList;
   List<Dog> get dogs => _dogList;
+  ApiFailure? get reloadFailure => _reloadFailure;
 
   Future<void> load() async {
     _status = LoadStatus.loading;
@@ -40,14 +42,22 @@ class CustomerDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   }
 
   Future<void> _fetch() async {
+    _reloadFailure = null;
     try {
-      _customer = await _customers.get(customerId);
-      _addressList = await _addresses.list(customerId);
-      _dogList = await _dogs.listByCustomer(customerId);
+      final customer = await _customers.get(customerId);
+      final addresses = await _addresses.list(customerId);
+      final dogs = await _dogs.listByCustomer(customerId);
+      _customer = customer;
+      _addressList = addresses;
+      _dogList = dogs;
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
-      _failure = error.failure;
-      _status = LoadStatus.error;
+      if (_status == LoadStatus.loaded) {
+        _reloadFailure = error.failure;
+      } else {
+        _failure = error.failure;
+        _status = LoadStatus.error;
+      }
     }
     notifyListeners();
   }

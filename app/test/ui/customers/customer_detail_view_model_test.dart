@@ -122,4 +122,28 @@ void main() {
     expect(dog, dogOne);
     expect(fakes.dogs.created.single.name, 'Rex');
   });
+
+  test('a failed reload after a write keeps the loaded data', () async {
+    await viewModel.load();
+    fakes.dogs.failure = ApiFailure.network;
+
+    await viewModel.deleteAddress(otherAddress);
+
+    expect(fakes.addresses.deleted, [otherAddress.id]);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.customer, customerOne);
+    expect(viewModel.dogs, [dogOne, dogWithoutPhoto]);
+    expect(viewModel.reloadFailure, ApiFailure.network);
+  });
+
+  test('a successful reload clears the reload failure', () async {
+    await viewModel.load();
+    fakes.dogs.failure = ApiFailure.network;
+    await viewModel.refresh();
+    fakes.dogs.failure = null;
+
+    await viewModel.refresh();
+
+    expect(viewModel.reloadFailure, isNull);
+  });
 }

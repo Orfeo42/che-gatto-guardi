@@ -23,11 +23,13 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   Dog? _dog;
   List<DogPrice> _priceList = const [];
   List<Service> _serviceList = const [];
+  ApiFailure? _reloadFailure;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
   Dog? get dog => _dog;
   List<Service> get services => _serviceList;
+  ApiFailure? get reloadFailure => _reloadFailure;
 
   String get currency =>
       _priceList.firstOrNull?.price.currency ?? defaultCurrency;
@@ -58,19 +60,28 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   }
 
   Future<void> _fetch() async {
+    _reloadFailure = null;
     try {
-      _dog = await _dogs.get(dogId);
-      _priceList = await _prices.listByDog(dogId);
-      _serviceList = await _services.list();
+      final dog = await _dogs.get(dogId);
+      final prices = await _prices.listByDog(dogId);
+      final services = await _services.list();
+      _dog = dog;
+      _priceList = prices;
+      _serviceList = services;
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
-      _failure = error.failure;
-      _status = LoadStatus.error;
+      if (_status == LoadStatus.loaded) {
+        _reloadFailure = error.failure;
+      } else {
+        _failure = error.failure;
+        _status = LoadStatus.error;
+      }
     }
     notifyListeners();
   }
 
   Future<void> update(DogInput input) async {
+    _reloadFailure = null;
     _dog = await _dogs.update(dogId, input);
     notifyListeners();
   }
@@ -81,25 +92,23 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     if (bytes.length > maxPhotoBytes) {
       throw const ApiException(ApiFailure.tooLarge);
     }
+    _reloadFailure = null;
     _dog = await _dogs.putPhoto(dogId, bytes, fileName);
     notifyListeners();
   }
 
   Future<void> deletePhoto() async {
     await _dogs.deletePhoto(dogId);
-    _dog = await _dogs.get(dogId);
-    notifyListeners();
+    await _fetch();
   }
 
   Future<void> addPrice(DogPriceInput input) async {
     await _prices.create(dogId, input);
-    _priceList = await _prices.listByDog(dogId);
-    notifyListeners();
+    await _fetch();
   }
 
   Future<void> deletePrice(DogPrice price) async {
     await _prices.delete(dogId, price.id);
-    _priceList = await _prices.listByDog(dogId);
-    notifyListeners();
+    await _fetch();
   }
 }

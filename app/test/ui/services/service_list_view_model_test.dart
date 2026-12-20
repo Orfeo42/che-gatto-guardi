@@ -56,4 +56,16 @@ void main() {
 
     expect(viewModel.delete(walkService), throwsA(isA<ApiException>()));
   });
+
+  test('a failed reload after a write keeps the loaded data', () async {
+    await viewModel.load();
+    repository.listFailure = ApiFailure.network;
+
+    await viewModel.save(null, _input);
+
+    expect(repository.created.single, _input);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.services, [walkService, boardingService]);
+    expect(viewModel.reloadFailure, ApiFailure.network);
+  });
 }

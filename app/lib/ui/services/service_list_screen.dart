@@ -51,6 +51,11 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
       if (mounted) {
         showFailure(context, error.failure);
       }
+      return;
+    }
+    final reloadFailure = _viewModel.reloadFailure;
+    if (mounted && reloadFailure != null) {
+      showFailure(context, reloadFailure);
     }
   }
 
@@ -68,6 +73,11 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
       if (mounted) {
         showFailure(context, error.failure);
       }
+      return;
+    }
+    final reloadFailure = _viewModel.reloadFailure;
+    if (mounted && reloadFailure != null) {
+      showFailure(context, reloadFailure);
     }
   }
 

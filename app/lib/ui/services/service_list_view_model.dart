@@ -14,10 +14,12 @@ class ServiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
   List<Service> _services = const [];
+  ApiFailure? _reloadFailure;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
   List<Service> get services => _services;
+  ApiFailure? get reloadFailure => _reloadFailure;
 
   Future<void> load() async {
     _status = LoadStatus.loading;
@@ -26,12 +28,17 @@ class ServiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   }
 
   Future<void> _fetch() async {
+    _reloadFailure = null;
     try {
       _services = await _repository.list();
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
-      _failure = error.failure;
-      _status = LoadStatus.error;
+      if (_status == LoadStatus.loaded) {
+        _reloadFailure = error.failure;
+      } else {
+        _failure = error.failure;
+        _status = LoadStatus.error;
+      }
     }
     notifyListeners();
   }

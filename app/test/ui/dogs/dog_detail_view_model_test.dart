@@ -165,4 +165,33 @@ void main() {
 
     expect(viewModel.deletePrice(walkPrice), throwsA(isA<ApiException>()));
   });
+
+  test('a failed reload after deletePhoto keeps the loaded data', () async {
+    await viewModel.load();
+    fakes.prices.failure = ApiFailure.network;
+
+    await viewModel.deletePhoto();
+
+    expect(fakes.dogs.photoDeletions, 1);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.dog, dogOne);
+    expect(viewModel.reloadFailure, ApiFailure.network);
+  });
+
+  test('a failed reload after addPrice does not throw', () async {
+    await viewModel.load();
+    fakes.services.listFailure = ApiFailure.server;
+    const input = DogPriceInput(
+      serviceId: serviceId,
+      price: Money(amountMinor: 100, currency: 'EUR'),
+      validFrom: '2026-03-01',
+    );
+
+    await viewModel.addPrice(input);
+
+    expect(fakes.prices.created.single, input);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.prices, hasLength(2));
+    expect(viewModel.reloadFailure, ApiFailure.server);
+  });
 }

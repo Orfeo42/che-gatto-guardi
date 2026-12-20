@@ -64,6 +64,7 @@
   "priceValidFrom": "Valid from",
   "priceFrom": "from {date}",
   "servicesEmpty": "No services",
+  "priceNoServices": "No services yet: create one in the Services tab first",
   "serviceNew": "New service",
   "serviceEdit": "Edit service",
   "serviceUnit": "Unit",
