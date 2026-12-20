@@ -40,6 +40,46 @@ func (q *Queries) CancelScheduledAppointment(ctx context.Context, id uuid.UUID) 
 	return i, err
 }
 
+const claimOverdueAppointments = `-- name: ClaimOverdueAppointments :many
+UPDATE appointments
+SET overdue_notified_at = now()
+WHERE id IN (
+  SELECT candidates.id FROM appointments AS candidates
+  WHERE candidates.status = 'scheduled' AND candidates.end_at < now() AND candidates.overdue_notified_at IS NULL
+  ORDER BY candidates.end_at
+  LIMIT $1
+  FOR UPDATE SKIP LOCKED
+)
+AND overdue_notified_at IS NULL
+RETURNING id, user_id, overdue_notified_at
+`
+
+type ClaimOverdueAppointmentsRow struct {
+	ID                uuid.UUID
+	UserID            uuid.UUID
+	OverdueNotifiedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ClaimOverdueAppointments(ctx context.Context, batchSize int32) ([]ClaimOverdueAppointmentsRow, error) {
+	rows, err := q.db.Query(ctx, claimOverdueAppointments, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimOverdueAppointmentsRow
+	for rows.Next() {
+		var i ClaimOverdueAppointmentsRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.OverdueNotifiedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countAppointments = `-- name: CountAppointments :one
 SELECT count(*) FROM appointments
 WHERE ($1::timestamptz IS NULL OR end_at >= $1::timestamptz)
@@ -386,9 +426,28 @@ func (q *Queries) MarkScheduledAppointmentNoShow(ctx context.Context, id uuid.UU
 	return i, err
 }
 
+const releaseOverdueClaim = `-- name: ReleaseOverdueClaim :execrows
+UPDATE appointments
+SET overdue_notified_at = NULL
+WHERE id = $1 AND overdue_notified_at = $2
+`
+
+type ReleaseOverdueClaimParams struct {
+	ID        uuid.UUID
+	ClaimedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ReleaseOverdueClaim(ctx context.Context, arg ReleaseOverdueClaimParams) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseOverdueClaim, arg.ID, arg.ClaimedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const reopenAppointment = `-- name: ReopenAppointment :one
 UPDATE appointments
-SET status = 'scheduled', done_at = NULL, done_by = NULL
+SET status = 'scheduled', done_at = NULL, done_by = NULL, overdue_notified_at = NULL
 WHERE appointments.id = $1
   AND appointments.status <> 'scheduled'
   AND NOT EXISTS (SELECT 1 FROM invoice_rows WHERE invoice_rows.appointment_id = appointments.id)
@@ -507,7 +566,7 @@ func (q *Queries) SetCalendarSynced(ctx context.Context, arg SetCalendarSyncedPa
 
 const updateScheduledAppointment = `-- name: UpdateScheduledAppointment :one
 UPDATE appointments
-SET start_at = $1, end_at = $2, service_id = $3, user_id = $4
+SET start_at = $1, end_at = $2, service_id = $3, user_id = $4, overdue_notified_at = NULL
 WHERE id = $5 AND status = 'scheduled'
 RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
 `

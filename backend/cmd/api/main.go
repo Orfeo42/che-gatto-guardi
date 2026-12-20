@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,6 +22,8 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
@@ -114,6 +117,13 @@ func run(ctx context.Context) error {
 	go func() {
 		serveErr <- fmt.Errorf("api server: %w", apiServer.Serve(apiListener))
 	}()
+	jobCtx, cancelJobs := context.WithCancel(ctx)
+	var jobs sync.WaitGroup
+	defer jobs.Wait()
+	defer cancelJobs()
+	jobs.Go(func() {
+		overdue.NewJob(queries, notify.NewLog(slog.Default()), cfg.OverdueCheckInterval()).Run(jobCtx)
+	})
 	slog.InfoContext(ctx, "servers listening", slog.Int("health_port", cfg.HealthPort()), slog.Int("api_port", cfg.APIPort()))
 
 	select {
