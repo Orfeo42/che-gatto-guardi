@@ -110,5 +110,9 @@ migrate-status: check-env
 sqlc_version := "1.31.1"
 
 [working-directory: 'backend']
+run-api: check-env
+    go run ./cmd/api
+
+[working-directory: 'backend']
 generate-sql:
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src sqlc/sqlc:{{sqlc_version}} generate

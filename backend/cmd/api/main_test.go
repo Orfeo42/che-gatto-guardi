@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 )
 
@@ -19,7 +22,40 @@ const (
 	pollInterval   = 100 * time.Millisecond
 	runStopTimeout = 5 * time.Second
 	healthPortEnv  = "HEALTH_PORT"
+	apiPortEnv     = "API_PORT"
+	dummyHost      = "localhost"
+	dummyPort      = "5432"
+	dummyValue     = "dummy"
+	localUserName  = "Local Admin"
+	localUserEmail = "admin@example.com"
 )
+
+func setDummyEnv(t *testing.T) {
+	t.Helper()
+
+	t.Setenv("POSTGRES_HOST", dummyHost)
+	t.Setenv("POSTGRES_PORT", dummyPort)
+	t.Setenv("POSTGRES_USER", dummyValue)
+	t.Setenv("POSTGRES_PASSWORD", dummyValue)
+	t.Setenv("POSTGRES_DB", dummyValue)
+	t.Setenv("LOCAL_USER_NAME", localUserName)
+	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
+}
+
+func setPostgresEnvFromLibpq(t *testing.T) {
+	t.Helper()
+
+	pg, err := pgconn.ParseConfig("")
+	require.NoError(t, err)
+
+	t.Setenv("POSTGRES_HOST", pg.Host)
+	t.Setenv("POSTGRES_PORT", strconv.Itoa(int(pg.Port)))
+	t.Setenv("POSTGRES_USER", pg.User)
+	t.Setenv("POSTGRES_PASSWORD", pg.Password)
+	t.Setenv("POSTGRES_DB", pg.Database)
+	t.Setenv("LOCAL_USER_NAME", localUserName)
+	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
+}
 
 func freePort(t *testing.T) int {
 	t.Helper()
@@ -33,10 +69,34 @@ func freePort(t *testing.T) int {
 	return addr.Port
 }
 
+func pollStatus(ctx context.Context, t *testing.T, url string) int {
+	t.Helper()
+
+	for range pollAttempts {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			require.NoError(t, resp.Body.Close())
+
+			return resp.StatusCode
+		}
+		time.Sleep(pollInterval)
+	}
+
+	return 0
+}
+
 func TestRun(t *testing.T) {
 	t.Run("serves healthz and stops on cancel", func(t *testing.T) {
-		port := strconv.Itoa(freePort(t))
-		t.Setenv(healthPortEnv, port)
+		if testing.Short() {
+			t.Skip("integration test needs Postgres")
+		}
+		setPostgresEnvFromLibpq(t)
+		healthPort := strconv.Itoa(freePort(t))
+		apiPort := strconv.Itoa(freePort(t))
+		t.Setenv(healthPortEnv, healthPort)
+		t.Setenv(apiPortEnv, apiPort)
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -46,21 +106,20 @@ func TestRun(t *testing.T) {
 			done <- run(ctx)
 		}()
 
-		url := "http://127.0.0.1:" + port + "/healthz"
-		status := 0
-		for range pollAttempts {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-			require.NoError(t, err)
-			resp, err := http.DefaultClient.Do(req)
-			if err == nil {
-				status = resp.StatusCode
-				require.NoError(t, resp.Body.Close())
+		assert.Equal(t, http.StatusOK, pollStatus(ctx, t, "http://127.0.0.1:"+healthPort+"/healthz"))
 
-				break
-			}
-			time.Sleep(pollInterval)
-		}
-		assert.Equal(t, http.StatusOK, status)
+		meURL := "http://127.0.0.1:" + apiPort + "/api/v1/me"
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, meURL, nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer func() { assert.NoError(t, resp.Body.Close()) }()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		var me api.User
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&me))
+		assert.Equal(t, localUserName, me.Name)
+		assert.Equal(t, localUserEmail, me.Email)
+		assert.Equal(t, api.UserRole("admin"), me.Role)
 
 		cancel()
 		select {
@@ -72,6 +131,7 @@ func TestRun(t *testing.T) {
 	})
 
 	t.Run("invalid port returns value error", func(t *testing.T) {
+		setDummyEnv(t)
 		t.Setenv(healthPortEnv, "abc")
 
 		err := run(context.Background())
@@ -82,6 +142,7 @@ func TestRun(t *testing.T) {
 	})
 
 	t.Run("port in use returns error", func(t *testing.T) {
+		setDummyEnv(t)
 		ln, err := net.Listen("tcp", ":0")
 		require.NoError(t, err)
 		defer func() { assert.NoError(t, ln.Close()) }()

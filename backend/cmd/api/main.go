@@ -14,12 +14,17 @@ import (
 	"time"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 5 * time.Second
+	serverCount       = 2
 )
 
 func main() {
@@ -46,37 +51,71 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("validate config: %w", err)
 	}
 
-	srv := &http.Server{
+	healthServer := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.HealthPort()),
 		Handler:           health.New(),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
-
-	ln, err := net.Listen("tcp", srv.Addr)
+	healthListener, err := net.Listen("tcp", healthServer.Addr)
 	if err != nil {
 		return fmt.Errorf("listen health server: %w", err)
 	}
-	slog.InfoContext(ctx, "health server listening", slog.Int("port", cfg.HealthPort()))
+	defer func() { _ = healthListener.Close() }()
 
-	serveErr := make(chan error, 1)
+	apiServer := &http.Server{
+		Addr:              ":" + strconv.Itoa(cfg.APIPort()),
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
+	apiListener, err := net.Listen("tcp", apiServer.Addr)
+	if err != nil {
+		return fmt.Errorf("listen api server: %w", err)
+	}
+	defer func() { _ = apiListener.Close() }()
+
+	pool, err := db.NewPool(ctx, cfg.Postgres())
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	defer pool.Close()
+
+	queries := db.New(pool)
+	local, err := identity.NewLocal(ctx, queries, cfg.LocalUser())
+	if err != nil {
+		return fmt.Errorf("init local identity: %w", err)
+	}
+	apiServer.Handler, err = server.New(users.NewHandlers(queries), local, cfg.WebOrigin())
+	if err != nil {
+		return fmt.Errorf("build api handler: %w", err)
+	}
+
+	serveErr := make(chan error, serverCount)
 	go func() {
-		serveErr <- srv.Serve(ln)
+		serveErr <- fmt.Errorf("health server: %w", healthServer.Serve(healthListener))
 	}()
+	go func() {
+		serveErr <- fmt.Errorf("api server: %w", apiServer.Serve(apiListener))
+	}()
+	slog.InfoContext(ctx, "servers listening", slog.Int("health_port", cfg.HealthPort()), slog.Int("api_port", cfg.APIPort()))
 
 	select {
 	case err := <-serveErr:
-		return fmt.Errorf("health server: %w", err)
+		return err
 	case <-ctx.Done():
 	}
 
 	slog.InfoContext(ctx, "shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	if err := healthServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown health server: %w", err)
 	}
-	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("health server: %w", err)
+	if err := apiServer.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown api server: %w", err)
+	}
+	for range serverCount {
+		if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 	}
 
 	return nil
