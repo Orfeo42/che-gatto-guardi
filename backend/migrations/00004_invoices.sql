@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS invoice_rows (
     qty numeric(8, 2) NOT NULL CHECK (qty > 0),
     unit_price bigint NOT NULL CHECK (unit_price >= 0),
     price_source price_source NOT NULL,
-    discount bigint NULL CHECK (discount >= 0),
+    discount bigint NOT NULL DEFAULT 0 CHECK (discount >= 0),
     amount bigint NOT NULL CHECK (amount >= 0),
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     FOREIGN KEY (invoice_id, customer_id, currency) REFERENCES invoices (id, customer_id, currency) ON DELETE CASCADE,

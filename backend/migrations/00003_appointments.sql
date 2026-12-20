@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS appointment_dogs (
     address_id uuid NOT NULL,
     stop_order integer NOT NULL CHECK (stop_order >= 1),
     price_override bigint NULL CHECK (price_override >= 0),
-    discount bigint NULL CHECK (discount >= 0),
+    discount bigint NOT NULL DEFAULT 0 CHECK (discount >= 0),
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     PRIMARY KEY (appointment_id, dog_id),
     UNIQUE (appointment_id, stop_order),
