@@ -11,15 +11,29 @@ AppointmentDog _$AppointmentDogFromJson(Map<String, dynamic> json) {
     json,
     requiredKeys: const [
       'dog_id',
+      'dog_name',
+      'customer_id',
+      'customer_name',
       'address',
       'stop_order',
       'price_override',
       'discount',
     ],
-    disallowNullValues: const ['dog_id', 'address', 'stop_order', 'discount'],
+    disallowNullValues: const [
+      'dog_id',
+      'dog_name',
+      'customer_id',
+      'customer_name',
+      'address',
+      'stop_order',
+      'discount',
+    ],
   );
   return AppointmentDog(
     dogId: json['dog_id'] as String,
+    dogName: json['dog_name'] as String,
+    customerId: json['customer_id'] as String,
+    customerName: json['customer_name'] as String,
     address: CustomerAddress.fromJson(json['address'] as Map<String, dynamic>),
     stopOrder: AppointmentDog._read_stopOrder(json['stop_order']),
     priceOverride: json['price_override'] == null
@@ -40,6 +54,9 @@ AppointmentDog _$AppointmentDogFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$AppointmentDogToJson(AppointmentDog instance) =>
     <String, dynamic>{
       'dog_id': instance.dogId,
+      'dog_name': instance.dogName,
+      'customer_id': instance.customerId,
+      'customer_name': instance.customerName,
       'address': instance.address.toJson(),
       'stop_order': ?AppointmentDog._write_stopOrder(instance.stopOrder),
       'price_override': instance.priceOverride?.toJson(),

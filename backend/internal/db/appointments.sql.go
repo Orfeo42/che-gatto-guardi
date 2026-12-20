@@ -249,9 +249,12 @@ func (q *Queries) GetServiceName(ctx context.Context, id uuid.UUID) (string, err
 }
 
 const listAppointmentDogs = `-- name: ListAppointmentDogs :many
-SELECT appointment_dogs.appointment_id, appointment_dogs.customer_id, appointment_dogs.dog_id, appointment_dogs.address_id, appointment_dogs.stop_order, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency, customer_addresses.id, customer_addresses.customer_id, customer_addresses.label, customer_addresses.street, customer_addresses.city, customer_addresses.zip, customer_addresses.notes, customer_addresses.is_default, customer_addresses.created_at
+SELECT appointment_dogs.appointment_id, appointment_dogs.customer_id, appointment_dogs.dog_id, appointment_dogs.address_id, appointment_dogs.stop_order, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency, customer_addresses.id, customer_addresses.customer_id, customer_addresses.label, customer_addresses.street, customer_addresses.city, customer_addresses.zip, customer_addresses.notes, customer_addresses.is_default, customer_addresses.created_at,
+  dogs.name AS dog_name, customers.name AS customer_name
 FROM appointment_dogs
 JOIN customer_addresses ON customer_addresses.id = appointment_dogs.address_id
+JOIN dogs ON dogs.id = appointment_dogs.dog_id
+JOIN customers ON customers.id = appointment_dogs.customer_id
 WHERE appointment_dogs.appointment_id = ANY($1::uuid[])
 ORDER BY appointment_dogs.appointment_id, appointment_dogs.stop_order
 `
@@ -259,6 +262,8 @@ ORDER BY appointment_dogs.appointment_id, appointment_dogs.stop_order
 type ListAppointmentDogsRow struct {
 	AppointmentDog  AppointmentDog
 	CustomerAddress CustomerAddress
+	DogName         string
+	CustomerName    string
 }
 
 func (q *Queries) ListAppointmentDogs(ctx context.Context, appointmentIds []uuid.UUID) ([]ListAppointmentDogsRow, error) {
@@ -288,6 +293,8 @@ func (q *Queries) ListAppointmentDogs(ctx context.Context, appointmentIds []uuid
 			&i.CustomerAddress.Notes,
 			&i.CustomerAddress.IsDefault,
 			&i.CustomerAddress.CreatedAt,
+			&i.DogName,
+			&i.CustomerName,
 		); err != nil {
 			return nil, err
 		}

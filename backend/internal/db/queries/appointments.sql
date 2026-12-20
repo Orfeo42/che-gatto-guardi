@@ -70,9 +70,12 @@ DELETE FROM appointment_dogs WHERE appointment_id = @appointment_id;
 SELECT * FROM customer_addresses WHERE customer_id = @customer_id AND is_default;
 
 -- name: ListAppointmentDogs :many
-SELECT sqlc.embed(appointment_dogs), sqlc.embed(customer_addresses)
+SELECT sqlc.embed(appointment_dogs), sqlc.embed(customer_addresses),
+  dogs.name AS dog_name, customers.name AS customer_name
 FROM appointment_dogs
 JOIN customer_addresses ON customer_addresses.id = appointment_dogs.address_id
+JOIN dogs ON dogs.id = appointment_dogs.dog_id
+JOIN customers ON customers.id = appointment_dogs.customer_id
 WHERE appointment_dogs.appointment_id = ANY(@appointment_ids::uuid[])
 ORDER BY appointment_dogs.appointment_id, appointment_dogs.stop_order;
 
