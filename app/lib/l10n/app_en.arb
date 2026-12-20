@@ -175,13 +175,13 @@
     }
   },
   "invoiceRows": "Rows",
-  "invoiceRowQuantity": "{qty} {unit} × {price}",
+  "invoiceRowQuantity": "{pricing, select, hourly{{qty} h × {price}} daily{{qty} d × {price}} other{{qty} × {price}}}",
   "@invoiceRowQuantity": {
     "placeholders": {
       "qty": {
         "type": "String"
       },
-      "unit": {
+      "pricing": {
         "type": "String"
       },
       "price": {

@@ -16,7 +16,6 @@ import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
 import '../services/pricing_info_icon.dart';
-import '../services/service_pricing_label.dart';
 import 'invoice_detail_view_model.dart';
 import 'invoice_discount_dialogs.dart';
 import 'invoice_failure.dart';
@@ -317,7 +316,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               Text(
                 l10n.invoiceRowQuantity(
                   formatQuantity(locale, row.qty.value),
-                  row.pricing.label(l10n),
+                  row.pricing.name,
                   formatMoney(locale, row.unitPrice),
                 ),
               ),

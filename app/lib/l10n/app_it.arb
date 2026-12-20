@@ -248,13 +248,13 @@
     }
   },
   "invoiceRows": "Righe",
-  "invoiceRowQuantity": "{qty} {unit} × {price}",
+  "invoiceRowQuantity": "{pricing, select, hourly{{qty} h × {price}} daily{{qty} gg × {price}} other{{qty} × {price}}}",
   "@invoiceRowQuantity": {
     "placeholders": {
       "qty": {
         "type": "String"
       },
-      "unit": {
+      "pricing": {
         "type": "String"
       },
       "price": {
