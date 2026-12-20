@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -50,11 +51,16 @@ func run() error {
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return fmt.Errorf("listen health server: %w", err)
+	}
+	slog.InfoContext(ctx, "health server listening", slog.Int("port", cfg.HealthPort()))
+
 	serveErr := make(chan error, 1)
 	go func() {
-		serveErr <- srv.ListenAndServe()
+		serveErr <- srv.Serve(ln)
 	}()
-	slog.InfoContext(ctx, "health server listening", slog.Int("port", cfg.HealthPort()))
 
 	select {
 	case err := <-serveErr:
