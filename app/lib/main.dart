@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:dio/dio.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
@@ -19,6 +20,7 @@ import 'ui/app.dart';
 import 'ui/shell/shell_view_model.dart';
 
 void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
   final users = ApiUserRepository(UsersClient(dio));
   final settings = ApiSettingsRepository(SettingsClient(dio));
