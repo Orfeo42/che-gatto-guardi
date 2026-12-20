@@ -15,10 +15,10 @@ import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
-import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
+import '../core/date_picker.dart';
 import '../core/date_time_format.dart';
 import '../customers/address_form_dialog.dart';
 import 'appointment_editor_view_model.dart';
@@ -85,16 +85,13 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     }
   }
 
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _viewModel.date,
-      firstDate: DateTime(now.year - datePickerYearsBack),
-      lastDate: DateTime(now.year + datePickerYearsAhead),
-    );
+  Future<void> _pickDate(
+    DateTime initial,
+    void Function(DateTime) apply,
+  ) async {
+    final picked = await pickDate(context, initial);
     if (picked != null) {
-      _viewModel.setDate(picked);
+      apply(picked);
     }
   }
 
@@ -224,15 +221,18 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                 ],
               ),
               const SizedBox(height: gap),
-              _readOnlyField(
-                label: l10n.appointmentDate,
-                text: formatDay(locale, _viewModel.date),
-                icon: Icons.calendar_today,
-                onTap: _pickDate,
-              ),
-              const SizedBox(height: dialogFieldGap),
               Row(
                 children: [
+                  Expanded(
+                    child: _readOnlyField(
+                      label: l10n.appointmentStartDate,
+                      text: formatDay(locale, _viewModel.date),
+                      icon: Icons.calendar_today,
+                      onTap: () =>
+                          _pickDate(_viewModel.date, _viewModel.setDate),
+                    ),
+                  ),
+                  const SizedBox(width: gap),
                   Expanded(
                     child: _readOnlyField(
                       label: l10n.appointmentStart,
@@ -242,6 +242,20 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                       icon: Icons.schedule,
                       onTap: () => _pickTime(start, _viewModel.setStart),
                       required: true,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: dialogFieldGap),
+              Row(
+                children: [
+                  Expanded(
+                    child: _readOnlyField(
+                      label: l10n.appointmentEndDate,
+                      text: formatDay(locale, _viewModel.endDate),
+                      icon: Icons.calendar_today,
+                      onTap: () =>
+                          _pickDate(_viewModel.endDate, _viewModel.setEndDate),
                     ),
                   ),
                   const SizedBox(width: gap),

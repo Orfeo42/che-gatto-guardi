@@ -9,10 +9,10 @@ import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/calendar.dart';
+import '../core/date_picker.dart';
 import '../core/date_time_format.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
-import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
 import 'agenda_paths.dart';
@@ -67,13 +67,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
   }
 
   Future<void> _pickDate(DateTime? initial, bool isFrom) async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial ?? now,
-      firstDate: DateTime(now.year - datePickerYearsBack),
-      lastDate: DateTime(now.year + datePickerYearsAhead),
-    );
+    final picked = await pickDate(context, initial ?? DateTime.now());
     if (picked == null) {
       return;
     }

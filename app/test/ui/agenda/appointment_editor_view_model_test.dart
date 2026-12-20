@@ -2,6 +2,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/ui/agenda/appointment_editor_view_model.dart';
+import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,6 +17,12 @@ const _overnightLength = Duration(hours: 14);
 const _overnightStartTime = Duration(hours: 20);
 final _overnightStart = _day.add(_overnightStartTime);
 const _earlierTime = Duration(hours: 8);
+const _boardingDays = 2;
+const _boardingStartTime = Duration(hours: 18);
+const _boardingEndTime = Duration(hours: 10);
+const _shiftDays = 3;
+final _beforeSpringForward = DateTime(2027, 3, 27, 20);
+final _afterSpringForward = DateTime(2027, 3, 29, 10);
 const _priceText = '18,50';
 const _priceMinor = 1850;
 const _discountText = '2.5';
@@ -231,6 +238,69 @@ void main() {
       expect(dog.dogId, _secondDogId);
       expect(dog.stopOrder, _firstStopOrder);
     });
+  });
+
+  group('multi-day', () {
+    test('the end date defaults to the start date', () async {
+      final viewModel = creating();
+      await viewModel.load();
+
+      expect(viewModel.endDate, _day);
+    });
+
+    test('a boarding stay builds the UTC payload across days', () async {
+      final viewModel = await filled();
+      viewModel
+        ..setStart(_boardingStartTime)
+        ..setEndDate(addDays(_day, _boardingDays))
+        ..setEnd(_boardingEndTime);
+
+      expect(viewModel.validate(), isNull);
+      final input = viewModel.buildInput();
+
+      expect(input.startAt, _day.add(_boardingStartTime).toUtc());
+      expect(
+        input.endAt,
+        addDays(_day, _boardingDays).add(_boardingEndTime).toUtc(),
+      );
+    });
+
+    test('changing the start date keeps the day span', () async {
+      final viewModel = await filled();
+      viewModel.setEndDate(addDays(_day, _boardingDays));
+
+      viewModel.setDate(addDays(_day, _shiftDays));
+
+      expect(viewModel.date, addDays(_day, _shiftDays));
+      expect(viewModel.endDate, addDays(_day, _shiftDays + _boardingDays));
+    });
+
+    test('an end before the start fails', () async {
+      final viewModel = await filled();
+
+      viewModel.setEndDate(addDays(_day, -1));
+
+      expect(viewModel.validate(), EditorError.endNotAfterStart);
+    });
+
+    test(
+      'loading across a daylight saving change keeps the end date',
+      () async {
+        appointments.appointments = [
+          buildAppointment(
+            id: 'existing',
+            startAt: _beforeSpringForward,
+            length: _afterSpringForward.difference(_beforeSpringForward),
+          ),
+        ];
+        final viewModel = editing('existing');
+
+        await viewModel.load();
+
+        expect(viewModel.date, dayStart(_beforeSpringForward));
+        expect(viewModel.endDate, dayStart(_afterSpringForward));
+      },
+    );
   });
 
   group('validation', () {

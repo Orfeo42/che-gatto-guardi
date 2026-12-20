@@ -55,7 +55,8 @@ class AppointmentEditorViewModel extends ChangeNotifier
     this._users,
     this._addresses, {
     DateTime? today,
-  }) : _date = dayStart(today ?? DateTime.now());
+  }) : _date = dayStart(today ?? DateTime.now()),
+       _endDate = dayStart(today ?? DateTime.now());
 
   final String? appointmentId;
   final AppointmentRepository _appointments;
@@ -70,9 +71,9 @@ class AppointmentEditorViewModel extends ChangeNotifier
   String? _serviceId;
   String? _userId;
   DateTime _date;
+  DateTime _endDate;
   Duration? _start;
   Duration? _end;
-  int _endDayOffset = 0;
   final List<EditorDog> _dogs = [];
   EditorError? _error;
   bool _saving = false;
@@ -85,24 +86,25 @@ class AppointmentEditorViewModel extends ChangeNotifier
   String? get serviceId => _serviceId;
   String? get userId => _userId;
   DateTime get date => _date;
+  DateTime get endDate => _endDate;
   Duration? get start => _start;
   Duration? get end => _end;
   List<EditorDog> get dogs => List.unmodifiable(_dogs);
   EditorError? get error => _error;
   bool get saving => _saving;
 
-  DateTime? get startAt => _combine(0, _start);
+  DateTime? get startAt => _combine(_date, _start);
 
-  DateTime? get endAt => _combine(_endDayOffset, _end);
+  DateTime? get endAt => _combine(_endDate, _end);
 
-  DateTime? _combine(int dayOffset, Duration? time) {
+  DateTime? _combine(DateTime date, Duration? time) {
     if (time == null) {
       return null;
     }
     return DateTime(
-      _date.year,
-      _date.month,
-      _date.day + dayOffset,
+      date.year,
+      date.month,
+      date.day,
       time.inHours,
       time.inMinutes.remainder(Duration.minutesPerHour),
     );
@@ -160,8 +162,8 @@ class AppointmentEditorViewModel extends ChangeNotifier
         _userId = existing.userId;
         _date = dayStart(startAt);
         _start = Duration(hours: startAt.hour, minutes: startAt.minute);
+        _endDate = dayStart(endAt);
         _end = Duration(hours: endAt.hour, minutes: endAt.minute);
-        _endDayOffset = dayStart(endAt).difference(dayStart(startAt)).inDays;
       }
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
@@ -182,7 +184,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
   }
 
   void setDate(DateTime date) {
-    _date = dayStart(date);
+    final newDate = dayStart(date);
+    _endDate = addDays(_endDate, calendarDaysBetween(_date, newDate));
+    _date = newDate;
+    notifyListeners();
+  }
+
+  void setEndDate(DateTime date) {
+    _endDate = dayStart(date);
     notifyListeners();
   }
 

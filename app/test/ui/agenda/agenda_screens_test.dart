@@ -49,6 +49,8 @@ class _Texts {
     required this.newAddress,
     required this.customersSearch,
     required this.alreadyAdded,
+    required this.startDate,
+    required this.endDate,
   });
 
   final String locale;
@@ -78,6 +80,8 @@ class _Texts {
   final String newAddress;
   final String customersSearch;
   final String alreadyAdded;
+  final String startDate;
+  final String endDate;
 }
 
 const _english = _Texts(
@@ -108,6 +112,8 @@ const _english = _Texts(
   newAddress: 'New address',
   customersSearch: 'Search customers',
   alreadyAdded: 'Already added',
+  startDate: 'Start date',
+  endDate: 'End date',
 );
 
 const _italian = _Texts(
@@ -138,6 +144,8 @@ const _italian = _Texts(
   newAddress: 'Nuovo indirizzo',
   customersSearch: 'Cerca clienti',
   alreadyAdded: 'Già aggiunto',
+  startDate: 'Data inizio',
+  endDate: 'Data fine',
 );
 
 class _Variant {
@@ -450,6 +458,15 @@ void main() {
 
         expect(find.text(texts.required), findsWidgets);
         expect(fakes.appointments.created, isEmpty);
+      });
+
+      testWidgets('the editor shows start and end date fields', (tester) async {
+        await _pumpApp(tester, variant);
+
+        await _tap(tester, find.byType(FloatingActionButton));
+
+        expect(find.text(texts.startDate), findsOneWidget);
+        expect(find.text(texts.endDate), findsOneWidget);
       });
 
       testWidgets('the editor without services shows a hint and cannot save', (
