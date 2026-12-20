@@ -3,6 +3,7 @@ package config_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -380,5 +381,61 @@ func TestDefaultCurrency(t *testing.T) {
 		require.ErrorAs(t, err, &valueErr)
 		assert.Equal(t, variable, valueErr.Variable)
 		assert.Equal(t, " EUR", valueErr.Value)
+	})
+}
+
+func TestOverdueCheckInterval(t *testing.T) {
+	const (
+		variable        = "OVERDUE_CHECK_INTERVAL"
+		overrideRaw     = "30s"
+		overrideValue   = 30 * time.Second
+		defaultInterval = time.Minute
+	)
+
+	t.Run("defaults to one minute when unset", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "")
+
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, defaultInterval, cfg.OverdueCheckInterval())
+	})
+
+	t.Run("valid override", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, overrideRaw)
+
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, overrideValue, cfg.OverdueCheckInterval())
+	})
+
+	t.Run("not a duration", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "soon")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidInterval)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, "soon", valueErr.Value)
+	})
+
+	t.Run("zero", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "0s")
+
+		cfg := config.Load()
+		require.ErrorIs(t, cfg.Validate(), config.ErrInvalidInterval)
+	})
+
+	t.Run("negative", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "-1m")
+
+		cfg := config.Load()
+		require.ErrorIs(t, cfg.Validate(), config.ErrInvalidInterval)
 	})
 }

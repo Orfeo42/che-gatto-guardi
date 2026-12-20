@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"time"
 )
 
 const (
@@ -27,11 +28,13 @@ const (
 	localUserNameEnv    = "LOCAL_USER_NAME"
 	localUserEmailEnv   = "LOCAL_USER_EMAIL"
 	defaultCurrencyEnv  = "DEFAULT_CURRENCY"
+	overdueIntervalEnv  = "OVERDUE_CHECK_INTERVAL"
 
-	defaultHealthPort = "8081"
-	defaultAPIPort    = "8080"
-	defaultWebOrigin  = "http://localhost:8090"
-	defaultCurrency   = "EUR"
+	defaultHealthPort      = "8081"
+	defaultAPIPort         = "8080"
+	defaultWebOrigin       = "http://localhost:8090"
+	defaultCurrency        = "EUR"
+	defaultOverdueInterval = "1m"
 
 	currencyPattern = "^[A-Z]{3}$"
 
@@ -53,6 +56,7 @@ var (
 	ErrInvalidOrigin     = errors.New("invalid origin")
 	ErrInvalidEmail      = errors.New("invalid email")
 	ErrInvalidCurrency   = errors.New("invalid currency")
+	ErrInvalidInterval   = errors.New("invalid interval")
 )
 
 var currencyRegexp = regexp.MustCompile(currencyPattern)
@@ -94,32 +98,35 @@ type LocalUser struct {
 }
 
 type Config struct {
-	rawHealthPort    string
-	rawAPIPort       string
-	rawWebOrigin     string
-	rawPostgresPort  string
-	rawS3Port        string
-	rawLocalUserMail string
-	rawCurrency      string
+	rawHealthPort      string
+	rawAPIPort         string
+	rawWebOrigin       string
+	rawPostgresPort    string
+	rawS3Port          string
+	rawLocalUserMail   string
+	rawCurrency        string
+	rawOverdueInterval string
 
-	healthPort int
-	apiPort    int
-	webOrigin  string
-	postgres   Postgres
-	s3         S3
-	localUser  LocalUser
-	currency   string
+	healthPort      int
+	apiPort         int
+	webOrigin       string
+	postgres        Postgres
+	s3              S3
+	localUser       LocalUser
+	currency        string
+	overdueInterval time.Duration
 }
 
 func Load() Config {
 	return Config{
-		rawHealthPort:    envOrDefault(healthPortEnv, defaultHealthPort),
-		rawAPIPort:       envOrDefault(apiPortEnv, defaultAPIPort),
-		rawWebOrigin:     envOrDefault(webOriginEnv, defaultWebOrigin),
-		rawPostgresPort:  os.Getenv(postgresPortEnv),
-		rawS3Port:        os.Getenv(s3PortEnv),
-		rawLocalUserMail: os.Getenv(localUserEmailEnv),
-		rawCurrency:      envOrDefault(defaultCurrencyEnv, defaultCurrency),
+		rawHealthPort:      envOrDefault(healthPortEnv, defaultHealthPort),
+		rawAPIPort:         envOrDefault(apiPortEnv, defaultAPIPort),
+		rawWebOrigin:       envOrDefault(webOriginEnv, defaultWebOrigin),
+		rawPostgresPort:    os.Getenv(postgresPortEnv),
+		rawS3Port:          os.Getenv(s3PortEnv),
+		rawLocalUserMail:   os.Getenv(localUserEmailEnv),
+		rawCurrency:        envOrDefault(defaultCurrencyEnv, defaultCurrency),
+		rawOverdueInterval: envOrDefault(overdueIntervalEnv, defaultOverdueInterval),
 		postgres: Postgres{
 			Host:     os.Getenv(postgresHostEnv),
 			User:     os.Getenv(postgresUserEnv),
@@ -202,12 +209,21 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: defaultCurrencyEnv, Value: c.rawCurrency, Err: ErrInvalidCurrency}
 	}
 
+	overdueInterval, err := time.ParseDuration(c.rawOverdueInterval)
+	if err != nil {
+		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: errors.Join(ErrInvalidInterval, err)}
+	}
+	if overdueInterval <= 0 {
+		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: ErrInvalidInterval}
+	}
+
 	c.healthPort = healthPort
 	c.apiPort = apiPort
 	c.webOrigin = c.rawWebOrigin
 	c.postgres.Port = uint16(postgresPort)
 	c.localUser.Email = c.rawLocalUserMail
 	c.currency = c.rawCurrency
+	c.overdueInterval = overdueInterval
 
 	return nil
 }
@@ -267,6 +283,10 @@ func (c Config) LocalUser() LocalUser {
 
 func (c Config) DefaultCurrency() string {
 	return c.currency
+}
+
+func (c Config) OverdueCheckInterval() time.Duration {
+	return c.overdueInterval
 }
 
 func envOrDefault(variable, fallback string) string {

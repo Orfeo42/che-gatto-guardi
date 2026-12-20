@@ -927,3 +927,42 @@ func TestListAppointments(t *testing.T) {
 		assert.Zero(t, list.Total)
 	})
 }
+
+func TestOverdueNotifiedAtReset(t *testing.T) {
+	e := newEnv(t)
+	markNotified := func(id uuid.UUID) {
+		e.exec(t, "UPDATE appointments SET overdue_notified_at = now() WHERE id = @id", pgx.NamedArgs{"id": id})
+	}
+	notifiedAt := func(id uuid.UUID) *time.Time {
+		var value *time.Time
+		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_notified_at FROM appointments WHERE id = @id", pgx.NamedArgs{"id": id}).Scan(&value))
+
+		return value
+	}
+
+	t.Run("update clears overdue_notified_at", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+		markNotified(created.Id)
+		require.NotNil(t, notifiedAt(created.Id))
+
+		_, err := e.update(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+
+		require.NoError(t, err)
+		assert.Nil(t, notifiedAt(created.Id))
+	})
+
+	t.Run("reopen clears overdue_notified_at", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+		_, err := e.cancel(t, created.Id)
+		require.NoError(t, err)
+		markNotified(created.Id)
+		require.NotNil(t, notifiedAt(created.Id))
+
+		_, err = e.reopen(t, created.Id)
+
+		require.NoError(t, err)
+		assert.Nil(t, notifiedAt(created.Id))
+	})
+}
