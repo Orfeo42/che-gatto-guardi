@@ -15,8 +15,8 @@ class ApiUserRepository implements UserRepository {
   Future<User> me() async {
     try {
       return await _client.getMe();
-    } on Object {
-      throw const ApiException();
+    } on Object catch (error) {
+      throw ApiException.from(error);
     }
   }
 }

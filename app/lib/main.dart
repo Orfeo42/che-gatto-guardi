@@ -5,6 +5,12 @@ import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
+import 'data/address_repository.dart';
+import 'data/customer_repository.dart';
+import 'data/dog_repository.dart';
+import 'data/price_repository.dart';
+import 'data/repositories.dart';
+import 'data/service_repository.dart';
 import 'data/user_repository.dart';
 import 'ui/app.dart';
 import 'ui/shell/shell_view_model.dart';
@@ -12,6 +18,13 @@ import 'ui/shell/shell_view_model.dart';
 void main() {
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
   final shellViewModel = ShellViewModel(ApiUserRepository(UsersClient(dio)));
+  final repositories = Repositories(
+    customers: ApiCustomerRepository(CustomersClient(dio)),
+    addresses: ApiAddressRepository(AddressesClient(dio)),
+    dogs: ApiDogRepository(DogsClient(dio)),
+    services: ApiServiceRepository(ServicesClient(dio)),
+    prices: ApiPriceRepository(PricesClient(dio)),
+  );
   unawaited(shellViewModel.load());
-  runApp(App(shellViewModel: shellViewModel));
+  runApp(App(shellViewModel: shellViewModel, repositories: repositories));
 }

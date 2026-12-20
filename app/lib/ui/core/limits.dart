@@ -1,0 +1,10 @@
+const int maxNameLength = 200;
+const int maxZipLength = 20;
+const int maxPhoneLength = 50;
+const int maxEmailLength = 254;
+const int maxNotesLength = 2000;
+const int bytesPerMebibyte = 1024 * 1024;
+const int maxPhotoMebibytes = 5;
+const int maxPhotoBytes = maxPhotoMebibytes * bytesPerMebibyte;
+const double photoMaxDimension = 1600;
+const int photoQuality = 85;

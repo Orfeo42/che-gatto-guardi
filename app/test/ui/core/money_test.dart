@@ -1,0 +1,44 @@
+import 'package:cgg_api/generated/exports.dart';
+import 'package:che_gatto_guardi/ui/core/money.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+const _cents = 1250;
+
+void main() {
+  setUpAll(() => initializeDateFormatting());
+
+  group('parseAmountMinor', () {
+    final cases = {
+      '12': 1200,
+      '12.5': _cents,
+      '12,50': _cents,
+      '0.05': 5,
+      ' 7 ': 700,
+    };
+    for (final entry in cases.entries) {
+      test('"${entry.key}" is ${entry.value}', () {
+        expect(parseAmountMinor(entry.key), entry.value);
+      });
+    }
+
+    for (final text in ['', 'abc', '-1', '1.234', '1.', '.5', '1,2,3']) {
+      test('"$text" is rejected', () {
+        expect(parseAmountMinor(text), isNull);
+      });
+    }
+  });
+
+  test('formatMoney uses the locale', () {
+    const money = Money(amountMinor: _cents, currency: 'EUR');
+
+    expect(formatMoney('en', money), contains('12.50'));
+    expect(formatMoney('it', money), contains('12,50'));
+  });
+
+  test('dates round trip between API and display', () {
+    expect(formatApiDate(DateTime(2026, 1, 5)), '2026-01-05');
+    expect(formatDisplayDate('en', '2026-01-05'), '1/5/2026');
+    expect(formatDisplayDate('it', '2026-01-05'), '05/01/2026');
+  });
+}

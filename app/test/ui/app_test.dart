@@ -3,6 +3,7 @@ import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fake_repositories.dart';
 import '../fake_user_repository.dart';
 
 const narrowSize = Size(400, 800);
@@ -26,7 +27,12 @@ Future<FakeUserRepository> pumpApp(
   final repository = FakeUserRepository()..failing = failing;
   final viewModel = ShellViewModel(repository);
   await viewModel.load();
-  await tester.pumpWidget(App(shellViewModel: viewModel));
+  await tester.pumpWidget(
+    App(
+      shellViewModel: viewModel,
+      repositories: FakeRepositories().repositories,
+    ),
+  );
   await tester.pumpAndSettle();
   return repository;
 }
@@ -65,13 +71,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byType(Center),
-        matching: find.text('Customers'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Search customers'), findsOneWidget);
   });
 
   testWidgets('narrow width shows the navigation bar', (tester) async {

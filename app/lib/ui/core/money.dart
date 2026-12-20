@@ -1,0 +1,31 @@
+import 'package:cgg_api/generated/exports.dart';
+import 'package:intl/intl.dart';
+
+const int minorUnitsPerMajor = 100;
+const int maxFractionDigits = 2;
+
+final _amountShape = RegExp(r'^(\d+)(?:[.,](\d{1,2}))?$');
+final _dateFormat = DateFormat('yyyy-MM-dd');
+
+String formatMoney(String locale, Money money) {
+  final format = NumberFormat.simpleCurrency(
+    locale: locale,
+    name: money.currency,
+  );
+  return format.format(money.amountMinor / minorUnitsPerMajor);
+}
+
+int? parseAmountMinor(String text) {
+  final match = _amountShape.firstMatch(text.trim());
+  if (match == null) {
+    return null;
+  }
+  final major = int.parse(match.group(1)!);
+  final fraction = (match.group(2) ?? '').padRight(maxFractionDigits, '0');
+  return major * minorUnitsPerMajor + int.parse(fraction);
+}
+
+String formatApiDate(DateTime date) => _dateFormat.format(date);
+
+String formatDisplayDate(String locale, String apiDate) =>
+    DateFormat.yMd(locale).format(_dateFormat.parse(apiDate));

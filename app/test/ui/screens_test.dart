@@ -1,0 +1,239 @@
+import 'package:che_gatto_guardi/ui/app.dart';
+import 'package:che_gatto_guardi/ui/customers/customer_list_screen.dart';
+import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:che_gatto_guardi/data/api_exception.dart';
+
+import '../fake_repositories.dart';
+import '../fake_user_repository.dart';
+
+const phoneSize = Size(390, 1600);
+const desktopSize = Size(1280, 800);
+const pixelRatio = 1.0;
+
+class _Variant {
+  const _Variant(this.name, this.size, this.locale, this.texts);
+
+  final String name;
+  final Size size;
+  final Locale locale;
+  final _Texts texts;
+}
+
+class _Texts {
+  const _Texts({
+    required this.customers,
+    required this.services,
+    required this.defaultLabel,
+    required this.addresses,
+    required this.dogs,
+    required this.prices,
+    required this.price,
+    required this.delete,
+    required this.conflict,
+    required this.required,
+    required this.newCustomer,
+    required this.save,
+    required this.removePhoto,
+    required this.unitHour,
+  });
+
+  final String customers;
+  final String services;
+  final String defaultLabel;
+  final String addresses;
+  final String dogs;
+  final String prices;
+  final String price;
+  final String delete;
+  final String conflict;
+  final String required;
+  final String newCustomer;
+  final String save;
+  final String removePhoto;
+  final String unitHour;
+}
+
+const _english = _Texts(
+  customers: 'Customers',
+  services: 'Services',
+  defaultLabel: 'Default',
+  addresses: 'Addresses',
+  dogs: 'Dogs',
+  prices: 'Prices',
+  price: '12.50',
+  delete: 'Delete',
+  conflict: 'This conflicts with existing data: the name is already taken or the item is still in use',
+  required: 'Required',
+  newCustomer: 'New customer',
+  save: 'Save',
+  removePhoto: 'Remove photo',
+  unitHour: 'Hour',
+);
+
+const _italian = _Texts(
+  customers: 'Clienti',
+  services: 'Servizi',
+  defaultLabel: 'Predefinito',
+  addresses: 'Indirizzi',
+  dogs: 'Cani',
+  prices: 'Prezzi',
+  price: '12,50',
+  delete: 'Elimina',
+  conflict: "Conflitto con i dati esistenti: il nome è già in uso o l'elemento è ancora utilizzato",
+  required: 'Obbligatorio',
+  newCustomer: 'Nuovo cliente',
+  save: 'Salva',
+  removePhoto: 'Rimuovi foto',
+  unitHour: 'Ora',
+);
+
+const _variants = [
+  _Variant('phone italian', phoneSize, Locale('it'), _italian),
+  _Variant('phone english', phoneSize, Locale('en'), _english),
+  _Variant('desktop italian', desktopSize, Locale('it'), _italian),
+  _Variant('desktop english', desktopSize, Locale('en'), _english),
+];
+
+Future<FakeRepositories> _pumpApp(WidgetTester tester, _Variant variant) async {
+  tester.view.physicalSize = variant.size;
+  tester.view.devicePixelRatio = pixelRatio;
+  tester.platformDispatcher.localesTestValue = [variant.locale];
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+  final fakes = FakeRepositories();
+  final shell = ShellViewModel(FakeUserRepository());
+  await shell.load();
+  await tester.pumpWidget(
+    App(shellViewModel: shell, repositories: fakes.repositories),
+  );
+  await tester.pumpAndSettle();
+  return fakes;
+}
+
+Future<void> _openTab(WidgetTester tester, String label) async {
+  final navigation = find.byWidgetPredicate(
+    (widget) => widget is NavigationBar || widget is NavigationRail,
+  );
+  await tester.tap(find.descendant(of: navigation, matching: find.text(label)));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final variant in _variants) {
+    final texts = variant.texts;
+    group(variant.name, () {
+      testWidgets('customer list shows names and phone', (tester) async {
+        await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+
+        expect(find.text('Mario Rossi'), findsOneWidget);
+        expect(find.text('3331234567'), findsOneWidget);
+        expect(find.text('Anna Verdi'), findsOneWidget);
+      });
+
+      testWidgets('customer detail shows contact, addresses and dogs', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.text('Mario Rossi'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('mario@example.com'), findsOneWidget);
+        expect(find.text(texts.addresses), findsOneWidget);
+        expect(find.text('Home'), findsOneWidget);
+        expect(find.text('Office'), findsOneWidget);
+        expect(find.text(texts.defaultLabel), findsOneWidget);
+        expect(find.text(texts.dogs), findsOneWidget);
+        expect(find.text('Rex'), findsOneWidget);
+        expect(find.text('Luna'), findsOneWidget);
+      });
+
+      testWidgets('dog detail shows the photo section and prices', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.text('Mario Rossi'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rex'));
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.removePhoto), findsOneWidget);
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text(texts.prices), findsOneWidget);
+        expect(find.textContaining(texts.price), findsOneWidget);
+        expect(find.textContaining('Walk'), findsNWidgets(2));
+      });
+
+      testWidgets('services list shows name and unit', (tester) async {
+        await _pumpApp(tester, variant);
+        await _openTab(tester, texts.services);
+
+        expect(find.text('Walk'), findsOneWidget);
+        expect(find.text(texts.unitHour), findsOneWidget);
+        expect(find.text('Boarding'), findsOneWidget);
+      });
+
+      testWidgets('deleting a customer in use shows the conflict message', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.text('Mario Rossi'));
+        await tester.pumpAndSettle();
+        fakes.customers.failure = ApiFailure.conflict;
+
+        await tester.tap(find.byIcon(Icons.delete));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, texts.delete));
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.conflict), findsOneWidget);
+      });
+
+      testWidgets('the customer form validates required fields', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        expect(find.text(texts.newCustomer), findsOneWidget);
+
+        await tester.tap(find.text(texts.save));
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.required), findsOneWidget);
+        expect(fakes.customers.created, isEmpty);
+      });
+    });
+  }
+
+  testWidgets('searching reloads the customers with the query', (tester) async {
+    final fakes = await _pumpApp(tester, _variants[1]);
+    await _openTab(tester, 'Customers');
+
+    await tester.enterText(find.byType(TextField), '  ann ');
+    await tester.pump(searchDebounce);
+    await tester.pumpAndSettle();
+
+    expect(fakes.customers.queries.last, 'ann');
+  });
+
+  testWidgets('the customer form trims text before sending', (tester) async {
+    final fakes = await _pumpApp(tester, _variants[1]);
+    await _openTab(tester, 'Customers');
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, '  Gianni  ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.customers.created.single.name, 'Gianni');
+  });
+}
