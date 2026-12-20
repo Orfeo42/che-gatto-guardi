@@ -190,9 +190,9 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
                           invoice.periodTo,
                         ),
                       ),
-                      trailing: Column(
+                      trailing: Row(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                        spacing: gap,
                         children: [
                           Text(formatMoney(locale, invoice.total)),
                           InvoiceStatusChip(status: invoice.status),
