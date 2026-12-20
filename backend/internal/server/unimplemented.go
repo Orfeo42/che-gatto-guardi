@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -16,8 +17,14 @@ type fallback struct {
 	unimplemented
 }
 
+type (
+	usersHandlers     = users.Handlers
+	customersHandlers = customers.Handlers
+)
+
 type handlers struct {
-	*users.Handlers
+	*usersHandlers
+	*customersHandlers
 	fallback
 }
 

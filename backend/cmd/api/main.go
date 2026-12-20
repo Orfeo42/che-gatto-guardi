@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
@@ -83,7 +84,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("init local identity: %w", err)
 	}
-	apiServer.Handler, err = server.New(users.NewHandlers(queries), local, cfg.WebOrigin())
+	apiServer.Handler, err = server.New(server.Handlers{Users: users.NewHandlers(queries), Customers: customers.NewHandlers(pool)}, local, cfg.WebOrigin())
 	if err != nil {
 		return fmt.Errorf("build api handler: %w", err)
 	}

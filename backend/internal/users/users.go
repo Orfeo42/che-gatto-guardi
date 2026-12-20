@@ -65,13 +65,8 @@ func (h *Handlers) ListUsers(ctx context.Context, request api.ListUsersRequestOb
 }
 
 func toAPI(user db.User) api.User {
-	var calendarID *string
-	if user.CalendarID.Valid {
-		calendarID = &user.CalendarID.String
-	}
-
 	return api.User{
-		CalendarId:  calendarID,
+		CalendarId:  db.PtrFromText(user.CalendarID),
 		Email:       user.Email,
 		Id:          user.ID,
 		Name:        user.Name,

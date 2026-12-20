@@ -12,6 +12,8 @@ import (
 	"github.com/rs/cors"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
@@ -19,25 +21,39 @@ import (
 
 const baseURL = "/api/v1"
 
-func New(usersHandlers *users.Handlers, resolver identity.Resolver, webOrigin string) (http.Handler, error) {
+type Handlers struct {
+	Users     *users.Handlers
+	Customers *customers.Handlers
+}
+
+func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Handler, error) {
 	spec, err := api.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("load embedded openapi spec: %w", err)
 	}
 
-	strict := api.NewStrictHandlerWithOptions(handlers{Handlers: usersHandlers}, nil, api.StrictHTTPServerOptions{
+	strict := api.NewStrictHandlerWithOptions(handlers{usersHandlers: domain.Users, customersHandlers: domain.Customers}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.InfoContext(r.Context(), "invalid request", slog.Any("error", err))
 			problem.Write(w, http.StatusBadRequest)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			if errors.Is(err, errNotImplemented) {
+			switch {
+			case errors.Is(err, errNotImplemented):
 				problem.Write(w, http.StatusNotImplemented)
-
-				return
+			case errors.Is(err, apperr.ErrNotFound):
+				slog.InfoContext(r.Context(), "resource not found", slog.Any("error", err))
+				problem.Write(w, http.StatusNotFound)
+			case errors.Is(err, apperr.ErrConflict), errors.Is(err, apperr.ErrForeignKey):
+				slog.InfoContext(r.Context(), "request conflicts with current state", slog.Any("error", err))
+				problem.Write(w, http.StatusConflict)
+			case errors.Is(err, apperr.ErrInvalid):
+				slog.InfoContext(r.Context(), "request is not processable", slog.Any("error", err))
+				problem.Write(w, http.StatusUnprocessableEntity)
+			default:
+				slog.ErrorContext(r.Context(), "handle request failed", slog.Any("error", err))
+				problem.Write(w, http.StatusInternalServerError)
 			}
-			slog.ErrorContext(r.Context(), "handle request failed", slog.Any("error", err))
-			problem.Write(w, http.StatusInternalServerError)
 		},
 	})
 
