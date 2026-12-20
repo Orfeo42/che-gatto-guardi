@@ -6,7 +6,7 @@
   "destinationServices": "Servizi",
   "destinationInvoices": "Fatture",
   "comingSoon": "In arrivo",
-  "loadUserError": "Impossibile caricare l'utente",
+  "loadAppError": "Impossibile caricare i dati dell'app",
   "retry": "Riprova",
   "failureValidation": "I dati inseriti non sono validi",
   "failureNotFound": "L'elemento non esiste più",

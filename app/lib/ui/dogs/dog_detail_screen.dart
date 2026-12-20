@@ -121,7 +121,9 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context).photoReadError)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context).photoReadError),
+          ),
         );
       }
       return;

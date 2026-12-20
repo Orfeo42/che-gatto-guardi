@@ -123,14 +123,14 @@ void main() {
   ) async {
     final repository = await pumpApp(tester, failing: true);
 
-    expect(find.text('Unable to load the user'), findsOneWidget);
+    expect(find.text('Unable to load the app data'), findsOneWidget);
     expect(find.text(fakeUserName), findsNothing);
 
     repository.failing = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Unable to load the user'), findsNothing);
+    expect(find.text('Unable to load the app data'), findsNothing);
     expect(find.text(fakeUserName), findsOneWidget);
   });
 
@@ -139,7 +139,7 @@ void main() {
   ) async {
     await pumpApp(tester, settingsFailing: true);
 
-    expect(find.text('Unable to load the user'), findsOneWidget);
+    expect(find.text('Unable to load the app data'), findsOneWidget);
     expect(find.text('No appointments'), findsNothing);
   });
 }

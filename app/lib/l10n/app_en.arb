@@ -6,7 +6,7 @@
   "destinationServices": "Services",
   "destinationInvoices": "Invoices",
   "comingSoon": "Coming soon",
-  "loadUserError": "Unable to load the user",
+  "loadAppError": "Unable to load the app data",
   "retry": "Retry",
   "failureValidation": "The data entered is not valid",
   "failureNotFound": "The item no longer exists",
