@@ -1,0 +1,11 @@
+{
+  "@@locale": "en",
+  "appTitle": "Che gatto guardi",
+  "destinationAgenda": "Agenda",
+  "destinationCustomers": "Customers",
+  "destinationServices": "Services",
+  "destinationInvoices": "Invoices",
+  "comingSoon": "Coming soon",
+  "loadUserError": "Unable to load the user",
+  "retry": "Retry"
+}
