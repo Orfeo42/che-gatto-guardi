@@ -39,6 +39,7 @@ const (
 	sentinelPrefix       = "Err"
 	withFunc             = "With"
 	serverFile           = "server.go"
+	selfTestFile         = "error_codes_test.go"
 	statusVar            = "status"
 	statusPrefix         = "Status"
 	httpIdent            = "http"
@@ -118,7 +119,7 @@ func parsePackage(t *testing.T, dir string, tests bool) []*ast.FuncDecl {
 	fset := token.NewFileSet()
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, goSuffix) || strings.HasSuffix(name, testSuffix) != tests {
+		if entry.IsDir() || !strings.HasSuffix(name, goSuffix) || strings.HasSuffix(name, testSuffix) != tests || name == selfTestFile {
 			continue
 		}
 		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
@@ -335,22 +336,40 @@ func sentinelStatuses(t *testing.T) map[string]int {
 	return result
 }
 
+type variableReason struct {
+	position int
+	sentinel string
+}
+
+func paramPosition(decl *ast.FuncDecl, name string) int {
+	position := 0
+	for _, field := range decl.Type.Params.List {
+		for _, ident := range field.Names {
+			if ident.Name == name {
+				return position
+			}
+			position++
+		}
+	}
+
+	return -1
+}
+
 func reasonSentinels(t *testing.T, constants map[string]string, dirs []string) map[string]map[string]struct{} {
 	t.Helper()
 
 	paired := make(map[string]map[string]struct{})
-	variableSentinels := make(map[string]map[string]struct{})
-	referenced := make(map[string]map[string]struct{})
+	pair := func(reason, sentinel string) {
+		if paired[reason] == nil {
+			paired[reason] = make(map[string]struct{})
+		}
+		paired[reason][sentinel] = struct{}{}
+	}
 	for _, dir := range dirs {
-		variableSentinels[dir] = make(map[string]struct{})
-		referenced[dir] = make(map[string]struct{})
-		for _, decl := range parsePackage(t, filepath.Join(handlerPackagesDepth, dir), false) {
+		decls := parsePackage(t, filepath.Join(handlerPackagesDepth, dir), false)
+		variableReasons := make(map[string][]variableReason)
+		for _, decl := range decls {
 			ast.Inspect(decl.Body, func(node ast.Node) bool {
-				if selector, ok := node.(*ast.SelectorExpr); ok {
-					if value, ok := constants[apperrName(selector)]; ok {
-						referenced[dir][value] = struct{}{}
-					}
-				}
 				call, ok := node.(*ast.CallExpr)
 				if !ok || len(call.Args) != 2 || apperrName(call.Fun) != withFunc {
 					return true
@@ -359,26 +378,44 @@ func reasonSentinels(t *testing.T, constants map[string]string, dirs []string) m
 				if sentinel == "" {
 					return true
 				}
-				value, isReason := constants[apperrName(call.Args[0])]
-				if !isReason {
-					variableSentinels[dir][sentinel] = struct{}{}
+				if value, isReason := constants[apperrName(call.Args[0])]; isReason {
+					pair(value, sentinel)
 
 					return true
 				}
-				if paired[value] == nil {
-					paired[value] = make(map[string]struct{})
+				if ident, ok := call.Args[0].(*ast.Ident); ok {
+					if position := paramPosition(decl, ident.Name); position >= 0 {
+						variableReasons[decl.Name.Name] = append(variableReasons[decl.Name.Name], variableReason{position: position, sentinel: sentinel})
+					}
 				}
-				paired[value][sentinel] = struct{}{}
 
 				return true
 			})
 		}
-	}
-	for dir, reasons := range referenced {
-		for reason := range reasons {
-			if _, ok := paired[reason]; !ok {
-				paired[reason] = maps.Clone(variableSentinels[dir])
-			}
+		for _, decl := range decls {
+			ast.Inspect(decl.Body, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				name := ""
+				switch fun := call.Fun.(type) {
+				case *ast.Ident:
+					name = fun.Name
+				case *ast.SelectorExpr:
+					name = fun.Sel.Name
+				}
+				for _, variable := range variableReasons[name] {
+					if variable.position >= len(call.Args) {
+						continue
+					}
+					if value, isReason := constants[apperrName(call.Args[variable.position])]; isReason {
+						pair(value, variable.sentinel)
+					}
+				}
+
+				return true
+			})
 		}
 	}
 
