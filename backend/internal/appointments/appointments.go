@@ -294,9 +294,13 @@ func (h *Handlers) ReopenAppointment(ctx context.Context, request api.ReopenAppo
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := db.New(tx)
 
+	if _, err = queries.LockAppointment(ctx, request.AppointmentId); err != nil {
+		return nil, fmt.Errorf("lock appointment: %w", apperr.FromDB(err))
+	}
+
 	row, err := queries.ReopenAppointment(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.AppointmentId)
+		return nil, fmt.Errorf("appointment state does not allow the change: %w", apperr.ErrConflict)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reopen appointment: %w", apperr.FromDB(err))

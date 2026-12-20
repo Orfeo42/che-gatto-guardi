@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/calendar"
@@ -22,6 +23,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
@@ -106,6 +108,7 @@ func run(ctx context.Context) error {
 		Prices:       prices.NewHandlers(pool, cfg.DefaultCurrency()),
 		Dogs:         dogs.NewHandlers(pool, storage.NewS3(cfg.S3())),
 		Appointments: appointments.NewHandlers(pool, calendar.Noop{}, cfg.DefaultCurrency()),
+		Invoices:     invoices.NewHandlers(pool, cfg.DefaultCurrency(), cfg.TimeZone()),
 	}
 	apiServer.Handler, err = server.New(domain, local, cfg.WebOrigin())
 	if err != nil {

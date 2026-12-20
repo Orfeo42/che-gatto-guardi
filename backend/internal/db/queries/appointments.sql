@@ -30,6 +30,9 @@ SET status = 'no_show'
 WHERE id = @id AND status = 'scheduled' AND start_at <= now()
 RETURNING *;
 
+-- name: LockAppointment :one
+SELECT * FROM appointments WHERE id = @id FOR UPDATE;
+
 -- name: ReopenAppointment :one
 UPDATE appointments
 SET status = 'scheduled', done_at = NULL, done_by = NULL, overdue_notified_at = NULL

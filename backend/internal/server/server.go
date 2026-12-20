@@ -18,6 +18,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
@@ -40,6 +41,7 @@ type Handlers struct {
 	Prices       *prices.Handlers
 	Dogs         *dogs.Handlers
 	Appointments *appointments.Handlers
+	Invoices     *invoices.Handlers
 }
 
 func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Handler, error) {
@@ -56,6 +58,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		servicesHandlers:     domain.Services,
 		pricesHandlers:       domain.Prices,
 		appointmentsHandlers: domain.Appointments,
+		invoicesHandlers:     domain.Invoices,
 	}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			var maxBytesErr *http.MaxBytesError
@@ -70,8 +73,6 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			switch {
-			case errors.Is(err, errNotImplemented):
-				problem.Write(w, http.StatusNotImplemented)
 			case errors.Is(err, apperr.ErrNotFound):
 				slog.InfoContext(r.Context(), "resource not found", slog.Any("error", err))
 				problem.Write(w, http.StatusNotFound)

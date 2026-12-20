@@ -170,10 +170,6 @@ func TestServer(t *testing.T) {
 		assertProblemStatus(t, handler, "/api/v1/customers/not-a-uuid", http.StatusBadRequest)
 	})
 
-	t.Run("unimplemented operation returns problem", func(t *testing.T) {
-		assertProblemStatus(t, handler, "/api/v1/invoices", http.StatusNotImplemented)
-	})
-
 	t.Run("unknown route returns problem", func(t *testing.T) {
 		assertProblemStatus(t, handler, "/api/v1/unknown", http.StatusNotFound)
 	})

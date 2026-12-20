@@ -29,12 +29,14 @@ const (
 	localUserEmailEnv   = "LOCAL_USER_EMAIL"
 	defaultCurrencyEnv  = "DEFAULT_CURRENCY"
 	overdueIntervalEnv  = "OVERDUE_CHECK_INTERVAL"
+	timezoneEnv         = "APP_TIMEZONE"
 
 	defaultHealthPort      = "8081"
 	defaultAPIPort         = "8080"
 	defaultWebOrigin       = "http://localhost:8090"
 	defaultCurrency        = "EUR"
 	defaultOverdueInterval = "1m"
+	defaultTimezone        = "Europe/Rome"
 
 	currencyPattern = "^[A-Z]{3}$"
 
@@ -57,6 +59,7 @@ var (
 	ErrInvalidEmail      = errors.New("invalid email")
 	ErrInvalidCurrency   = errors.New("invalid currency")
 	ErrInvalidInterval   = errors.New("invalid interval")
+	ErrInvalidTimezone   = errors.New("invalid timezone")
 )
 
 var currencyRegexp = regexp.MustCompile(currencyPattern)
@@ -106,6 +109,7 @@ type Config struct {
 	rawLocalUserMail   string
 	rawCurrency        string
 	rawOverdueInterval string
+	rawTimezone        string
 
 	healthPort      int
 	apiPort         int
@@ -115,6 +119,7 @@ type Config struct {
 	localUser       LocalUser
 	currency        string
 	overdueInterval time.Duration
+	timezone        *time.Location
 }
 
 func Load() Config {
@@ -127,6 +132,7 @@ func Load() Config {
 		rawLocalUserMail:   os.Getenv(localUserEmailEnv),
 		rawCurrency:        envOrDefault(defaultCurrencyEnv, defaultCurrency),
 		rawOverdueInterval: envOrDefault(overdueIntervalEnv, defaultOverdueInterval),
+		rawTimezone:        envOrDefault(timezoneEnv, defaultTimezone),
 		postgres: Postgres{
 			Host:     os.Getenv(postgresHostEnv),
 			User:     os.Getenv(postgresUserEnv),
@@ -217,6 +223,11 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: ErrInvalidInterval}
 	}
 
+	timezone, err := time.LoadLocation(c.rawTimezone)
+	if err != nil {
+		return &ValueError{Variable: timezoneEnv, Value: c.rawTimezone, Err: errors.Join(ErrInvalidTimezone, err)}
+	}
+
 	c.healthPort = healthPort
 	c.apiPort = apiPort
 	c.webOrigin = c.rawWebOrigin
@@ -224,6 +235,7 @@ func (c *Config) Validate() error {
 	c.localUser.Email = c.rawLocalUserMail
 	c.currency = c.rawCurrency
 	c.overdueInterval = overdueInterval
+	c.timezone = timezone
 
 	return nil
 }
@@ -287,6 +299,10 @@ func (c Config) DefaultCurrency() string {
 
 func (c Config) OverdueCheckInterval() time.Duration {
 	return c.overdueInterval
+}
+
+func (c Config) TimeZone() *time.Location {
+	return c.timezone
 }
 
 func envOrDefault(variable, fallback string) string {

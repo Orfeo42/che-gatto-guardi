@@ -372,6 +372,31 @@ func (q *Queries) ListAppointments(ctx context.Context, arg ListAppointmentsPara
 	return items, nil
 }
 
+const lockAppointment = `-- name: LockAppointment :one
+SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at FROM appointments WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
+	row := q.db.QueryRow(ctx, lockAppointment, id)
+	var i Appointment
+	err := row.Scan(
+		&i.ID,
+		&i.StartAt,
+		&i.EndAt,
+		&i.ServiceID,
+		&i.UserID,
+		&i.Status,
+		&i.DoneAt,
+		&i.DoneBy,
+		&i.CalendarID,
+		&i.CalendarEventID,
+		&i.CalendarSyncStatus,
+		&i.OverdueNotifiedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const markScheduledAppointmentDone = `-- name: MarkScheduledAppointmentDone :one
 UPDATE appointments
 SET status = 'done', done_at = now(), done_by = $1
