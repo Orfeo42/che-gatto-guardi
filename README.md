@@ -29,7 +29,7 @@ Design agreed, first implementation not started yet.
 | `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, price override and discount. |
 | `Invoice` / `InvoiceRow` | A statement for a customer and period, with a copy of each price it used, so later price changes never alter it. |
 
-Every amount column has a currency column next to it (default `EUR`). Timestamps are stored as `timestamptz` and shown in the time zone set by an environment variable.
+Every table with amounts has one `currency` column for all the amounts in a row; the default currency (`EUR`) comes from the backend configuration. Timestamps are stored as `timestamptz` and shown in the time zone set by an environment variable.
 
 ## Integrations
 
@@ -63,7 +63,7 @@ compose.yaml       local PostgreSQL and S3-compatible storage
 
 Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint.
 
-Setup: `cp .env.example .env`, then `just up` to start the local stack.
+Setup: `cp .env.example .env`, then `just up` to start the local stack, then `just migrate` to apply the database migrations.
 
 - `just up`: starts PostgreSQL and Garage with Docker Compose and prepares the Garage layout, access key and bucket.
 - `just down`: stops the local stack.
@@ -72,3 +72,6 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack.
 - `just garage-bootstrap`: creates the Garage layout, access key and bucket if they are missing; `just up` already runs it.
 - `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
 - `just generate-api`: regenerates the Go server code (`oapi-codegen`) and the Dart client package `app/packages/cgg_api` (`swagger_parser`) from `api/openapi.yaml`; generated code is committed and CI fails when it is out of date.
+- `just migrate`: applies the database migrations with `go tool goose`.
+- `just migrate-down`: rolls every migration back.
+- `just migrate-status`: shows which migrations are applied.

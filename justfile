@@ -94,3 +94,15 @@ generate-api-dart:
     fvm dart pub get
     fvm dart run swagger_parser
     fvm dart run build_runner build
+
+[working-directory: 'backend']
+migrate: check-env
+    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" up
+
+[working-directory: 'backend']
+migrate-down: check-env
+    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" down-to 0
+
+[working-directory: 'backend']
+migrate-status: check-env
+    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" status
