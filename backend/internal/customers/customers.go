@@ -89,7 +89,7 @@ func (h *Handlers) DeleteCustomer(ctx context.Context, request api.DeleteCustome
 		return nil, fmt.Errorf("delete customer: %w", apperr.FromDB(err))
 	}
 	if deleted == 0 {
-		return nil, fmt.Errorf("delete customer: %w", apperr.ErrNotFound)
+		return nil, fmt.Errorf("delete customer: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 
 	return api.DeleteCustomer204Response{}, nil

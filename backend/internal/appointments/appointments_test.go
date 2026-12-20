@@ -425,14 +425,18 @@ func TestCreateAppointment(t *testing.T) {
 		dog := stop(fixture.dogID, firstStop)
 		dog.AddressId = &stranger.addressID
 
-		assert.ErrorIs(t, e.createErr(t, e.input(futureStart(), dog)), apperr.ErrInvalid)
+		got := e.createErr(t, e.input(futureStart(), dog))
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonAddressNotOfCustomer, apperr.ReasonOf(got))
 	})
 
 	t.Run("customer without a default address is invalid", func(t *testing.T) {
 		customerID := e.createCustomer(t)
 		dogID := e.createDog(t, customerID)
 
-		assert.ErrorIs(t, e.createErr(t, e.input(futureStart(), stop(dogID, firstStop))), apperr.ErrInvalid)
+		got := e.createErr(t, e.input(futureStart(), stop(dogID, firstStop)))
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonNoDefaultAddress, apperr.ReasonOf(got))
 	})
 
 	t.Run("address id and new address together are invalid", func(t *testing.T) {
@@ -441,7 +445,9 @@ func TestCreateAppointment(t *testing.T) {
 		dog.AddressId = &fixture.addressID
 		dog.NewAddress = &api.NewAddress{Label: labelNew, Street: streetNew, City: cityValue, Zip: zipValue}
 
-		assert.ErrorIs(t, e.createErr(t, e.input(futureStart(), dog)), apperr.ErrInvalid)
+		got := e.createErr(t, e.input(futureStart(), dog))
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonAddressAmbiguous, apperr.ReasonOf(got))
 	})
 
 	t.Run("price override in another currency is invalid", func(t *testing.T) {
@@ -449,7 +455,9 @@ func TestCreateAppointment(t *testing.T) {
 		dog := stop(fixture.dogID, firstStop)
 		dog.PriceOverride = &api.Money{AmountMinor: priceAmount, Currency: currencyUSD}
 
-		assert.ErrorIs(t, e.createErr(t, e.input(futureStart(), dog)), apperr.ErrInvalid)
+		got := e.createErr(t, e.input(futureStart(), dog))
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(got))
 	})
 
 	t.Run("discount in another currency is invalid", func(t *testing.T) {
@@ -457,7 +465,9 @@ func TestCreateAppointment(t *testing.T) {
 		dog := stop(fixture.dogID, firstStop)
 		dog.Discount = &api.Money{AmountMinor: discountValue, Currency: currencyUSD}
 
-		assert.ErrorIs(t, e.createErr(t, e.input(futureStart(), dog)), apperr.ErrInvalid)
+		got := e.createErr(t, e.input(futureStart(), dog))
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(got))
 	})
 
 	t.Run("end before start is invalid", func(t *testing.T) {
@@ -465,7 +475,9 @@ func TestCreateAppointment(t *testing.T) {
 		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
 		body.EndAt = body.StartAt.Add(-time.Hour)
 
-		assert.ErrorIs(t, e.createErr(t, body), apperr.ErrInvalid)
+		got := e.createErr(t, body)
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(got))
 	})
 
 	t.Run("duplicate dog is invalid", func(t *testing.T) {
@@ -474,6 +486,7 @@ func TestCreateAppointment(t *testing.T) {
 		err := e.createErr(t, e.input(futureStart(), stop(fixture.dogID, firstStop), stop(fixture.dogID, secondStop)))
 
 		assert.ErrorIs(t, err, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonDuplicateDog, apperr.ReasonOf(err))
 	})
 
 	t.Run("duplicate stop order is invalid", func(t *testing.T) {
@@ -483,6 +496,7 @@ func TestCreateAppointment(t *testing.T) {
 		err := e.createErr(t, e.input(futureStart(), stop(first.dogID, firstStop), stop(second.dogID, firstStop)))
 
 		assert.ErrorIs(t, err, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonDuplicateStopOrder, apperr.ReasonOf(err))
 	})
 
 	t.Run("a failed create leaves no appointment and no inline address", func(t *testing.T) {
@@ -564,6 +578,7 @@ func TestUpdateAppointment(t *testing.T) {
 		_, err := e.update(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotScheduled, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown appointment is not found", func(t *testing.T) {
@@ -663,6 +678,7 @@ func TestCancelAppointment(t *testing.T) {
 		_, err = e.cancel(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotScheduled, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown appointment is not found", func(t *testing.T) {
@@ -697,6 +713,7 @@ func TestMarkAppointmentDone(t *testing.T) {
 		_, err := e.done(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotStarted, apperr.ReasonOf(err))
 		assert.Equal(t, string(api.Scheduled), e.status(t, created.Id))
 	})
 
@@ -709,6 +726,7 @@ func TestMarkAppointmentDone(t *testing.T) {
 		_, err = e.done(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotScheduled, apperr.ReasonOf(err))
 	})
 
 	t.Run("a cancelled appointment conflicts", func(t *testing.T) {
@@ -720,6 +738,7 @@ func TestMarkAppointmentDone(t *testing.T) {
 		_, err = e.done(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotScheduled, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown appointment is not found", func(t *testing.T) {
@@ -758,6 +777,7 @@ func TestMarkAppointmentNoShow(t *testing.T) {
 		_, err := e.noShow(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotStarted, apperr.ReasonOf(err))
 	})
 
 	t.Run("a no-show appointment conflicts", func(t *testing.T) {
@@ -769,6 +789,7 @@ func TestMarkAppointmentNoShow(t *testing.T) {
 		_, err = e.noShow(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotScheduled, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown appointment is not found", func(t *testing.T) {
@@ -830,6 +851,7 @@ func TestReopenAppointment(t *testing.T) {
 		_, err := e.reopen(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentAlreadyScheduled, apperr.ReasonOf(err))
 	})
 
 	t.Run("an invoiced appointment conflicts", func(t *testing.T) {
@@ -847,6 +869,7 @@ func TestReopenAppointment(t *testing.T) {
 		_, err = e.reopen(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentInvoiced, apperr.ReasonOf(err))
 		assert.Equal(t, string(api.Done), e.status(t, created.Id))
 	})
 
@@ -885,7 +908,9 @@ func TestReopenAppointment(t *testing.T) {
 
 		require.NoError(t, tx.Commit(ctx))
 
-		assert.ErrorIs(t, <-reopened, apperr.ErrConflict)
+		got := <-reopened
+		assert.ErrorIs(t, got, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentInvoiced, apperr.ReasonOf(got))
 		assert.Equal(t, string(api.Done), e.status(t, created.Id))
 	})
 

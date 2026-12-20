@@ -72,7 +72,9 @@ func TestS3UpstreamFailure(t *testing.T) {
 
 	err := store.Put(t.Context(), keyPrefix+"x", strings.NewReader(payload), int64(len(payload)), contentType)
 	require.ErrorIs(t, err, apperr.ErrUpstream)
+	require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
 
 	err = store.Delete(t.Context(), keyPrefix+"x")
 	require.ErrorIs(t, err, apperr.ErrUpstream)
+	require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
 }

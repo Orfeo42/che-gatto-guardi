@@ -74,7 +74,7 @@ func (h *Handlers) DeleteService(ctx context.Context, request api.DeleteServiceR
 		return nil, fmt.Errorf("delete service: %w", apperr.FromDB(err))
 	}
 	if deleted == 0 {
-		return nil, fmt.Errorf("delete service: %w", apperr.ErrNotFound)
+		return nil, fmt.Errorf("delete service: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 
 	return api.DeleteService204Response{}, nil

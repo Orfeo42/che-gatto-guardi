@@ -295,6 +295,7 @@ func TestDeleteDogReferencedByAppointment(t *testing.T) {
 	_, err := e.handlers.DeleteDog(t.Context(), api.DeleteDogRequestObject{DogId: dog.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 	_, err = e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
 	require.NoError(t, err)
 }
@@ -373,6 +374,7 @@ func TestDogPhoto(t *testing.T) {
 		_, err := e.putPhoto(t, dog.Id, data)
 
 		require.ErrorIs(t, err, apperr.ErrTooLarge)
+		require.Equal(t, apperr.ReasonPayloadTooLarge, apperr.ReasonOf(err))
 		_, found := e.photoKey(t, dog.Id)
 		assert.False(t, found)
 	})
@@ -404,6 +406,7 @@ func TestDogPhoto(t *testing.T) {
 		})
 
 		require.ErrorIs(t, err, apperr.ErrTooLarge)
+		require.Equal(t, apperr.ReasonPayloadTooLarge, apperr.ReasonOf(err))
 		_, found := e.photoKey(t, dog.Id)
 		assert.False(t, found)
 	})
@@ -414,6 +417,7 @@ func TestDogPhoto(t *testing.T) {
 		_, err := e.putPhoto(t, dog.Id, []byte(textPayload))
 
 		require.ErrorIs(t, err, apperr.ErrUnsupportedMedia)
+		require.Equal(t, apperr.ReasonUnsupportedMediaType, apperr.ReasonOf(err))
 		_, found := e.photoKey(t, dog.Id)
 		assert.False(t, found)
 	})

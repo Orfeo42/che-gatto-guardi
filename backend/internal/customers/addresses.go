@@ -126,7 +126,7 @@ func (h *Handlers) UpdateCustomerAddress(ctx context.Context, request api.Update
 		isDefault = *body.IsDefault
 	}
 	if current.IsDefault && !isDefault {
-		return nil, fmt.Errorf("unset default address: %w", apperr.ErrInvalid)
+		return nil, fmt.Errorf("unset default address: %w", apperr.With(apperr.ReasonDefaultAddressRequired, apperr.ErrInvalid))
 	}
 	if isDefault && !current.IsDefault {
 		if err = queries.ClearDefaultCustomerAddress(ctx, request.CustomerId); err != nil {
@@ -178,7 +178,7 @@ func (h *Handlers) DeleteCustomerAddress(ctx context.Context, request api.Delete
 			return nil, fmt.Errorf("count customer addresses: %w", apperr.FromDB(countErr))
 		}
 		if existing > 1 {
-			return nil, fmt.Errorf("delete default address: %w", apperr.ErrConflict)
+			return nil, fmt.Errorf("delete default address: %w", apperr.With(apperr.ReasonDefaultAddressInUse, apperr.ErrConflict))
 		}
 	}
 

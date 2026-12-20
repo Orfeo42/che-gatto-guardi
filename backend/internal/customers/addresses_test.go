@@ -216,6 +216,7 @@ func TestUpdateCustomerAddress(t *testing.T) {
 		_, err := e.updateAddress(t, customer.Id, first.Id, labelHome, false)
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonDefaultAddressRequired, apperr.ReasonOf(err))
 		assert.Equal(t, []string{labelHome}, defaultLabels(e.listAddresses(t, customer.Id, pageLimit, 0)))
 	})
 
@@ -247,6 +248,7 @@ func TestDeleteCustomerAddress(t *testing.T) {
 		_, err := e.handlers.DeleteCustomerAddress(t.Context(), api.DeleteCustomerAddressRequestObject{CustomerId: customer.Id, AddressId: first.Id})
 
 		require.ErrorIs(t, err, apperr.ErrConflict)
+		require.Equal(t, apperr.ReasonDefaultAddressInUse, apperr.ReasonOf(err))
 		assert.Equal(t, customerRows-1, e.listAddresses(t, customer.Id, pageLimit, 0).Total)
 	})
 
@@ -296,6 +298,7 @@ func TestDeleteCustomerAddress(t *testing.T) {
 		_, err := e.handlers.DeleteCustomerAddress(t.Context(), api.DeleteCustomerAddressRequestObject{CustomerId: customer.Id, AddressId: address.Id})
 
 		require.ErrorIs(t, err, apperr.ErrForeignKey)
+		require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 		assert.Equal(t, 1, e.listAddresses(t, customer.Id, pageLimit, 0).Total)
 	})
 }

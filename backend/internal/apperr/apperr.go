@@ -39,18 +39,18 @@ func FromDB(err error) error {
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errors.Join(ErrNotFound, err)
+		return With(ReasonNotFound, errors.Join(ErrNotFound, err))
 	}
 
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
 		case codeUniqueViolation:
-			return errors.Join(ErrConflict, err)
+			return With(ReasonAlreadyExists, errors.Join(ErrConflict, err))
 		case codeForeignKeyViolation, codeRestrictViolation:
-			return errors.Join(ErrForeignKey, err)
+			return With(ReasonStillReferenced, errors.Join(ErrForeignKey, err))
 		case codeCheckViolation:
-			return errors.Join(ErrInvalid, err)
+			return With(ReasonInvalid, errors.Join(ErrInvalid, err))
 		}
 	}
 

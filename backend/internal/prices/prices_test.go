@@ -148,6 +148,7 @@ func TestCreateDogPriceDuplicate(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
 }
 
 func TestCreateDogPriceOtherCurrency(t *testing.T) {
@@ -160,6 +161,7 @@ func TestCreateDogPriceOtherCurrency(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrInvalid)
+	require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
 }
 
 func TestDeleteDogPrice(t *testing.T) {

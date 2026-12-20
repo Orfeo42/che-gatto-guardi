@@ -91,6 +91,7 @@ func TestCreateServiceDuplicateName(t *testing.T) {
 	_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Pricing: api.Daily, BillingStepMinutes: defaultStep}})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
 }
 
 func TestUpdateService(t *testing.T) {
@@ -120,6 +121,7 @@ func TestUpdateServiceDuplicateName(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
 }
 
 func TestUpdateServiceUnknown(t *testing.T) {
@@ -165,6 +167,7 @@ func TestDeleteServiceUsedByAppointment(t *testing.T) {
 	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: created.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 }
 
 func TestDeleteServiceUsedByPrice(t *testing.T) {
@@ -183,6 +186,7 @@ func TestDeleteServiceUsedByPrice(t *testing.T) {
 	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: created.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 }
 
 func TestListServices(t *testing.T) {

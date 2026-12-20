@@ -59,7 +59,7 @@ func (h *Handlers) ListDogPrices(ctx context.Context, request api.ListDogPricesR
 func (h *Handlers) CreateDogPrice(ctx context.Context, request api.CreateDogPriceRequestObject) (api.CreateDogPriceResponseObject, error) {
 	body := request.Body
 	if body.Price.Currency != h.currency {
-		return nil, fmt.Errorf("create dog price: %w", apperr.ErrInvalid)
+		return nil, fmt.Errorf("create dog price: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 	}
 
 	created, err := h.queries.CreateDogPrice(ctx, db.CreateDogPriceParams{
@@ -72,7 +72,7 @@ func (h *Handlers) CreateDogPrice(ctx context.Context, request api.CreateDogPric
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.ConstraintName == dogForeignKey || pgErr.ConstraintName == serviceForeignKey) {
-			return nil, fmt.Errorf("create dog price: %w", errors.Join(apperr.ErrNotFound, err))
+			return nil, fmt.Errorf("create dog price: %w", apperr.With(apperr.ReasonNotFound, errors.Join(apperr.ErrNotFound, err)))
 		}
 
 		return nil, fmt.Errorf("create dog price: %w", apperr.FromDB(err))
@@ -87,7 +87,7 @@ func (h *Handlers) DeleteDogPrice(ctx context.Context, request api.DeleteDogPric
 		return nil, fmt.Errorf("delete dog price: %w", apperr.FromDB(err))
 	}
 	if deleted == 0 {
-		return nil, fmt.Errorf("delete dog price: %w", apperr.ErrNotFound)
+		return nil, fmt.Errorf("delete dog price: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 
 	return api.DeleteDogPrice204Response{}, nil

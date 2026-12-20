@@ -3,6 +3,10 @@ package apperr_test
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -10,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 )
 
@@ -105,5 +110,137 @@ func TestFromDB(t *testing.T) {
 		in := fmt.Errorf("check: %w", apperr.ErrInvalid)
 
 		assert.Equal(t, in, apperr.FromDB(in))
+	})
+}
+
+func TestFromDBReasons(t *testing.T) {
+	t.Run("no rows is not found", func(t *testing.T) {
+		assert.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(apperr.FromDB(pgx.ErrNoRows)))
+	})
+
+	t.Run("unique violation already exists", func(t *testing.T) {
+		assert.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(apperr.FromDB(&pgconn.PgError{Code: codeUnique})))
+	})
+
+	t.Run("foreign key violation is still referenced", func(t *testing.T) {
+		assert.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(apperr.FromDB(&pgconn.PgError{Code: codeForeignKey})))
+	})
+
+	t.Run("restrict violation is still referenced", func(t *testing.T) {
+		assert.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(apperr.FromDB(&pgconn.PgError{Code: codeRestrict})))
+	})
+
+	t.Run("check violation is invalid", func(t *testing.T) {
+		assert.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(apperr.FromDB(&pgconn.PgError{Code: codeCheck})))
+	})
+
+	t.Run("already reasoned error keeps its reason", func(t *testing.T) {
+		in := apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid)
+
+		assert.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(apperr.FromDB(in)))
+	})
+}
+
+func TestWith(t *testing.T) {
+	t.Run("keeps the sentinel", func(t *testing.T) {
+		got := apperr.With(apperr.ReasonInvoiceNotDraft, apperr.ErrConflict)
+
+		require.ErrorIs(t, got, apperr.ErrConflict)
+		assert.Equal(t, apperr.ErrConflict.Error(), got.Error())
+	})
+
+	t.Run("keeps the joined cause", func(t *testing.T) {
+		got := apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errPlain))
+
+		require.ErrorIs(t, got, apperr.ErrUpstream)
+		require.ErrorIs(t, got, errPlain)
+	})
+
+	t.Run("reason survives wrapping", func(t *testing.T) {
+		got := fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", apperr.With(apperr.ReasonPriceMissing, apperr.ErrInvalid)))
+
+		assert.Equal(t, apperr.ReasonPriceMissing, apperr.ReasonOf(got))
+		require.ErrorIs(t, got, apperr.ErrInvalid)
+	})
+
+	t.Run("outermost reason wins", func(t *testing.T) {
+		got := apperr.With(apperr.ReasonInvalid, apperr.With(apperr.ReasonPriceMissing, apperr.ErrInvalid))
+
+		assert.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(got))
+	})
+
+	t.Run("bare sentinel has no reason", func(t *testing.T) {
+		assert.Empty(t, apperr.ReasonOf(apperr.ErrConflict))
+	})
+
+	t.Run("nil has no reason", func(t *testing.T) {
+		assert.Empty(t, apperr.ReasonOf(nil))
+	})
+}
+
+func TestReasonsMatchSpec(t *testing.T) {
+	spec, err := api.GetSpec()
+	require.NoError(t, err)
+
+	schema := spec.Components.Schemas["ProblemCode"]
+	require.NotNil(t, schema)
+	specCodes := make(map[string]struct{}, len(schema.Value.Enum))
+	for _, value := range schema.Value.Enum {
+		code, ok := value.(string)
+		require.True(t, ok)
+		specCodes[code] = struct{}{}
+	}
+
+	file, err := parser.ParseFile(token.NewFileSet(), "reason.go", nil, 0)
+	require.NoError(t, err)
+	goCodes := make(map[string]struct{})
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value, isValue := spec.(*ast.ValueSpec)
+			if !isValue {
+				continue
+			}
+			typeName, isIdent := value.Type.(*ast.Ident)
+			if !isIdent || typeName.Name != "Reason" {
+				continue
+			}
+			for _, expr := range value.Values {
+				literal, isLiteral := expr.(*ast.BasicLit)
+				require.True(t, isLiteral)
+				code, unquoteErr := strconv.Unquote(literal.Value)
+				require.NoError(t, unquoteErr)
+				goCodes[code] = struct{}{}
+			}
+		}
+	}
+
+	t.Run("every Go reason is in the spec", func(t *testing.T) {
+		var missing []string
+		for code := range goCodes {
+			if _, ok := specCodes[code]; !ok {
+				missing = append(missing, code)
+			}
+		}
+
+		assert.Empty(t, missing)
+	})
+
+	t.Run("every spec code has a Go reason", func(t *testing.T) {
+		var missing []string
+		for code := range specCodes {
+			if _, ok := goCodes[code]; !ok {
+				missing = append(missing, code)
+			}
+		}
+
+		assert.Empty(t, missing)
+	})
+
+	t.Run("the parsed constants are not empty", func(t *testing.T) {
+		assert.NotEmpty(t, goCodes)
 	})
 }

@@ -1026,6 +1026,10 @@ components:
       properties:
         field: {type: string}
         message: {type: string}
+    ProblemCode:
+      type: string
+      description: 'Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. invalid_period: The period ends before it starts. nothing_to_bill: The customer has no billable appointment in the period. price_missing: A billable appointment has no price for its service date. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.'
+      enum: [not_found, already_exists, still_referenced, invalid, invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount, discount_reason_without_discount, invoice_not_draft, invoice_not_sent, last_invoice_row, appointment_not_scheduled, appointment_not_started, appointment_already_scheduled, appointment_invoiced, duplicate_dog, duplicate_stop_order, address_ambiguous, address_not_of_customer, no_default_address, default_address_in_use, default_address_required, invalid_upload, payload_too_large, unsupported_media_type, storage_unavailable, validation_failed, internal]
     Problem:
       type: object
       description: RFC 9457 problem details.
@@ -1035,6 +1039,7 @@ components:
         title: {type: string}
         status: {type: integer}
         detail: {type: string}
+        code: {$ref: '#/components/schemas/ProblemCode'}
     ValidationProblem:
       allOf:
         - $ref: '#/components/schemas/Problem'

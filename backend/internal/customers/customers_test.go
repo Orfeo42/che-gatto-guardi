@@ -226,6 +226,7 @@ func TestDeleteCustomerWithDogs(t *testing.T) {
 	_, err := e.handlers.DeleteCustomer(t.Context(), api.DeleteCustomerRequestObject{CustomerId: customer.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 	_, err = e.handlers.GetCustomer(t.Context(), api.GetCustomerRequestObject{CustomerId: customer.Id})
 	require.NoError(t, err)
 }
