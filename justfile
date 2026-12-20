@@ -94,3 +94,39 @@ generate-api-dart:
     fvm dart pub get
     fvm dart run swagger_parser
     fvm dart run build_runner build
+
+[working-directory: 'backend']
+migrate: check-env
+    #!/usr/bin/env bash
+    set -euo pipefail
+    host="{{ env('POSTGRES_HOST') }}"
+    port="{{ env('POSTGRES_PORT') }}"
+    user="{{ env('POSTGRES_USER') }}"
+    password="{{ env('POSTGRES_PASSWORD') }}"
+    dbname="{{ env('POSTGRES_DB') }}"
+    dsn="host=${host} port=${port} user=${user} password=${password} dbname=${dbname} sslmode=disable"
+    go tool goose -dir migrations postgres "${dsn}" up
+
+[working-directory: 'backend']
+migrate-down: check-env
+    #!/usr/bin/env bash
+    set -euo pipefail
+    host="{{ env('POSTGRES_HOST') }}"
+    port="{{ env('POSTGRES_PORT') }}"
+    user="{{ env('POSTGRES_USER') }}"
+    password="{{ env('POSTGRES_PASSWORD') }}"
+    dbname="{{ env('POSTGRES_DB') }}"
+    dsn="host=${host} port=${port} user=${user} password=${password} dbname=${dbname} sslmode=disable"
+    go tool goose -dir migrations postgres "${dsn}" down-to 0
+
+[working-directory: 'backend']
+migrate-status: check-env
+    #!/usr/bin/env bash
+    set -euo pipefail
+    host="{{ env('POSTGRES_HOST') }}"
+    port="{{ env('POSTGRES_PORT') }}"
+    user="{{ env('POSTGRES_USER') }}"
+    password="{{ env('POSTGRES_PASSWORD') }}"
+    dbname="{{ env('POSTGRES_DB') }}"
+    dsn="host=${host} port=${port} user=${user} password=${password} dbname=${dbname} sslmode=disable"
+    go tool goose -dir migrations postgres "${dsn}" status

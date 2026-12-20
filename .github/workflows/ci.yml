@@ -71,3 +71,37 @@ jobs:
         working-directory: app/packages/cgg_api
       - run: git diff --exit-code
       - run: test -z "$(git status --porcelain)"
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: gatto
+          POSTGRES_PASSWORD: gatto-ci-password
+          POSTGRES_DB: gatto
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gatto -d gatto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: gatto
+      POSTGRES_PASSWORD: gatto-ci-password
+      POSTGRES_DB: gatto
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: backend/go.mod
+      - run: go tool goose -dir migrations postgres "host=${POSTGRES_HOST} port=${POSTGRES_PORT} user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} dbname=${POSTGRES_DB} sslmode=disable" up
+      - run: go tool goose -dir migrations postgres "host=${POSTGRES_HOST} port=${POSTGRES_PORT} user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} dbname=${POSTGRES_DB} sslmode=disable" down-to 0
+      - run: go tool goose -dir migrations postgres "host=${POSTGRES_HOST} port=${POSTGRES_PORT} user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} dbname=${POSTGRES_DB} sslmode=disable" up
