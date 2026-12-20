@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/dog_repository.dart';
-import '../../data/paging.dart';
 import '../../data/price_repository.dart';
 import '../../data/service_repository.dart';
 import '../core/limits.dart';
@@ -11,12 +10,19 @@ import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
 
 class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
-  DogDetailViewModel(this.dogId, this._dogs, this._prices, this._services);
+  DogDetailViewModel(
+    this.dogId,
+    this._dogs,
+    this._prices,
+    this._services,
+    this._defaultCurrency,
+  );
 
   final String dogId;
   final DogRepository _dogs;
   final PriceRepository _prices;
   final ServiceRepository _services;
+  final String _defaultCurrency;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -32,7 +38,7 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   ApiFailure? get reloadFailure => _reloadFailure;
 
   String get currency =>
-      _priceList.firstOrNull?.price.currency ?? defaultCurrency;
+      _priceList.firstOrNull?.price.currency ?? _defaultCurrency;
 
   List<DogPrice> get prices {
     final sorted = [..._priceList]

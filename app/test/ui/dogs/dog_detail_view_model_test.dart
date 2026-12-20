@@ -2,13 +2,13 @@ import 'dart:typed_data';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
-import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/ui/core/limits.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:che_gatto_guardi/ui/dogs/dog_detail_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_settings_repository.dart';
 
 void main() {
   late FakeRepositories fakes;
@@ -21,6 +21,7 @@ void main() {
       fakes.dogs,
       fakes.prices,
       fakes.services,
+      testCurrency,
     );
   });
 
@@ -57,7 +58,7 @@ void main() {
   test('currency comes from existing prices, else the default', () async {
     fakes.prices.prices = [];
     await viewModel.load();
-    expect(viewModel.currency, defaultCurrency);
+    expect(viewModel.currency, testCurrency);
 
     fakes.prices.prices = [
       const DogPrice(

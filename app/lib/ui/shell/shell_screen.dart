@@ -40,7 +40,14 @@ class ShellScreen extends StatelessWidget {
             );
           },
         ),
-        Expanded(child: navigationShell),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: viewModel,
+            builder: (context, _) => viewModel.status == ShellStatus.loaded
+                ? navigationShell
+                : const SizedBox.shrink(),
+          ),
+        ),
       ],
     );
     return Scaffold(

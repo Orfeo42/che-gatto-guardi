@@ -59,6 +59,7 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                           addresses: repositories.addresses,
                           customers: repositories.customers,
                           dogs: repositories.dogs,
+                          currency: shellViewModel.currency,
                         ),
                       ),
                       GoRoute(
@@ -89,6 +90,7 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                                 addresses: repositories.addresses,
                                 customers: repositories.customers,
                                 dogs: repositories.dogs,
+                                currency: shellViewModel.currency,
                               );
                             },
                           ),
@@ -121,6 +123,7 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                                 dogs: repositories.dogs,
                                 prices: repositories.prices,
                                 services: repositories.services,
+                                currency: shellViewModel.currency,
                               );
                             },
                           ),

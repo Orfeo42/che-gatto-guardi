@@ -105,7 +105,7 @@ Future<FakeRepositories> _pumpApp(WidgetTester tester, _Variant variant) async {
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
   final fakes = FakeRepositories();
-  final shell = ShellViewModel(FakeUserRepository());
+  final shell = ShellViewModel(FakeUserRepository(), fakes.settings);
   await shell.load();
   await tester.pumpWidget(
     App(shellViewModel: shell, repositories: fakes.repositories),
@@ -285,7 +285,8 @@ void main() {
       findsOneWidget,
     );
     expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
           .onPressed,
       isNull,
     );

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../fake_repositories.dart';
+import '../fake_settings_repository.dart';
 import '../fake_user_repository.dart';
 
 const narrowSize = Size(400, 800);
@@ -18,6 +19,7 @@ Future<FakeUserRepository> pumpApp(
   Size size = narrowSize,
   Locale locale = englishLocale,
   bool failing = false,
+  bool settingsFailing = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = pixelRatio;
@@ -25,7 +27,10 @@ Future<FakeUserRepository> pumpApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
   final repository = FakeUserRepository()..failing = failing;
-  final viewModel = ShellViewModel(repository);
+  final viewModel = ShellViewModel(
+    repository,
+    FakeSettingsRepository()..failing = settingsFailing,
+  );
   await viewModel.load();
   await tester.pumpWidget(
     App(
@@ -127,5 +132,14 @@ void main() {
 
     expect(find.text('Unable to load the user'), findsNothing);
     expect(find.text(fakeUserName), findsOneWidget);
+  });
+
+  testWidgets('a failing settings load shows the error and no content', (
+    tester,
+  ) async {
+    await pumpApp(tester, settingsFailing: true);
+
+    expect(find.text('Unable to load the user'), findsOneWidget);
+    expect(find.text('No appointments'), findsNothing);
   });
 }
