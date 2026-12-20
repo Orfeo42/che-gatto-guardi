@@ -122,16 +122,16 @@ func (h *Handlers) CreateAppointment(ctx context.Context, request api.CreateAppo
 		return nil, err
 	}
 
-	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit transaction: %w", err)
-	}
-
-	view, err := h.upsertEvent(ctx, row)
+	dogs, title, err := h.eventInputs(ctx, db.New(tx), row)
 	if err != nil {
 		return nil, err
 	}
 
-	return api.CreateAppointment201JSONResponse(view), nil
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return api.CreateAppointment201JSONResponse(h.upsertEvent(ctx, row, dogs, title)), nil
 }
 
 func (h *Handlers) GetAppointment(ctx context.Context, request api.GetAppointmentRequestObject) (api.GetAppointmentResponseObject, error) {
@@ -140,12 +140,12 @@ func (h *Handlers) GetAppointment(ctx context.Context, request api.GetAppointmen
 		return nil, fmt.Errorf("get appointment: %w", apperr.FromDB(err))
 	}
 
-	view, err := h.view(ctx, row)
+	dogs, err := h.queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
 	}
 
-	return api.GetAppointment200JSONResponse(view), nil
+	return api.GetAppointment200JSONResponse(toAppointment(row, dogs)), nil
 }
 
 func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppointmentRequestObject) (api.UpdateAppointmentResponseObject, error) {
@@ -182,20 +182,27 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 		return nil, err
 	}
 
-	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit transaction: %w", err)
-	}
-
-	view, err := h.upsertEvent(ctx, row)
+	dogs, title, err := h.eventInputs(ctx, queries, row)
 	if err != nil {
 		return nil, err
 	}
 
-	return api.UpdateAppointment200JSONResponse(view), nil
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return api.UpdateAppointment200JSONResponse(h.upsertEvent(ctx, row, dogs, title)), nil
 }
 
 func (h *Handlers) CancelAppointment(ctx context.Context, request api.CancelAppointmentRequestObject) (api.CancelAppointmentResponseObject, error) {
-	row, err := h.queries.CancelScheduledAppointment(ctx, request.AppointmentId)
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	queries := db.New(tx)
+
+	row, err := queries.CancelScheduledAppointment(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, h.missingOrConflict(ctx, request.AppointmentId)
 	}
@@ -203,12 +210,16 @@ func (h *Handlers) CancelAppointment(ctx context.Context, request api.CancelAppo
 		return nil, fmt.Errorf("cancel appointment: %w", apperr.FromDB(err))
 	}
 
-	view, err := h.deleteEvent(ctx, row)
+	dogs, err := queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
 	}
 
-	return api.CancelAppointment200JSONResponse(view), nil
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return api.CancelAppointment200JSONResponse(h.deleteEvent(ctx, row, dogs)), nil
 }
 
 func (h *Handlers) MarkAppointmentDone(ctx context.Context, request api.MarkAppointmentDoneRequestObject) (api.MarkAppointmentDoneResponseObject, error) {
@@ -217,7 +228,14 @@ func (h *Handlers) MarkAppointmentDone(ctx context.Context, request api.MarkAppo
 		return nil, users.ErrNoIdentity
 	}
 
-	row, err := h.queries.MarkScheduledAppointmentDone(ctx, db.MarkScheduledAppointmentDoneParams{
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	queries := db.New(tx)
+
+	row, err := queries.MarkScheduledAppointmentDone(ctx, db.MarkScheduledAppointmentDoneParams{
 		ID:     request.AppointmentId,
 		DoneBy: uuid.NullUUID{UUID: userID, Valid: true},
 	})
@@ -228,16 +246,27 @@ func (h *Handlers) MarkAppointmentDone(ctx context.Context, request api.MarkAppo
 		return nil, fmt.Errorf("mark appointment done: %w", apperr.FromDB(err))
 	}
 
-	view, err := h.view(ctx, row)
+	dogs, err := queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
 	}
 
-	return api.MarkAppointmentDone200JSONResponse(view), nil
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return api.MarkAppointmentDone200JSONResponse(toAppointment(row, dogs)), nil
 }
 
 func (h *Handlers) MarkAppointmentNoShow(ctx context.Context, request api.MarkAppointmentNoShowRequestObject) (api.MarkAppointmentNoShowResponseObject, error) {
-	row, err := h.queries.MarkScheduledAppointmentNoShow(ctx, request.AppointmentId)
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	queries := db.New(tx)
+
+	row, err := queries.MarkScheduledAppointmentNoShow(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, h.missingOrConflict(ctx, request.AppointmentId)
 	}
@@ -245,16 +274,27 @@ func (h *Handlers) MarkAppointmentNoShow(ctx context.Context, request api.MarkAp
 		return nil, fmt.Errorf("mark appointment no-show: %w", apperr.FromDB(err))
 	}
 
-	view, err := h.view(ctx, row)
+	dogs, err := queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
 	}
 
-	return api.MarkAppointmentNoShow200JSONResponse(view), nil
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return api.MarkAppointmentNoShow200JSONResponse(toAppointment(row, dogs)), nil
 }
 
 func (h *Handlers) ReopenAppointment(ctx context.Context, request api.ReopenAppointmentRequestObject) (api.ReopenAppointmentResponseObject, error) {
-	row, err := h.queries.ReopenAppointment(ctx, request.AppointmentId)
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	queries := db.New(tx)
+
+	row, err := queries.ReopenAppointment(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, h.missingOrConflict(ctx, request.AppointmentId)
 	}
@@ -262,12 +302,16 @@ func (h *Handlers) ReopenAppointment(ctx context.Context, request api.ReopenAppo
 		return nil, fmt.Errorf("reopen appointment: %w", apperr.FromDB(err))
 	}
 
-	view, err := h.upsertEvent(ctx, row)
+	dogs, title, err := h.eventInputs(ctx, queries, row)
 	if err != nil {
 		return nil, err
 	}
 
-	return api.ReopenAppointment200JSONResponse(view), nil
+	if err = tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return api.ReopenAppointment200JSONResponse(h.upsertEvent(ctx, row, dogs, title)), nil
 }
 
 func (h *Handlers) missingOrConflict(ctx context.Context, id uuid.UUID) error {
@@ -362,30 +406,27 @@ func mapWriteError(err error) error {
 	return apperr.FromDB(err)
 }
 
-func (h *Handlers) view(ctx context.Context, row db.Appointment) (api.Appointment, error) {
-	dogs, err := h.queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
+func (h *Handlers) eventInputs(ctx context.Context, queries *db.Queries, row db.Appointment) ([]db.ListAppointmentDogsRow, string, error) {
+	dogs, err := queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
 	if err != nil {
-		return api.Appointment{}, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
+		return nil, "", fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
+	}
+	title, err := queries.GetServiceName(ctx, row.ServiceID)
+	if err != nil {
+		return nil, "", fmt.Errorf("get service name: %w", apperr.FromDB(err))
 	}
 
-	return toAppointment(row, dogs), nil
+	return dogs, title, nil
 }
 
-func (h *Handlers) upsertEvent(ctx context.Context, row db.Appointment) (api.Appointment, error) {
-	dogs, err := h.queries.ListAppointmentDogs(ctx, []uuid.UUID{row.ID})
-	if err != nil {
-		return api.Appointment{}, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
-	}
-	title, err := h.queries.GetServiceName(ctx, row.ServiceID)
-	if err != nil {
-		return api.Appointment{}, fmt.Errorf("get service name: %w", apperr.FromDB(err))
-	}
-
+func (h *Handlers) upsertEvent(ctx context.Context, row db.Appointment, dogs []db.ListAppointmentDogsRow, title string) api.Appointment {
 	addresses := make([]string, 0, len(dogs))
 	for _, dog := range dogs {
 		addresses = append(addresses, formatAddress(dog.CustomerAddress))
 	}
 
+	var stored db.Appointment
+	var err error
 	eventID, syncErr := h.sync.Upsert(ctx, calendar.Event{
 		AppointmentID: row.ID,
 		StartAt:       row.StartAt.Time,
@@ -395,35 +436,42 @@ func (h *Handlers) upsertEvent(ctx context.Context, row db.Appointment) (api.App
 	})
 	if syncErr != nil {
 		slog.WarnContext(ctx, "calendar upsert failed", slog.String("appointment_id", row.ID.String()), slog.Any("error", syncErr))
-		row, err = h.queries.SetCalendarError(ctx, row.ID)
+		stored, err = h.queries.SetCalendarError(ctx, row.ID)
 	} else {
-		row, err = h.queries.SetCalendarSynced(ctx, db.SetCalendarSyncedParams{
+		stored, err = h.queries.SetCalendarSynced(ctx, db.SetCalendarSyncedParams{
 			ID:              row.ID,
 			CalendarEventID: pgtype.Text{String: eventID, Valid: eventID != ""},
 		})
 	}
 	if err != nil {
-		return api.Appointment{}, fmt.Errorf("set calendar sync status: %w", apperr.FromDB(err))
+		slog.WarnContext(ctx, "set calendar sync status failed", slog.String("appointment_id", row.ID.String()), slog.Any("error", err))
+
+		return toAppointment(row, dogs)
 	}
 
-	return toAppointment(row, dogs), nil
+	return toAppointment(stored, dogs)
 }
 
-func (h *Handlers) deleteEvent(ctx context.Context, row db.Appointment) (api.Appointment, error) {
+func (h *Handlers) deleteEvent(ctx context.Context, row db.Appointment, dogs []db.ListAppointmentDogsRow) api.Appointment {
+	var stored db.Appointment
+	var err error
 	if row.CalendarEventID.Valid {
-		var err error
 		if syncErr := h.sync.Delete(ctx, row.CalendarEventID.String); syncErr != nil {
 			slog.WarnContext(ctx, "calendar delete failed", slog.String("appointment_id", row.ID.String()), slog.Any("error", syncErr))
-			row, err = h.queries.SetCalendarError(ctx, row.ID)
+			stored, err = h.queries.SetCalendarError(ctx, row.ID)
 		} else {
-			row, err = h.queries.SetCalendarEventDeleted(ctx, row.ID)
+			stored, err = h.queries.SetCalendarEventDeleted(ctx, row.ID)
 		}
-		if err != nil {
-			return api.Appointment{}, fmt.Errorf("set calendar sync status: %w", apperr.FromDB(err))
-		}
+	} else {
+		stored, err = h.queries.SetCalendarEventDeleted(ctx, row.ID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "set calendar sync status failed", slog.String("appointment_id", row.ID.String()), slog.Any("error", err))
+
+		return toAppointment(row, dogs)
 	}
 
-	return h.view(ctx, row)
+	return toAppointment(stored, dogs)
 }
 
 func toAppointment(row db.Appointment, dogs []db.ListAppointmentDogsRow) api.Appointment {

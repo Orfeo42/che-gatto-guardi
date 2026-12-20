@@ -626,6 +626,22 @@ func TestCancelAppointment(t *testing.T) {
 		assert.Equal(t, api.Error, cancelled.CalendarSyncStatus)
 	})
 
+	t.Run("an appointment without a stored event id ends synced", func(t *testing.T) {
+		failing := &recordingSync{upsertErr: errors.New("calendar down")}
+		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
+		fixture := e.createCustomerWithDog(t)
+		created := failingEnv.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+		require.Equal(t, api.Error, created.CalendarSyncStatus)
+
+		resp, err := failingEnv.cancel(t, created.Id)
+
+		require.NoError(t, err)
+		cancelled, ok := resp.(api.CancelAppointment200JSONResponse)
+		require.True(t, ok)
+		assert.Equal(t, api.Synced, cancelled.CalendarSyncStatus)
+		assert.Empty(t, failing.deletes)
+	})
+
 	t.Run("a cancelled appointment conflicts", func(t *testing.T) {
 		fixture := e.createCustomerWithDog(t)
 		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
