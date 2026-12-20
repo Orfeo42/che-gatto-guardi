@@ -102,10 +102,5 @@ jobs:
         working-directory: .
       - run: just migrate
         working-directory: .
-      - name: Run tests against Postgres and S3
-        run: |
-          set -a
-          source ../.env.example
-          set +a
-          export PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable
-          go test ./...
+      - run: just test-integration
+        working-directory: .

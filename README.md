@@ -67,9 +67,11 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 
 - `just up`: starts PostgreSQL and Garage with Docker Compose and prepares the Garage layout, access key and bucket.
 - `just down`: stops the local stack.
-- `just test`: runs the backend tests (`go test -short`) and the Flutter tests.
+- `just test`: runs the unit tests: the backend tests (`go test -short`) and the Flutter tests.
+- `just test-integration`: runs the backend tests without `-short` (Postgres and S3 required, so run `just up` first) against a separate test database `<POSTGRES_DB>_test` and test bucket `<S3_BUCKET>-test`; it never touches the app database or bucket. Pass a package pattern to narrow the run, e.g. `just test-integration ./internal/...`.
+- `just test-db`: drops and recreates the test database and applies the migrations to it; `just test-integration` already runs it.
 - `just lint`: runs golangci-lint on the backend and `flutter analyze` on the app.
-- `just garage-bootstrap`: creates the Garage layout, access key and bucket if they are missing from the `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_BUCKET` settings; `just up` already runs it.
+- `just garage-bootstrap`: creates the Garage layout, access key, the bucket and the test bucket if they are missing from the `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_BUCKET` settings; `just up` already runs it.
 - The API reads the object storage from `S3_HOST`, `S3_PORT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_BUCKET`; dog photos (JPEG, PNG or WebP, up to 5 MiB) are stored there and served to clients through short-lived presigned URLs.
 - `just run-app-web`: runs the Flutter app as a web server on port 8090 (the backend's default `WEB_ORIGIN`) against the API at `http://localhost:8080/api/v1`; open `http://localhost:8090` while `just run-api` is running.
 - `just run-app-android`: runs the Flutter app on an Android emulator against the API at `http://10.0.2.2:8080/api/v1` (the emulator's alias for the host).
