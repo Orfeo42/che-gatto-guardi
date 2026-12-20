@@ -14,12 +14,12 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 )
 
 const (
 	namePrefix  = "test-price"
+	currency    = "EUR"
 	otherCoin   = "USD"
 	dogName     = "Rex"
 	unitValue   = "hour"
@@ -28,6 +28,7 @@ const (
 	priceCount  = 3
 	firstAmount = 1000
 	nextAmount  = 1200
+	priceYear   = 2026
 )
 
 type env struct {
@@ -79,6 +80,10 @@ func (e env) createDog(t *testing.T) uuid.UUID {
 	return dogID
 }
 
+func day(month time.Month, dayOfMonth int) time.Time {
+	return time.Date(priceYear, month, dayOfMonth, 0, 0, 0, 0, time.UTC)
+}
+
 func input(serviceID uuid.UUID, amount int64, coin string, validFrom time.Time) *api.CreateDogPriceJSONRequestBody {
 	return &api.CreateDogPriceJSONRequestBody{
 		ServiceId: serviceID,
@@ -113,24 +118,23 @@ func TestCreateDogPriceUnknownParents(t *testing.T) {
 	e := newEnv(t)
 	dogID, serviceID := e.createDog(t), e.createService(t)
 
-	tests := []struct {
-		name      string
-		dogID     uuid.UUID
-		serviceID uuid.UUID
-	}{
-		{name: "unknown dog", dogID: uuid.New(), serviceID: serviceID},
-		{name: "unknown service", dogID: dogID, serviceID: uuid.New()},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := e.handlers.CreateDogPrice(t.Context(), api.CreateDogPriceRequestObject{
-				DogId: tt.dogID,
-				Body:  input(tt.serviceID, firstAmount, currency, day(time.January, 1)),
-			})
-
-			require.ErrorIs(t, err, apperr.ErrNotFound)
+	t.Run("unknown dog", func(t *testing.T) {
+		_, err := e.handlers.CreateDogPrice(t.Context(), api.CreateDogPriceRequestObject{
+			DogId: uuid.New(),
+			Body:  input(serviceID, firstAmount, currency, day(time.January, 1)),
 		})
-	}
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+	})
+
+	t.Run("unknown service", func(t *testing.T) {
+		_, err := e.handlers.CreateDogPrice(t.Context(), api.CreateDogPriceRequestObject{
+			DogId: dogID,
+			Body:  input(uuid.New(), firstAmount, currency, day(time.January, 1)),
+		})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+	})
 }
 
 func TestCreateDogPriceDuplicate(t *testing.T) {
@@ -174,21 +178,17 @@ func TestDeleteDogPriceNotFound(t *testing.T) {
 	dogID, otherDogID, serviceID := e.createDog(t), e.createDog(t), e.createService(t)
 	created := e.createPrice(t, dogID, input(serviceID, firstAmount, currency, day(time.January, 1)))
 
-	tests := []struct {
-		name    string
-		dogID   uuid.UUID
-		priceID uuid.UUID
-	}{
-		{name: "unknown price", dogID: dogID, priceID: uuid.New()},
-		{name: "price of another dog", dogID: otherDogID, priceID: created.Id},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := e.handlers.DeleteDogPrice(t.Context(), api.DeleteDogPriceRequestObject{DogId: tt.dogID, PriceId: tt.priceID})
+	t.Run("unknown price", func(t *testing.T) {
+		_, err := e.handlers.DeleteDogPrice(t.Context(), api.DeleteDogPriceRequestObject{DogId: dogID, PriceId: uuid.New()})
 
-			require.ErrorIs(t, err, apperr.ErrNotFound)
-		})
-	}
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+	})
+
+	t.Run("price of another dog", func(t *testing.T) {
+		_, err := e.handlers.DeleteDogPrice(t.Context(), api.DeleteDogPriceRequestObject{DogId: otherDogID, PriceId: created.Id})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+	})
 }
 
 func TestListDogPrices(t *testing.T) {
@@ -229,23 +229,4 @@ func forService(items []api.DogPrice, serviceID uuid.UUID) []api.DogPrice {
 	}
 
 	return out
-}
-
-func TestResolveAgainstDatabase(t *testing.T) {
-	e := newEnv(t)
-	dogID, serviceID := e.createDog(t), e.createService(t)
-	e.createPrice(t, dogID, input(serviceID, firstAmount, currency, day(time.January, 1)))
-	e.createPrice(t, dogID, input(serviceID, nextAmount, currency, day(time.March, 1)))
-	resolver := prices.NewResolver(db.New(e.pool))
-
-	before, err := resolver.Resolve(t.Context(), dogID, serviceID, day(time.February, 28))
-	require.NoError(t, err)
-	assert.Equal(t, prices.Price{Amount: firstAmount, Currency: currency}, before)
-
-	on, err := resolver.Resolve(t.Context(), dogID, serviceID, day(time.March, 1))
-	require.NoError(t, err)
-	assert.Equal(t, prices.Price{Amount: nextAmount, Currency: currency}, on)
-
-	_, err = resolver.Resolve(t.Context(), dogID, serviceID, day(time.December, 31).AddDate(-1, 0, 0))
-	require.ErrorIs(t, err, prices.ErrNoPrice)
 }

@@ -268,19 +268,68 @@ func TestDefaultCurrency(t *testing.T) {
 		assert.Equal(t, currencyUSD, cfg.DefaultCurrency())
 	})
 
-	invalid := []string{"eur", "EU", "EURO", "E1R", " EUR"}
-	for _, value := range invalid {
-		t.Run("invalid "+value, func(t *testing.T) {
-			setValidEnv(t)
-			t.Setenv(variable, value)
+	t.Run("invalid lowercase", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "eur")
 
-			cfg := config.Load()
-			err := cfg.Validate()
-			require.ErrorIs(t, err, config.ErrInvalidCurrency)
-			var valueErr *config.ValueError
-			require.ErrorAs(t, err, &valueErr)
-			assert.Equal(t, variable, valueErr.Variable)
-			assert.Equal(t, value, valueErr.Value)
-		})
-	}
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidCurrency)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, "eur", valueErr.Value)
+	})
+
+	t.Run("invalid too short", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "EU")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidCurrency)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, "EU", valueErr.Value)
+	})
+
+	t.Run("invalid too long", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "EURO")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidCurrency)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, "EURO", valueErr.Value)
+	})
+
+	t.Run("invalid digit", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "E1R")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidCurrency)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, "E1R", valueErr.Value)
+	})
+
+	t.Run("invalid leading space", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, " EUR")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidCurrency)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, " EUR", valueErr.Value)
+	})
 }

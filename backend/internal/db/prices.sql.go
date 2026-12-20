@@ -115,31 +115,3 @@ func (q *Queries) ListDogPrices(ctx context.Context, arg ListDogPricesParams) ([
 	}
 	return items, nil
 }
-
-const resolveDogPrice = `-- name: ResolveDogPrice :one
-SELECT id, dog_id, service_id, amount, currency, valid_from, created_at FROM dog_prices
-WHERE dog_id = $1 AND service_id = $2 AND valid_from <= $3
-ORDER BY valid_from DESC
-LIMIT 1
-`
-
-type ResolveDogPriceParams struct {
-	DogID     uuid.UUID
-	ServiceID uuid.UUID
-	OnDate    pgtype.Date
-}
-
-func (q *Queries) ResolveDogPrice(ctx context.Context, arg ResolveDogPriceParams) (DogPrice, error) {
-	row := q.db.QueryRow(ctx, resolveDogPrice, arg.DogID, arg.ServiceID, arg.OnDate)
-	var i DogPrice
-	err := row.Scan(
-		&i.ID,
-		&i.DogID,
-		&i.ServiceID,
-		&i.Amount,
-		&i.Currency,
-		&i.ValidFrom,
-		&i.CreatedAt,
-	)
-	return i, err
-}

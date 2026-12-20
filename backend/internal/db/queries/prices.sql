@@ -14,9 +14,3 @@ LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountDogPrices :one
 SELECT count(*) FROM dog_prices WHERE dog_id = @dog_id;
-
--- name: ResolveDogPrice :one
-SELECT * FROM dog_prices
-WHERE dog_id = @dog_id AND service_id = @service_id AND valid_from <= @on_date
-ORDER BY valid_from DESC
-LIMIT 1;
