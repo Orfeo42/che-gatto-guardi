@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:che_gatto_guardi/ui/core/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_test.dart';
@@ -16,7 +17,10 @@ void main() {
 
         expect(tester.takeException(), isNull);
         final context = tester.element(find.byType(Scaffold).first);
-        expect(Theme.of(context).brightness, brightness);
+        final theme = Theme.of(context);
+        expect(theme.brightness, brightness);
+        expect(theme.textTheme.bodyMedium?.fontFamily, contains(themeFont));
+        expect(theme.inputDecorationTheme.border, isA<OutlineInputBorder>());
       });
     }
   }
