@@ -29,6 +29,8 @@ import (
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 5 * time.Second
+	readTimeout       = 30 * time.Second
+	idleTimeout       = 60 * time.Second
 	serverCount       = 2
 )
 
@@ -70,6 +72,8 @@ func run(ctx context.Context) error {
 	apiServer := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.APIPort()),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		IdleTimeout:       idleTimeout,
 	}
 	apiListener, err := net.Listen("tcp", apiServer.Addr)
 	if err != nil {

@@ -257,15 +257,6 @@ func (c Config) Postgres() Postgres {
 	return c.postgres
 }
 
-func LoadS3() (S3, error) {
-	cfg := Load()
-	if err := cfg.validateS3(); err != nil {
-		return S3{}, err
-	}
-
-	return cfg.s3, nil
-}
-
 func (c Config) S3() S3 {
 	return c.s3
 }

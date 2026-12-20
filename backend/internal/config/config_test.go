@@ -382,24 +382,3 @@ func TestDefaultCurrency(t *testing.T) {
 		assert.Equal(t, " EUR", valueErr.Value)
 	})
 }
-
-func TestLoadS3(t *testing.T) {
-	t.Run("valid values", func(t *testing.T) {
-		setValidEnv(t)
-
-		s3, err := config.LoadS3()
-
-		require.NoError(t, err)
-		assert.Equal(t, uint16(s3Port), s3.Port)
-		assert.Equal(t, s3SecretKey, s3.SecretAccessKey)
-	})
-
-	t.Run("missing value", func(t *testing.T) {
-		setValidEnv(t)
-		t.Setenv("S3_BUCKET", "")
-
-		_, err := config.LoadS3()
-
-		require.ErrorIs(t, err, config.ErrMissingValue)
-	})
-}

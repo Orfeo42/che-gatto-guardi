@@ -34,11 +34,19 @@ var allowedPhotoTypes = map[string]struct{}{
 }
 
 func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoRequestObject) (api.PutDogPhotoResponseObject, error) {
+	if _, err := h.queries.GetDog(ctx, request.DogId); err != nil {
+		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
+	}
+
 	var data []byte
+	var maxBytesErr *http.MaxBytesError
 	for {
 		part, err := request.Body.NextPart()
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("read photo: %w", apperr.ErrInvalid)
+		}
+		if errors.As(err, &maxBytesErr) {
+			return nil, fmt.Errorf("read multipart: %w", errors.Join(apperr.ErrTooLarge, err))
 		}
 		if err != nil {
 			return nil, fmt.Errorf("read multipart: %w", errors.Join(apperr.ErrInvalid, err))
@@ -47,6 +55,9 @@ func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoReque
 			continue
 		}
 		data, err = io.ReadAll(io.LimitReader(part, MaxPhotoBytes+oneExtraByte))
+		if errors.As(err, &maxBytesErr) {
+			return nil, fmt.Errorf("read photo: %w", errors.Join(apperr.ErrTooLarge, err))
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read photo: %w", errors.Join(apperr.ErrInvalid, err))
 		}

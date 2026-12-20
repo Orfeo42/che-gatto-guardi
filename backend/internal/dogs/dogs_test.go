@@ -44,7 +44,20 @@ const (
 	textPayload = "this is not an image"
 	webpHeader  = "RIFF\x00\x00\x00\x00WEBPVP8 "
 	oversize    = dogs.MaxPhotoBytes + 1
+
+	smallBodyLimit = 16
 )
+
+type countingStore struct {
+	storage.Storage
+	puts int
+}
+
+func (c *countingStore) Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error {
+	c.puts++
+
+	return c.Storage.Put(ctx, key, body, size, contentType)
+}
 
 type env struct {
 	pool     *pgxpool.Pool
@@ -57,15 +70,13 @@ func newEnv(t *testing.T) env {
 	if testing.Short() {
 		t.Skip("integration test needs Postgres and S3")
 	}
-	s3, err := config.LoadS3()
-	if err != nil {
-		t.Skip("S3_* variables are not set")
-	}
+	cfg := config.Load()
+	require.NoError(t, cfg.Validate())
 
 	pool, err := pgxpool.New(t.Context(), "")
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	store := storage.NewS3(s3)
+	store := storage.NewS3(cfg.S3())
 
 	return env{pool: pool, store: store, handlers: dogs.NewHandlers(pool, store)}
 }
@@ -370,6 +381,37 @@ func TestDogPhoto(t *testing.T) {
 		data := append(pngBytes(t), make([]byte, oversize)...)
 
 		_, err := e.putPhoto(t, dog.Id, data)
+
+		require.ErrorIs(t, err, apperr.ErrTooLarge)
+		_, found := e.photoKey(t, dog.Id)
+		assert.False(t, found)
+	})
+
+	t.Run("unknown dog is rejected before any upload", func(t *testing.T) {
+		counting := &countingStore{Storage: e.store}
+		unknown := env{pool: e.pool, store: e.store, handlers: dogs.NewHandlers(e.pool, counting)}
+
+		_, err := unknown.putPhoto(t, uuid.New(), pngBytes(t))
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		assert.Zero(t, counting.puts)
+	})
+
+	t.Run("body read over the request limit is too large", func(t *testing.T) {
+		dog := e.createDog(t, customerID, dogName)
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		part, err := writer.CreateFormFile(photoField, fileName)
+		require.NoError(t, err)
+		_, err = part.Write(pngBytes(t))
+		require.NoError(t, err)
+		require.NoError(t, writer.Close())
+		limited := http.MaxBytesReader(nil, io.NopCloser(&buf), smallBodyLimit)
+
+		_, err = e.handlers.PutDogPhoto(t.Context(), api.PutDogPhotoRequestObject{
+			DogId: dog.Id,
+			Body:  multipart.NewReader(limited, writer.Boundary()),
+		})
 
 		require.ErrorIs(t, err, apperr.ErrTooLarge)
 		_, found := e.photoKey(t, dog.Id)

@@ -22,7 +22,12 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
-const baseURL = "/api/v1"
+const (
+	baseURL = "/api/v1"
+
+	multipartOverheadBytes = 64 * 1024
+	MaxBodyBytes           = dogs.MaxPhotoBytes + multipartOverheadBytes
+)
 
 type Handlers struct {
 	Users     *users.Handlers
@@ -46,6 +51,13 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		pricesHandlers:    domain.Prices,
 	}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				slog.InfoContext(r.Context(), "request body too large", slog.Any("error", err))
+				problem.Write(w, http.StatusRequestEntityTooLarge)
+
+				return
+			}
 			slog.InfoContext(r.Context(), "invalid request", slog.Any("error", err))
 			problem.Write(w, http.StatusBadRequest)
 		},
@@ -91,6 +103,13 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		Prefix:               baseURL,
 		DoNotValidateServers: true,
 		ErrorHandlerWithOpts: func(ctx context.Context, err error, w http.ResponseWriter, _ *http.Request, opts nethttpmiddleware.ErrorHandlerOpts) {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				slog.InfoContext(ctx, "request body too large", slog.Any("error", err))
+				problem.Write(w, http.StatusRequestEntityTooLarge)
+
+				return
+			}
 			slog.InfoContext(ctx, "request validation failed", slog.Any("error", err), slog.Int("status", opts.StatusCode))
 			problem.Write(w, opts.StatusCode)
 		},
@@ -102,5 +121,12 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		AllowedHeaders: []string{"Content-Type", "Authorization"},
 	})
 
-	return corsMiddleware.Handler(validator(identity.Middleware(resolver)(router))), nil
+	limitBody := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+			next.ServeHTTP(w, r)
+		})
+	}
+
+	return corsMiddleware.Handler(limitBody(validator(identity.Middleware(resolver)(router)))), nil
 }

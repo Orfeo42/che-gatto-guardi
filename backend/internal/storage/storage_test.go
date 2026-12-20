@@ -27,12 +27,10 @@ func newStore(t *testing.T) *storage.S3 {
 	if testing.Short() {
 		t.Skip("integration test needs S3")
 	}
-	cfg, err := config.LoadS3()
-	if err != nil {
-		t.Skip("S3_* variables are not set")
-	}
+	cfg := config.Load()
+	require.NoError(t, cfg.Validate())
 
-	return storage.NewS3(cfg)
+	return storage.NewS3(cfg.S3())
 }
 
 func get(t *testing.T, url string) (int, string) {
