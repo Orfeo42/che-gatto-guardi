@@ -26,25 +26,25 @@ import (
 )
 
 const (
-	namePrefix  = "test-dog"
-	dogName     = "Rex"
-	otherName   = "Luna"
-	breedValue  = "Beagle"
-	notesValue  = "afraid of storms"
-	pageLimit   = 100
-	smallPage   = 1
-	dogRows     = 3
-	imageSide   = 4
-	unitValue   = "hour"
-	roleValue   = "sitter"
-	emailValue  = "dogs@example.com"
-	currencyEUR = "EUR"
-	firstStop   = 1
-	photoField  = "photo"
-	fileName    = "photo.png"
-	textPayload = "this is not an image"
-	webpHeader  = "RIFF\x00\x00\x00\x00WEBPVP8 "
-	oversize    = dogs.MaxPhotoBytes + 1
+	namePrefix   = "test-dog"
+	dogName      = "Rex"
+	otherName    = "Luna"
+	breedValue   = "Beagle"
+	notesValue   = "afraid of storms"
+	pageLimit    = 100
+	smallPage    = 1
+	dogRows      = 3
+	imageSide    = 4
+	pricingValue = "hourly"
+	roleValue    = "sitter"
+	emailValue   = "dogs@example.com"
+	currencyEUR  = "EUR"
+	firstStop    = 1
+	photoField   = "photo"
+	fileName     = "photo.png"
+	textPayload  = "this is not an image"
+	webpHeader   = "RIFF\x00\x00\x00\x00WEBPVP8 "
+	oversize     = dogs.MaxPhotoBytes + 1
 
 	smallBodyLimit = 16
 )
@@ -280,8 +280,8 @@ func TestDeleteDogReferencedByAppointment(t *testing.T) {
 
 	e.exec(t, "INSERT INTO customer_addresses (id, customer_id, label, street, city, zip, is_default) VALUES (@id, @customer_id, @label, @street, @city, @zip, true)",
 		pgx.NamedArgs{"id": addressID, "customer_id": customerID, "label": "Home", "street": "Via Roma 1", "city": "Milano", "zip": "20100"})
-	e.exec(t, "INSERT INTO services (id, name, unit) VALUES (@id, @name, @unit)",
-		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "unit": unitValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
+		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "pricing": pricingValue})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": serviceID}) })
 	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",
 		pgx.NamedArgs{"id": userID, "subject": "subject-" + userID.String(), "name": namePrefix, "email": emailValue, "role": roleValue})

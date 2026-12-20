@@ -11,7 +11,7 @@ FOR UPDATE;
 -- name: ListBillableRows :many
 SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at, appointments.service_id,
   appointment_dogs.dog_id, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency,
-  services.name AS service_name, services.unit, services.billing_step_minutes
+  services.name AS service_name, services.pricing, services.billing_step_minutes
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
 JOIN services ON services.id = appointments.service_id
@@ -37,8 +37,8 @@ VALUES (@customer_id, @period_from, @period_to, @subtotal, @total, @currency)
 RETURNING *;
 
 -- name: CreateInvoiceRow :exec
-INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, discount, amount, currency)
-VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, @service_date, @service_name, @unit, @qty, @unit_price, @price_source, @discount, @amount, @currency);
+INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, discount, amount, currency)
+VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, @service_date, @service_name, @pricing, @qty, @unit_price, @price_source, @discount, @amount, @currency);
 
 -- name: GetInvoice :one
 SELECT * FROM invoices WHERE id = @id;
@@ -47,7 +47,7 @@ SELECT * FROM invoices WHERE id = @id;
 SELECT * FROM invoices WHERE id = @id FOR UPDATE;
 
 -- name: ListInvoiceRows :many
-SELECT id, invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit,
+SELECT id, invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing,
   qty::text AS qty, unit_price, price_source, discount, amount, currency
 FROM invoice_rows
 WHERE invoice_id = ANY(@invoice_ids::uuid[])

@@ -8,6 +8,7 @@ import 'package:che_gatto_guardi/ui/core/money.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_discount.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_period.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
+import 'package:che_gatto_guardi/ui/services/pricing_info_icon.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +61,6 @@ class _Texts {
     required this.cancel,
     required this.delete,
     required this.rows,
-    required this.unitHour,
     required this.listPrice,
     required this.fixedPrice,
     required this.quantity,
@@ -99,7 +99,6 @@ class _Texts {
   final String cancel;
   final String delete;
   final String rows;
-  final String unitHour;
   final String listPrice;
   final String fixedPrice;
   final String quantity;
@@ -139,10 +138,9 @@ const _english = _Texts(
   cancel: 'Cancel',
   delete: 'Delete',
   rows: 'Rows',
-  unitHour: 'Hour',
   listPrice: 'Price list',
   fixedPrice: 'Fixed price',
-  quantity: '1.25',
+  quantity: '1.25 h ×',
   rangeFrom: 'From',
   rangeTo: 'To',
   rangeInverted: 'The end date is before the start date',
@@ -179,10 +177,9 @@ const _italian = _Texts(
   cancel: 'Annulla',
   delete: 'Elimina',
   rows: 'Righe',
-  unitHour: 'Ora',
   listPrice: 'Listino',
   fixedPrice: 'Prezzo fisso',
-  quantity: '1,25',
+  quantity: '1,25 h ×',
   rangeFrom: 'Dal',
   rangeTo: 'Al',
   rangeInverted: 'La data di fine è prima della data di inizio',
@@ -426,7 +423,7 @@ void main() {
         expect(find.textContaining(dogOne.name), findsOneWidget);
         expect(find.textContaining(dogWithoutPhoto.name), findsOneWidget);
         expect(find.textContaining(texts.quantity), findsNWidgets(2));
-        expect(find.textContaining(texts.unitHour), findsNWidgets(2));
+        expect(find.byType(PricingInfoIcon), findsNWidgets(2));
         expect(find.text(texts.fixedPrice), findsOneWidget);
         expect(find.text(texts.listPrice), findsOneWidget);
         expect(

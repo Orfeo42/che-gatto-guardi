@@ -66,10 +66,21 @@
   "priceNoServices": "No services yet: create one in the Services tab first",
   "serviceNew": "New service",
   "serviceEdit": "Edit service",
-  "serviceUnit": "Unit",
-  "unitVisit": "Visit",
-  "unitHour": "Hour",
-  "unitNight": "Night",
+  "servicePricing": "Pricing",
+  "pricingUnit": "Unit price",
+  "pricingHourly": "Hourly price",
+  "pricingDaily": "Daily price",
+  "pricingUnitInfo": "Unit price: the price applies once per appointment, quantity 1",
+  "pricingHourlyInfo": "Hourly price: the duration is rounded to the service step ({step} min), never less than one step",
+  "@pricingHourlyInfo": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "pricingHourlyInfoNoStep": "Hourly price: the duration is rounded to the service step, never less than one step",
+  "pricingDailyInfo": "Daily price: the days are the end date minus the start date, never less than 1",
   "agendaModeDay": "Day",
   "agendaModeWeek": "Week",
   "agendaModeList": "List",
@@ -164,13 +175,13 @@
     }
   },
   "invoiceRows": "Rows",
-  "invoiceRowQuantity": "{qty} {unit} × {price}",
+  "invoiceRowQuantity": "{pricing, select, hourly{{qty} h × {price}} daily{{qty} d × {price}} other{{qty} × {price}}}",
   "@invoiceRowQuantity": {
     "placeholders": {
       "qty": {
         "type": "String"
       },
-      "unit": {
+      "pricing": {
         "type": "String"
       },
       "price": {

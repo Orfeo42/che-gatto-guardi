@@ -23,7 +23,7 @@ Design agreed, first implementation not started yet.
 | `Customer` | The person who pays. |
 | `CustomerAddress` | Addresses of a customer, one of them the default. |
 | `Dog` | Belongs to one customer; has a photo. |
-| `Service` | A kind of work and its unit: visit, hour or night. |
+| `Service` | A kind of work and its pricing model: unit, hourly or daily. |
 | `DogPrice` | Price of a service for a dog, valid from a date. |
 | `Appointment` | Time, service, assigned user, status (`scheduled`, `done`, `cancelled`, `no_show`) and calendar sync state. |
 | `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, price override and discount. |

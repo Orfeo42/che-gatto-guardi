@@ -77,13 +77,13 @@ const defaultBillingStepMinutes = 15;
 const walkService = Service(
   id: serviceId,
   name: 'Walk',
-  unit: ServiceUnit.hour,
+  pricing: ServicePricing.hourly,
   billingStepMinutes: defaultBillingStepMinutes,
 );
 const boardingService = Service(
   id: 'service-2',
   name: 'Boarding',
-  unit: ServiceUnit.night,
+  pricing: ServicePricing.daily,
   billingStepMinutes: defaultBillingStepMinutes,
 );
 const walkPrice = DogPrice(
@@ -553,7 +553,7 @@ InvoiceRow buildInvoiceRow({
     dogId: rowDogId,
     serviceDate: '2026-11-10',
     serviceName: 'Walk',
-    unit: ServiceUnit.hour,
+    pricing: ServicePricing.hourly,
     qty: const Quantity('1.25'),
     unitPrice: invoiceMoney(2000),
     priceSource: priceSource,

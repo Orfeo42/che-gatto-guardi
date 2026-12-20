@@ -38,9 +38,9 @@ const (
 	blockTimeout   = 10 * time.Second
 	blockPoll      = 20 * time.Millisecond
 
-	unitVisit = "visit"
-	unitHour  = "hour"
-	unitNight = "night"
+	pricingUnit   = "unit"
+	pricingHourly = "hourly"
+	pricingDaily  = "daily"
 
 	statusDone      = "done"
 	statusScheduled = "scheduled"
@@ -62,8 +62,8 @@ const (
 	morningTenth   = "2026-03-10 09:00"
 
 	amountPrice   int64 = 1000
-	visitPrice    int64 = 5000
-	nightPrice    int64 = 4000
+	perUnitPrice  int64 = 5000
+	dailyPrice    int64 = 4000
 	hourlyPrice   int64 = 1000
 	overridePrice int64 = 7000
 	oldPrice      int64 = 1000
@@ -132,11 +132,11 @@ func day(t *testing.T, value string) openapi_types.Date {
 	return openapi_types.Date{Time: parsed}
 }
 
-func (e env) newService(t *testing.T, unit string, step int) uuid.UUID {
+func (e env) newService(t *testing.T, pricing string, step int) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO services (id, name, unit, billing_step_minutes) VALUES (@id, @name, @unit, @step)",
-		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "unit": unit, "step": step})
+	e.exec(t, "INSERT INTO services (id, name, pricing, billing_step_minutes) VALUES (@id, @name, @pricing, @step)",
+		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricing, "step": step})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": id}) })
 
 	return id
@@ -196,7 +196,7 @@ func line(d dog) dogLine {
 	return dogLine{dog: d, currency: currencyEUR}
 }
 
-func (e env) visit(serviceID uuid.UUID, start, end string, lines ...dogLine) appointment {
+func (e env) newAppointment(serviceID uuid.UUID, start, end string, lines ...dogLine) appointment {
 	return appointment{serviceID: serviceID, start: start, end: end, status: statusDone, lines: lines}
 }
 
@@ -369,51 +369,51 @@ func requireDiscountAmount(t *testing.T, invoice api.Invoice, amount int64) {
 func TestGenerateQuantity(t *testing.T) {
 	e := newEnv(t)
 
-	t.Run("visit bills one unit", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+	t.Run("unit pricing bills one unit", func(t *testing.T) {
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.00", invoice.Rows[0].Qty)
-		assert.Equal(t, eur(visitPrice), invoice.Rows[0].Amount)
-		assert.Equal(t, api.Visit, invoice.Rows[0].Unit)
+		assert.Equal(t, eur(perUnitPrice), invoice.Rows[0].Amount)
+		assert.Equal(t, api.Unit, invoice.Rows[0].Pricing)
 	})
 
-	t.Run("night on the same day bills one night", func(t *testing.T) {
-		service := e.newService(t, unitNight, stepFifteen)
+	t.Run("daily on the same day bills one day", func(t *testing.T) {
+		service := e.newService(t, pricingDaily, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, nightPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 18:00", line(d)))
+		e.setPrice(t, d, service, dailyPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 18:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.00", invoice.Rows[0].Qty)
-		assert.Equal(t, eur(nightPrice), invoice.Rows[0].Amount)
+		assert.Equal(t, eur(dailyPrice), invoice.Rows[0].Amount)
 	})
 
-	t.Run("night across two calendar nights bills two", func(t *testing.T) {
-		service := e.newService(t, unitNight, stepFifteen)
+	t.Run("daily across two calendar days bills two", func(t *testing.T) {
+		service := e.newService(t, pricingDaily, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, nightPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, "2026-03-09 18:00", "2026-03-11 10:00", line(d)))
+		e.setPrice(t, d, service, dailyPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, "2026-03-09 18:00", "2026-03-11 10:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "2.00", invoice.Rows[0].Qty)
-		assert.Equal(t, eur(2*nightPrice), invoice.Rows[0].Amount)
+		assert.Equal(t, eur(2*dailyPrice), invoice.Rows[0].Amount)
 	})
 
-	t.Run("hour 1h07 with step 15 bills one hour", func(t *testing.T) {
-		service := e.newService(t, unitHour, stepFifteen)
+	t.Run("hourly 1h07 with step 15 bills one hour", func(t *testing.T) {
+		service := e.newService(t, pricingHourly, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:07", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:07", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -422,12 +422,12 @@ func TestGenerateQuantity(t *testing.T) {
 		assert.Equal(t, eur(hourlyPrice), invoice.Rows[0].Amount)
 	})
 
-	t.Run("hour 1h08 with step 15 bills 1.25 hours", func(t *testing.T) {
+	t.Run("hourly 1h08 with step 15 bills 1.25 hours", func(t *testing.T) {
 		const expectedAmount int64 = 1250
-		service := e.newService(t, unitHour, stepFifteen)
+		service := e.newService(t, pricingHourly, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:08", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:08", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -436,12 +436,12 @@ func TestGenerateQuantity(t *testing.T) {
 		assert.Equal(t, eur(expectedAmount), invoice.Rows[0].Amount)
 	})
 
-	t.Run("hour of five minutes bills one step", func(t *testing.T) {
+	t.Run("hourly of five minutes bills one step", func(t *testing.T) {
 		const expectedAmount int64 = 250
-		service := e.newService(t, unitHour, stepFifteen)
+		service := e.newService(t, pricingHourly, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 09:05", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 09:05", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -450,12 +450,12 @@ func TestGenerateQuantity(t *testing.T) {
 		assert.Equal(t, eur(expectedAmount), invoice.Rows[0].Amount)
 	})
 
-	t.Run("hour with step 20 bills exactly 80 minutes", func(t *testing.T) {
+	t.Run("hourly with step 20 bills exactly 80 minutes", func(t *testing.T) {
 		const expectedAmount int64 = 1333
-		service := e.newService(t, unitHour, stepTwenty)
+		service := e.newService(t, pricingHourly, stepTwenty)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:20", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -466,10 +466,10 @@ func TestGenerateQuantity(t *testing.T) {
 
 	t.Run("hourly amount rounds half up", func(t *testing.T) {
 		const expectedAmount int64 = 3
-		service := e.newService(t, unitHour, stepFifteen)
+		service := e.newService(t, pricingHourly, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, tinyPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 09:15", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 09:15", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -482,13 +482,13 @@ func TestGeneratePrice(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("override beats the list price", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		override := overridePrice
 		l := line(d)
 		l.override = &override
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", l))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -497,13 +497,13 @@ func TestGeneratePrice(t *testing.T) {
 		assert.Equal(t, api.Override, invoice.Rows[0].PriceSource)
 	})
 
-	t.Run("override of zero is a free visit", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+	t.Run("override of zero is a free appointment", func(t *testing.T) {
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
 		override := zeroAmount
 		l := line(d)
 		l.override = &override
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", l))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -513,12 +513,12 @@ func TestGeneratePrice(t *testing.T) {
 	})
 
 	t.Run("a list price change applies from its valid date", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, oldPrice, currencyEUR, longAgo)
 		e.setPrice(t, d, service, newPrice, currencyEUR, tenthMarch)
-		e.insert(t, e.visit(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
-		e.insert(t, e.visit(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
+		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
+		e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -531,11 +531,11 @@ func TestGeneratePrice(t *testing.T) {
 	})
 
 	t.Run("the service date is the local date of the start", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, oldPrice, currencyEUR, longAgo)
 		e.setPrice(t, d, service, newPrice, currencyEUR, tenthMarch)
-		e.insert(t, e.visit(service, "2026-03-10 00:30", "2026-03-10 01:00", line(d)))
+		e.insert(t, e.newAppointment(service, "2026-03-10 00:30", "2026-03-10 01:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -545,10 +545,10 @@ func TestGeneratePrice(t *testing.T) {
 	})
 
 	t.Run("a price that starts after the service date does not apply", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, newPrice, currencyEUR, tenthMarch)
-		e.insert(t, e.visit(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
+		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
 
 		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -556,9 +556,9 @@ func TestGeneratePrice(t *testing.T) {
 	})
 
 	t.Run("a missing price is 422 and creates nothing", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
 		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -567,10 +567,10 @@ func TestGeneratePrice(t *testing.T) {
 	})
 
 	t.Run("a list price in another currency is 422", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyUSD, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyUSD, longAgo)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
 		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -578,13 +578,13 @@ func TestGeneratePrice(t *testing.T) {
 	})
 
 	t.Run("an appointment dog in another currency is 422", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		override := visitPrice
+		override := perUnitPrice
 		l := line(d)
 		l.override = &override
 		l.currency = currencyUSD
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", l))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
 		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -597,13 +597,13 @@ func TestGeneratePeriod(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("the whole last day is included and the next midnight is not", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		lastDay := e.insert(t, e.visit(service, "2026-03-31 23:30", "2026-04-01 00:30", line(d)))
-		e.insert(t, e.visit(service, "2026-04-01 00:00", "2026-04-01 01:00", line(d)))
-		firstDay := e.insert(t, e.visit(service, "2026-03-01 00:00", "2026-03-01 01:00", line(d)))
-		e.insert(t, e.visit(service, "2026-02-28 23:59", "2026-03-01 00:30", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		lastDay := e.insert(t, e.newAppointment(service, "2026-03-31 23:30", "2026-04-01 00:30", line(d)))
+		e.insert(t, e.newAppointment(service, "2026-04-01 00:00", "2026-04-01 01:00", line(d)))
+		firstDay := e.insert(t, e.newAppointment(service, "2026-03-01 00:00", "2026-03-01 01:00", line(d)))
+		e.insert(t, e.newAppointment(service, "2026-02-28 23:59", "2026-03-01 00:30", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, firstMarch, lastMarch)
 
@@ -616,12 +616,12 @@ func TestGeneratePeriod(t *testing.T) {
 
 	t.Run("a single day period across the end of daylight saving time", func(t *testing.T) {
 		const switchDay = "2026-10-25"
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		included := e.insert(t, e.visit(service, "2026-10-25 23:30", "2026-10-26 00:30", line(d)))
-		e.insert(t, e.visit(service, "2026-10-26 00:00", "2026-10-26 01:00", line(d)))
-		e.insert(t, e.visit(service, "2026-10-24 23:30", "2026-10-25 00:30", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		included := e.insert(t, e.newAppointment(service, "2026-10-25 23:30", "2026-10-26 00:30", line(d)))
+		e.insert(t, e.newAppointment(service, "2026-10-26 00:00", "2026-10-26 01:00", line(d)))
+		e.insert(t, e.newAppointment(service, "2026-10-24 23:30", "2026-10-25 00:30", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, switchDay, switchDay)
 
@@ -631,11 +631,11 @@ func TestGeneratePeriod(t *testing.T) {
 
 	t.Run("a single day period across the start of daylight saving time", func(t *testing.T) {
 		const switchDay = "2026-03-29"
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		included := e.insert(t, e.visit(service, "2026-03-29 23:30", "2026-03-30 00:30", line(d)))
-		e.insert(t, e.visit(service, "2026-03-30 00:00", "2026-03-30 01:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		included := e.insert(t, e.newAppointment(service, "2026-03-29 23:30", "2026-03-30 00:30", line(d)))
+		e.insert(t, e.newAppointment(service, "2026-03-30 00:00", "2026-03-30 01:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, switchDay, switchDay)
 
@@ -644,12 +644,12 @@ func TestGeneratePeriod(t *testing.T) {
 	})
 
 	t.Run("only done appointments are billed", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		done := e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		done := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 		for _, status := range []string{statusScheduled, statusCancelled, statusNoShow} {
-			input := e.visit(service, morningTenth, "2026-03-10 10:00", line(d))
+			input := e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d))
 			input.status = status
 			e.insert(t, input)
 		}
@@ -661,12 +661,12 @@ func TestGeneratePeriod(t *testing.T) {
 	})
 
 	t.Run("already billed rows are skipped", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		first := e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		first := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 		firstInvoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-		second := e.insert(t, e.visit(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
+		second := e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
 
 		secondInvoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -677,20 +677,20 @@ func TestGeneratePeriod(t *testing.T) {
 	})
 
 	t.Run("only the dogs of the customer are billed", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		mine := e.newCustomer(t)
 		other := e.newCustomer(t)
 		sibling := e.newDog(t, mine.customerID, mine.addressID)
-		e.setPrice(t, mine, service, visitPrice, currencyEUR, longAgo)
-		e.setPrice(t, sibling, service, visitPrice, currencyEUR, longAgo)
-		e.setPrice(t, other, service, visitPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(mine), line(sibling), line(other)))
+		e.setPrice(t, mine, service, perUnitPrice, currencyEUR, longAgo)
+		e.setPrice(t, sibling, service, perUnitPrice, currencyEUR, longAgo)
+		e.setPrice(t, other, service, perUnitPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(mine), line(sibling), line(other)))
 
 		invoice := e.mustGenerate(t, mine.customerID, wholeMarchFrom, wholeMarchTo)
 
 		require.Len(t, invoice.Rows, 2)
-		assert.Equal(t, 2*visitPrice, invoice.Subtotal.AmountMinor)
-		assert.Equal(t, 2*visitPrice, invoice.Total.AmountMinor)
+		assert.Equal(t, 2*perUnitPrice, invoice.Subtotal.AmountMinor)
+		assert.Equal(t, 2*perUnitPrice, invoice.Total.AmountMinor)
 		assert.Equal(t, currencyEUR, invoice.Total.Currency)
 		assert.Equal(t, api.Draft, invoice.Status)
 		assert.Nil(t, invoice.Discount)
@@ -727,28 +727,28 @@ func TestGenerateRowDiscount(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("the appointment dog discount is subtracted from the row", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		l := line(d)
 		l.discount = cheapDiscount
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", l))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
 		require.Len(t, invoice.Rows, 1)
 		require.NotNil(t, invoice.Rows[0].Discount)
 		assert.Equal(t, eur(cheapDiscount), *invoice.Rows[0].Discount)
-		assert.Equal(t, eur(visitPrice-cheapDiscount), invoice.Rows[0].Amount)
-		assert.Equal(t, eur(visitPrice-cheapDiscount), invoice.Subtotal)
-		assert.Equal(t, eur(visitPrice-cheapDiscount), invoice.Total)
+		assert.Equal(t, eur(perUnitPrice-cheapDiscount), invoice.Rows[0].Amount)
+		assert.Equal(t, eur(perUnitPrice-cheapDiscount), invoice.Subtotal)
+		assert.Equal(t, eur(perUnitPrice-cheapDiscount), invoice.Total)
 	})
 
 	t.Run("a row without discount reports none", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
 		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -757,12 +757,12 @@ func TestGenerateRowDiscount(t *testing.T) {
 	})
 
 	t.Run("a discount above the row gross is 422", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		l := line(d)
-		l.discount = visitPrice + 1
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", l))
+		l.discount = perUnitPrice + 1
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
 		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
@@ -771,9 +771,9 @@ func TestGenerateRowDiscount(t *testing.T) {
 	})
 }
 
-func (e env) draftOfVisits(t *testing.T, prices ...int64) api.Invoice {
+func (e env) draftOfAppointments(t *testing.T, prices ...int64) api.Invoice {
 	t.Helper()
-	service := e.newService(t, unitVisit, stepFifteen)
+	service := e.newService(t, pricingUnit, stepFifteen)
 	d := e.newCustomer(t)
 	for index, price := range prices {
 		override := price
@@ -781,7 +781,7 @@ func (e env) draftOfVisits(t *testing.T, prices ...int64) api.Invoice {
 		l.override = &override
 		start := time.Date(2026, time.March, 1+index, 0, 0, 0, 0, e.location).Add(9 * time.Hour).Format(layoutDateTime)
 		end := time.Date(2026, time.March, 1+index, 0, 0, 0, 0, e.location).Add(10 * time.Hour).Format(layoutDateTime)
-		e.insert(t, e.visit(service, start, end, l))
+		e.insert(t, e.newAppointment(service, start, end, l))
 	}
 
 	return e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
@@ -791,7 +791,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("percent discount rounds half up", func(t *testing.T) {
-		draft := e.draftOfVisits(t, halfPrice)
+		draft := e.draftOfAppointments(t, halfPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentOne)})
 
@@ -802,7 +802,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("percent discount of ten percent", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen)})
 
@@ -812,7 +812,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("one hundred percent brings the total to zero", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentAll)})
 
@@ -821,7 +821,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("amount discount", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(cheapDiscount))})
 
@@ -832,7 +832,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("amount discount above the subtotal is 422 and changes nothing", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(hugeDiscount))})
 
@@ -844,7 +844,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("amount discount in another currency is 422", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, api.Money{AmountMinor: smallDiscount, Currency: currencyUSD})})
 
@@ -852,7 +852,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("an absent discount leaves the discount unchanged", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(cheapDiscount))})
 		require.NoError(t, err)
 
@@ -864,7 +864,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("a zero percent discount removes the discount", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen), DiscountReason: text(reasonLimit)})
 		require.NoError(t, err)
 
@@ -877,7 +877,7 @@ func TestUpdateGlobalDiscount(t *testing.T) {
 	})
 
 	t.Run("a zero amount discount removes the discount and the reason", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(cheapDiscount)), DiscountReason: text(reasonLimit)})
 		require.NoError(t, err)
 
@@ -894,7 +894,7 @@ func TestUpdateDiscountReason(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("a reason without a discount is 422", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{DiscountReason: text(reasonLimit)})
 
@@ -902,7 +902,7 @@ func TestUpdateDiscountReason(t *testing.T) {
 	})
 
 	t.Run("a reason with a zero discount in the same request is 422", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentZero), DiscountReason: text(reasonLimit)})
 
@@ -910,7 +910,7 @@ func TestUpdateDiscountReason(t *testing.T) {
 	})
 
 	t.Run("a reason with a discount is stored", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen), DiscountReason: text(reasonLimit)})
 
@@ -920,7 +920,7 @@ func TestUpdateDiscountReason(t *testing.T) {
 	})
 
 	t.Run("a new reason replaces the old one", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen), DiscountReason: text(reasonLimit)})
 		require.NoError(t, err)
 
@@ -933,7 +933,7 @@ func TestUpdateDiscountReason(t *testing.T) {
 	})
 
 	t.Run("an empty reason clears the reason and keeps the discount", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen), DiscountReason: text(reasonLimit)})
 		require.NoError(t, err)
 
@@ -949,7 +949,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("a row discount recomputes the row and the totals", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: draft.Rows[0].Id, Discount: eur(smallDiscount)}}})
 
@@ -963,7 +963,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a zero row discount removes the discount", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: draft.Rows[0].Id, Discount: eur(smallDiscount)}}})
 		require.NoError(t, err)
 
@@ -975,7 +975,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a row discount above the row gross is 422", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: draft.Rows[0].Id, Discount: eur(amountPrice + 1)}}})
 
@@ -983,7 +983,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a row discount equal to the row gross is allowed", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		updated, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: draft.Rows[0].Id, Discount: eur(amountPrice)}}})
 
@@ -992,7 +992,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a row discount in another currency is 422", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: draft.Rows[0].Id, Discount: api.Money{AmountMinor: smallDiscount, Currency: currencyUSD}}}})
 
@@ -1000,7 +1000,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("an unknown row is 404", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: uuid.New(), Discount: eur(smallDiscount)}}})
 
@@ -1008,8 +1008,8 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a row of another invoice is 404", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
-		other := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
+		other := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: other.Rows[0].Id, Discount: eur(smallDiscount)}}})
 
@@ -1017,7 +1017,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a percent discount follows the row discount change", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen)})
 		require.NoError(t, err)
 
@@ -1029,7 +1029,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 	})
 
 	t.Run("a row discount that leaves an amount discount above the subtotal is 422", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(amountPrice+1))})
 		require.NoError(t, err)
 
@@ -1047,10 +1047,10 @@ func TestUpdateRowDiscounts(t *testing.T) {
 			grossAmount int64 = 1333
 			discounted  int64 = 1233
 		)
-		service := e.newService(t, unitHour, stepTwenty)
+		service := e.newService(t, pricingHourly, stepTwenty)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:20", line(d)))
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d)))
 		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 		require.Equal(t, eur(grossAmount), draft.Rows[0].Amount)
 
@@ -1074,7 +1074,7 @@ func TestUpdateStateAndLookup(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("a sent invoice cannot be updated", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 
@@ -1084,7 +1084,7 @@ func TestUpdateStateAndLookup(t *testing.T) {
 	})
 
 	t.Run("a paid invoice cannot be updated", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 		_, err = e.pay(t, draft.Id)
@@ -1106,7 +1106,7 @@ func TestSendAndPay(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("a draft is sent", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		sent, err := e.send(t, draft.Id)
 
@@ -1118,7 +1118,7 @@ func TestSendAndPay(t *testing.T) {
 	})
 
 	t.Run("a sent invoice is paid", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 
@@ -1131,7 +1131,7 @@ func TestSendAndPay(t *testing.T) {
 	})
 
 	t.Run("sending twice is 409", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 
@@ -1141,7 +1141,7 @@ func TestSendAndPay(t *testing.T) {
 	})
 
 	t.Run("sending a paid invoice is 409", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 		_, err = e.pay(t, draft.Id)
@@ -1153,7 +1153,7 @@ func TestSendAndPay(t *testing.T) {
 	})
 
 	t.Run("paying a draft is 409", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.pay(t, draft.Id)
 
@@ -1164,7 +1164,7 @@ func TestSendAndPay(t *testing.T) {
 	})
 
 	t.Run("paying twice is 409", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 		_, err = e.pay(t, draft.Id)
@@ -1188,10 +1188,10 @@ func TestDeleteInvoice(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("deleting a draft frees its appointments for billing again", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		appointmentID := e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		appointmentID := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 		reopen := appointments.NewHandlers(e.pool, calendar.Noop{}, currencyEUR)
 		_, blocked := reopen.ReopenAppointment(t.Context(), api.ReopenAppointmentRequestObject{AppointmentId: appointmentID})
@@ -1210,7 +1210,7 @@ func TestDeleteInvoice(t *testing.T) {
 	})
 
 	t.Run("a sent invoice cannot be deleted", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 
@@ -1222,7 +1222,7 @@ func TestDeleteInvoice(t *testing.T) {
 	})
 
 	t.Run("a paid invoice cannot be deleted", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 		_, err = e.pay(t, draft.Id)
@@ -1240,11 +1240,11 @@ func TestDeleteInvoiceRow(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("removing a row recomputes the totals and frees the row", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		first := e.insert(t, e.visit(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
-		second := e.insert(t, e.visit(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		first := e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
+		second := e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
 		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 		require.Len(t, draft.Rows, 2)
 		require.Equal(t, first, draft.Rows[0].AppointmentId)
@@ -1254,15 +1254,15 @@ func TestDeleteInvoiceRow(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, updated.Rows, 1)
 		assert.Equal(t, second, updated.Rows[0].AppointmentId)
-		assert.Equal(t, eur(visitPrice), updated.Subtotal)
-		assert.Equal(t, eur(visitPrice), updated.Total)
+		assert.Equal(t, eur(perUnitPrice), updated.Subtotal)
+		assert.Equal(t, eur(perUnitPrice), updated.Total)
 		freed := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 		require.Len(t, freed.Rows, 1)
 		assert.Equal(t, first, freed.Rows[0].AppointmentId)
 	})
 
 	t.Run("a percent discount is recomputed on the new subtotal", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: percent(t, percentTen), DiscountReason: text(reasonLimit)})
 		require.NoError(t, err)
 
@@ -1276,7 +1276,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 	})
 
 	t.Run("an amount discount above the new subtotal is 422 and changes nothing", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 		_, err := e.update(t, draft.Id, api.InvoiceUpdateInput{Discount: amountDiscount(t, eur(amountPrice+1))})
 		require.NoError(t, err)
 
@@ -1290,7 +1290,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 	})
 
 	t.Run("the last row cannot be removed", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		_, err := e.deleteRow(t, draft.Id, draft.Rows[0].Id)
 
@@ -1301,7 +1301,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 	})
 
 	t.Run("a sent invoice keeps its rows", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 		_, err := e.send(t, draft.Id)
 		require.NoError(t, err)
 
@@ -1311,7 +1311,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 	})
 
 	t.Run("an unknown row is 404", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
 
 		_, err := e.deleteRow(t, draft.Id, uuid.New())
 
@@ -1319,8 +1319,8 @@ func TestDeleteInvoiceRow(t *testing.T) {
 	})
 
 	t.Run("a row of another invoice is 404", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice, amountPrice)
-		other := e.draftOfVisits(t, amountPrice, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice, amountPrice)
+		other := e.draftOfAppointments(t, amountPrice, amountPrice)
 
 		_, err := e.deleteRow(t, draft.Id, other.Rows[0].Id)
 
@@ -1338,7 +1338,7 @@ func TestGetAndListInvoices(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("get returns the generated invoice", func(t *testing.T) {
-		draft := e.draftOfVisits(t, amountPrice)
+		draft := e.draftOfAppointments(t, amountPrice)
 
 		stored, err := e.get(t, draft.Id)
 
@@ -1355,12 +1355,12 @@ func TestGetAndListInvoices(t *testing.T) {
 	})
 
 	t.Run("list filters by customer and status and pages", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
 		first := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-		e.insert(t, e.visit(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
+		e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
 		second := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 		_, err := e.send(t, first.Id)
 		require.NoError(t, err)
@@ -1401,10 +1401,10 @@ func TestGenerateConcurrently(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("two concurrent generations create exactly one invoice", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 		start := make(chan struct{})
 		errs := make(chan error, concurrentRuns)
 		var wg sync.WaitGroup
@@ -1439,10 +1439,10 @@ func TestGenerateConcurrently(t *testing.T) {
 	})
 
 	t.Run("a generation waiting on another one that bills the same rows finds nothing to bill", func(t *testing.T) {
-		service := e.newService(t, unitVisit, stepFifteen)
+		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
-		appointmentID := e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
+		appointmentID := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 		ctx := context.WithoutCancel(t.Context())
 		tx, err := e.pool.Begin(ctx)
 		require.NoError(t, err)
@@ -1453,10 +1453,10 @@ func TestGenerateConcurrently(t *testing.T) {
 		require.NoError(t, err)
 		invoiceID := uuid.New()
 		_, err = tx.Exec(ctx, "INSERT INTO invoices (id, customer_id, period_from, period_to, subtotal, total, currency) VALUES (@id, @customer_id, @from::date, @to::date, @price, @price, @currency)",
-			pgx.NamedArgs{"id": invoiceID, "customer_id": d.customerID, "from": firstMarch, "to": lastMarch, "price": visitPrice, "currency": currencyEUR})
+			pgx.NamedArgs{"id": invoiceID, "customer_id": d.customerID, "from": firstMarch, "to": lastMarch, "price": perUnitPrice, "currency": currencyEUR})
 		require.NoError(t, err)
-		_, err = tx.Exec(ctx, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, @service_date::date, @service_name, @unit, 1, @price, 'list', @price, @currency)",
-			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": d.customerID, "appointment_id": appointmentID, "dog_id": d.dogID, "service_date": tenthMarch, "service_name": namePrefix, "unit": unitVisit, "price": visitPrice, "currency": currencyEUR})
+		_, err = tx.Exec(ctx, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, @service_date::date, @service_name, @pricing, 1, @price, 'list', @price, @currency)",
+			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": d.customerID, "appointment_id": appointmentID, "dog_id": d.dogID, "service_date": tenthMarch, "service_name": namePrefix, "pricing": pricingUnit, "price": perUnitPrice, "currency": currencyEUR})
 		require.NoError(t, err)
 		generated := make(chan error, 1)
 		go func() {

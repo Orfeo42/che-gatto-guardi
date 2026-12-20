@@ -26,7 +26,7 @@ const (
 	namePrefix        = "test-overdue"
 	emailValue        = "overdue@example.com"
 	roleValue         = "sitter"
-	unitValue         = "hour"
+	pricingValue      = "hourly"
 	statusScheduled   = "scheduled"
 	statusCancelled   = "cancelled"
 	statusDone        = "done"
@@ -62,8 +62,8 @@ func newEnv(t *testing.T) env {
 	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",
 		pgx.NamedArgs{"id": e.userID, "subject": namePrefix + "-" + e.userID.String(), "name": namePrefix, "email": emailValue, "role": roleValue})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM users WHERE id = @id", pgx.NamedArgs{"id": e.userID}) })
-	e.exec(t, "INSERT INTO services (id, name, unit) VALUES (@id, @name, @unit)",
-		pgx.NamedArgs{"id": e.serviceID, "name": namePrefix + "-" + e.serviceID.String(), "unit": unitValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
+		pgx.NamedArgs{"id": e.serviceID, "name": namePrefix + "-" + e.serviceID.String(), "pricing": pricingValue})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": e.serviceID}) })
 
 	return e

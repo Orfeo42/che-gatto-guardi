@@ -2,7 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import 'service_unit.dart';
+import 'service_pricing.dart';
 
 part 'service.freezed.dart';
 part 'service.g.dart';
@@ -18,15 +18,16 @@ class const Service({
 
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
+  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the service billing step; daily is one day, counted as end date minus start date in the business time zone.
   @JsonKey(
     required: true,
     disallowNullValue: true,
-    fromJson: Service._read_unit,
-    toJson: Service._write_unit,
+    fromJson: Service._read_pricing,
+    toJson: Service._write_pricing,
   )
-  required final ServiceUnit unit,
+  required final ServicePricing pricing,
 
-  /// Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.
+  /// Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.
   @JsonKey(
     name: "billing_step_minutes",
     required: true,
@@ -46,15 +47,16 @@ class const Service({
   static const _knownKeys = <String>{
     "id",
     "name",
-    "unit",
+    "pricing",
     "billing_step_minutes",
   };
 
   factory Service.fromJson(Map<String, Object?> json) =>
       _$ServiceFromJson(json);
 
-  static ServiceUnit _read_unit(Object? value) => ServiceUnit.fromJson(value);
-  static Object? _write_unit(ServiceUnit value) => value.toJson();
+  static ServicePricing _read_pricing(Object? value) =>
+      ServicePricing.fromJson(value);
+  static Object? _write_pricing(ServicePricing value) => value.toJson();
   static int _read_billingStepMinutes(Object? value) => value as int;
   static Object? _write_billingStepMinutes(int value) => value;
   static Object? _extras(Map<Object?, Object?> map, String _) => {

@@ -45,7 +45,7 @@ Map<String, Object?> _invoiceBody(String id) => {
       'dog_id': 'd1',
       'service_date': '2026-11-10',
       'service_name': 'Walk',
-      'unit': 'hour',
+      'pricing': 'hourly',
       'qty': '1.25',
       'unit_price': _money(2000),
       'price_source': 'list',

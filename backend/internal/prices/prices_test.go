@@ -18,17 +18,17 @@ import (
 )
 
 const (
-	namePrefix  = "test-price"
-	currency    = "EUR"
-	otherCoin   = "USD"
-	dogName     = "Rex"
-	unitValue   = "hour"
-	pageLimit   = 100
-	smallPage   = 1
-	priceCount  = 3
-	firstAmount = 1000
-	nextAmount  = 1200
-	priceYear   = 2026
+	namePrefix   = "test-price"
+	currency     = "EUR"
+	otherCoin    = "USD"
+	dogName      = "Rex"
+	pricingValue = "hourly"
+	pageLimit    = 100
+	smallPage    = 1
+	priceCount   = 3
+	firstAmount  = 1000
+	nextAmount   = 1200
+	priceYear    = 2026
 )
 
 type env struct {
@@ -58,8 +58,8 @@ func (e env) exec(t *testing.T, sql string, args pgx.NamedArgs) {
 func (e env) createService(t *testing.T) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO services (id, name, unit) VALUES (@id, @name, @unit)",
-		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "unit": unitValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
+		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricingValue})
 	t.Cleanup(func() {
 		e.exec(t, "DELETE FROM dog_prices WHERE service_id = @id", pgx.NamedArgs{"id": id})
 		e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": id})

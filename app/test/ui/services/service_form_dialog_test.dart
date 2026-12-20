@@ -41,16 +41,16 @@ const _stepVariants = [
   ),
   _StepVariant('desktop english', _desktopSize, Locale('en'), _stepLabel),
 ];
-const _unitLabels = {
-  ServiceUnit.visit: 'Visit',
-  ServiceUnit.hour: 'Hour',
-  ServiceUnit.night: 'Night',
+const _pricingLabels = {
+  ServicePricing.unit: 'Unit price',
+  ServicePricing.hourly: 'Hourly price',
+  ServicePricing.daily: 'Daily price',
 };
 
 Future<ServiceInput?> _saveForm(
   WidgetTester tester,
   Service? service, {
-  ServiceUnit? unit,
+  ServicePricing? pricing,
   String? step,
 }) async {
   ServiceInput? saved;
@@ -76,10 +76,10 @@ Future<ServiceInput?> _saveForm(
       'Sitting',
     );
   }
-  if (unit != null) {
-    await tester.tap(find.byType(DropdownButtonFormField<ServiceUnit>));
+  if (pricing != null) {
+    await tester.tap(find.byType(DropdownButtonFormField<ServicePricing>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(_unitLabels[unit]!).last);
+    await tester.tap(find.text(_pricingLabels[pricing]!).last);
     await tester.pumpAndSettle();
   }
   if (step != null) {
@@ -100,7 +100,7 @@ void main() {
     const service = Service(
       id: serviceId,
       name: 'Walk',
-      unit: ServiceUnit.hour,
+      pricing: ServicePricing.hourly,
       billingStepMinutes: _customBillingStepMinutes,
     );
 
@@ -115,11 +115,13 @@ void main() {
     expect(saved?.billingStepMinutes, newServiceBillingStepMinutes);
   });
 
-  testWidgets('the step field is hidden for a visit service', (tester) async {
+  testWidgets('the step field is hidden for a unit-priced service', (
+    tester,
+  ) async {
     final saved = await _saveForm(tester, null);
 
     expect(find.text(_stepLabel), findsNothing);
-    expect(saved?.unit, ServiceUnit.visit);
+    expect(saved?.pricing, ServicePricing.unit);
   });
 
   for (final variant in _stepVariants) {
@@ -132,7 +134,7 @@ void main() {
       const service = Service(
         id: serviceId,
         name: 'Walk',
-        unit: ServiceUnit.hour,
+        pricing: ServicePricing.hourly,
         billingStepMinutes: _customBillingStepMinutes,
       );
       await tester.pumpWidget(
@@ -160,18 +162,18 @@ void main() {
     final saved = await _saveForm(
       tester,
       null,
-      unit: ServiceUnit.hour,
+      pricing: ServicePricing.hourly,
       step: _enteredBillingStep,
     );
 
-    expect(saved?.unit, ServiceUnit.hour);
+    expect(saved?.pricing, ServicePricing.hourly);
     expect(saved?.billingStepMinutes, _enteredBillingStepMinutes);
   });
 
   testWidgets('a new hourly service defaults to the default step', (
     tester,
   ) async {
-    final saved = await _saveForm(tester, null, unit: ServiceUnit.hour);
+    final saved = await _saveForm(tester, null, pricing: ServicePricing.hourly);
 
     expect(saved?.billingStepMinutes, newServiceBillingStepMinutes);
   });
@@ -181,7 +183,7 @@ void main() {
       final saved = await _saveForm(
         tester,
         null,
-        unit: ServiceUnit.hour,
+        pricing: ServicePricing.hourly,
         step: invalid,
       );
 
@@ -190,11 +192,11 @@ void main() {
     });
   }
 
-  testWidgets('a night service keeps its current step', (tester) async {
+  testWidgets('a daily service keeps its current step', (tester) async {
     const service = Service(
       id: serviceId,
       name: 'Boarding',
-      unit: ServiceUnit.night,
+      pricing: ServicePricing.daily,
       billingStepMinutes: _customBillingStepMinutes,
     );
 

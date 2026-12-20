@@ -9,13 +9,13 @@ part of 'service.dart';
 Service _$ServiceFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'name', 'unit', 'billing_step_minutes'],
-    disallowNullValues: const ['id', 'name', 'unit', 'billing_step_minutes'],
+    requiredKeys: const ['id', 'name', 'pricing', 'billing_step_minutes'],
+    disallowNullValues: const ['id', 'name', 'pricing', 'billing_step_minutes'],
   );
   return Service(
     id: json['id'] as String,
     name: json['name'] as String,
-    unit: Service._read_unit(json['unit']),
+    pricing: Service._read_pricing(json['pricing']),
     billingStepMinutes: Service._read_billingStepMinutes(
       json['billing_step_minutes'],
     ),
@@ -28,7 +28,7 @@ Service _$ServiceFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$ServiceToJson(Service instance) => <String, dynamic>{
   'id': instance.id,
   'name': instance.name,
-  'unit': ?Service._write_unit(instance.unit),
+  'pricing': ?Service._write_pricing(instance.pricing),
   'billing_step_minutes': ?Service._write_billingStepMinutes(
     instance.billingStepMinutes,
   ),

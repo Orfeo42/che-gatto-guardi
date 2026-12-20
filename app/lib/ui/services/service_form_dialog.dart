@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../core/form_dialog.dart';
+import '../core/layout.dart';
 import '../core/limits.dart';
 import '../core/validators.dart';
-import 'service_unit_label.dart';
+import 'pricing_info_icon.dart';
+import 'service_pricing_label.dart';
 
 const int newServiceBillingStepMinutes = 15;
 const int minBillingStepMinutes = 1;
@@ -32,7 +34,7 @@ class _ServiceFormDialog extends StatefulWidget {
 
 class _ServiceFormDialogState extends State<_ServiceFormDialog> {
   late final _name = TextEditingController(text: widget.service?.name);
-  late ServiceUnit _unit = widget.service?.unit ?? ServiceUnit.visit;
+  late ServicePricing _pricing = widget.service?.pricing ?? ServicePricing.unit;
   late final _step = TextEditingController(
     text:
         '${widget.service?.billingStepMinutes ?? newServiceBillingStepMinutes}',
@@ -54,8 +56,8 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
         context,
         ServiceInput(
           name: _name.text.trim(),
-          unit: _unit,
-          billingStepMinutes: _unit == ServiceUnit.hour
+          pricing: _pricing,
+          billingStepMinutes: _pricing == ServicePricing.hourly
               ? int.parse(_step.text.trim())
               : widget.service?.billingStepMinutes ??
                     newServiceBillingStepMinutes,
@@ -67,19 +69,36 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
           decoration: InputDecoration(labelText: l10n.fieldName),
           validator: (value) => validateRequired(l10n, value, maxNameLength),
         ),
-        DropdownButtonFormField<ServiceUnit>(
-          initialValue: _unit,
-          decoration: InputDecoration(labelText: l10n.serviceUnit),
-          items: [
-            for (final unit in ServiceUnit.values)
-              DropdownMenuItem(value: unit, child: Text(unit.label(l10n))),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<ServicePricing>(
+                isExpanded: true,
+                initialValue: _pricing,
+                decoration: InputDecoration(labelText: l10n.servicePricing),
+                items: [
+                  for (final pricing in ServicePricing.values)
+                    DropdownMenuItem(
+                      value: pricing,
+                      child: Text(pricing.label(l10n)),
+                    ),
+                ],
+                onChanged: (value) =>
+                    setState(() => _pricing = value ?? _pricing),
+              ),
+            ),
+            const SizedBox(width: gap),
+            PricingInfoIcon(
+              pricing: _pricing,
+              stepMinutes: int.tryParse(_step.text.trim()),
+            ),
           ],
-          onChanged: (value) => setState(() => _unit = value ?? _unit),
         ),
-        if (_unit == ServiceUnit.hour)
+        if (_pricing == ServicePricing.hourly)
           TextFormField(
             controller: _step,
             keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(labelText: l10n.serviceBillingStep),
             validator: (value) {
               final step = int.tryParse((value ?? '').trim());

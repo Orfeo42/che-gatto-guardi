@@ -27,7 +27,7 @@ const (
 	currencyEUR   = "EUR"
 	currencyUSD   = "USD"
 	namePrefix    = "test-appointment"
-	unitValue     = "hour"
+	pricingValue  = "hourly"
 	roleValue     = "sitter"
 	emailValue    = "appointments@example.com"
 	streetHome    = "Via Roma 1"
@@ -115,8 +115,8 @@ func (e env) createUser(t *testing.T) uuid.UUID {
 func (e env) createService(t *testing.T) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO services (id, name, unit) VALUES (@id, @name, @unit)",
-		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "unit": unitValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
+		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricingValue})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": id}) })
 
 	return id
@@ -841,8 +841,8 @@ func TestReopenAppointment(t *testing.T) {
 		e.exec(t, "INSERT INTO invoices (id, customer_id, period_from, period_to, subtotal, total, currency) VALUES (@id, @customer_id, current_date, current_date, @amount, @amount, @currency)",
 			pgx.NamedArgs{"id": invoiceID, "customer_id": fixture.customerID, "amount": invoiceAmount, "currency": currencyEUR})
 		t.Cleanup(func() { e.exec(t, "DELETE FROM invoices WHERE id = @id", pgx.NamedArgs{"id": invoiceID}) })
-		e.exec(t, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, current_date, @service_name, @unit, @qty, @amount, 'list', @amount, @currency)",
-			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": fixture.customerID, "appointment_id": created.Id, "dog_id": fixture.dogID, "service_name": namePrefix, "unit": unitValue, "qty": invoiceQty, "amount": invoiceAmount, "currency": currencyEUR})
+		e.exec(t, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, current_date, @service_name, @pricing, @qty, @amount, 'list', @amount, @currency)",
+			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": fixture.customerID, "appointment_id": created.Id, "dog_id": fixture.dogID, "service_name": namePrefix, "pricing": pricingValue, "qty": invoiceQty, "amount": invoiceAmount, "currency": currencyEUR})
 
 		_, err = e.reopen(t, created.Id)
 
@@ -868,8 +868,8 @@ func TestReopenAppointment(t *testing.T) {
 			pgx.NamedArgs{"id": invoiceID, "customer_id": fixture.customerID, "amount": invoiceAmount, "currency": currencyEUR})
 		require.NoError(t, err)
 		t.Cleanup(func() { e.exec(t, "DELETE FROM invoices WHERE id = @id", pgx.NamedArgs{"id": invoiceID}) })
-		_, err = tx.Exec(ctx, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, current_date, @service_name, @unit, @qty, @amount, 'list', @amount, @currency)",
-			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": fixture.customerID, "appointment_id": created.Id, "dog_id": fixture.dogID, "service_name": namePrefix, "unit": unitValue, "qty": invoiceQty, "amount": invoiceAmount, "currency": currencyEUR})
+		_, err = tx.Exec(ctx, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, current_date, @service_name, @pricing, @qty, @amount, 'list', @amount, @currency)",
+			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": fixture.customerID, "appointment_id": created.Id, "dog_id": fixture.dogID, "service_name": namePrefix, "pricing": pricingValue, "qty": invoiceQty, "amount": invoiceAmount, "currency": currencyEUR})
 		require.NoError(t, err)
 		reopened := make(chan error, 1)
 		go func() {

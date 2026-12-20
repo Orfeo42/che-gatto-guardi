@@ -682,7 +682,7 @@ paths:
     post:
       operationId: generateInvoice
       summary: Generate an invoice
-      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per unit: visit is 1; night is the number of calendar nights between the start and end dates in the business time zone, never below 1; hour is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server''s default currency (see getSettings).'
+      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server''s default currency (see getSettings).'
       tags: [Invoices]
       requestBody:
         required: true
@@ -973,9 +973,10 @@ components:
     UserRole:
       type: string
       enum: [admin, sitter, customer]
-    ServiceUnit:
+    ServicePricing:
       type: string
-      enum: [visit, hour, night]
+      enum: [unit, hourly, daily]
+      description: 'How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the service billing step; daily is one day, counted as end date minus start date in the business time zone.'
     AppointmentStatus:
       type: string
       enum: [scheduled, done, cancelled, no_show]
@@ -1115,19 +1116,19 @@ components:
         photo: {type: string, format: binary}
     Service:
       type: object
-      required: [id, name, unit, billing_step_minutes]
+      required: [id, name, pricing, billing_step_minutes]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        unit: {$ref: '#/components/schemas/ServiceUnit'}
-        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.'}
+        pricing: {$ref: '#/components/schemas/ServicePricing'}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.'}
     ServiceInput:
       type: object
-      required: [name, unit, billing_step_minutes]
+      required: [name, pricing, billing_step_minutes]
       properties:
         name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
-        unit: {$ref: '#/components/schemas/ServiceUnit'}
-        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.'}
+        pricing: {$ref: '#/components/schemas/ServicePricing'}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.'}
     DogPrice:
       type: object
       required: [id, dog_id, service_id, price, valid_from]
@@ -1214,15 +1215,15 @@ components:
         dogs: {type: array, minItems: 1, items: {$ref: '#/components/schemas/AppointmentDogInput'}}
     InvoiceRow:
       type: object
-      required: [id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, discount, amount]
+      required: [id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, discount, amount]
       properties:
         id: {type: string, format: uuid}
         appointment_id: {type: string, format: uuid}
         dog_id: {type: string, format: uuid}
         service_date: {type: string, format: date}
         service_name: {type: string}
-        unit: {$ref: '#/components/schemas/ServiceUnit'}
-        qty: {description: 'Display only: billed_minutes / 60 rounded half-up to 2 decimals for the hour unit, the plain quantity for the other units. Never multiplied to get the amount.', allOf: [{$ref: '#/components/schemas/Quantity'}]}
+        pricing: {$ref: '#/components/schemas/ServicePricing'}
+        qty: {description: 'Display only: billed_minutes / 60 rounded half-up to 2 decimals for the hourly pricing, the plain quantity for the other pricings. Never multiplied to get the amount.', allOf: [{$ref: '#/components/schemas/Quantity'}]}
         unit_price: {$ref: '#/components/schemas/Money'}
         price_source: {$ref: '#/components/schemas/PriceSource'}
         discount:
@@ -1230,7 +1231,7 @@ components:
           nullable: true
           allOf:
             - $ref: '#/components/schemas/Money'
-        amount: {description: 'For the hour unit round_half_up(billed_minutes × unit_price / 60) minus the row discount; for the other units round_half_up(qty × unit_price) minus the row discount.', allOf: [{$ref: '#/components/schemas/Money'}]}
+        amount: {description: 'For the hourly pricing round_half_up(billed_minutes × unit_price / 60) minus the row discount; for the other pricings round_half_up(qty × unit_price) minus the row discount.', allOf: [{$ref: '#/components/schemas/Money'}]}
     Invoice:
       type: object
       description: The discount property is absent when the invoice has no global discount.

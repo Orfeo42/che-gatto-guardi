@@ -15,7 +15,7 @@ import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
-import '../services/service_unit_label.dart';
+import '../services/pricing_info_icon.dart';
 import 'invoice_detail_view_model.dart';
 import 'invoice_discount_dialogs.dart';
 import 'invoice_failure.dart';
@@ -309,12 +309,19 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             '${formatDisplayDate(locale, row.serviceDate)} · '
             '${_viewModel.dogName(row.dogId)}',
           ),
-          Text(
-            l10n.invoiceRowQuantity(
-              formatQuantity(locale, row.qty.value),
-              row.unit.label(l10n),
-              formatMoney(locale, row.unitPrice),
-            ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: gap,
+            children: [
+              Text(
+                l10n.invoiceRowQuantity(
+                  formatQuantity(locale, row.qty.value),
+                  row.pricing.name,
+                  formatMoney(locale, row.unitPrice),
+                ),
+              ),
+              PricingInfoIcon(pricing: row.pricing),
+            ],
           ),
           Text(switch (row.priceSource) {
             PriceSource.override => l10n.invoicePriceSourceOverride,

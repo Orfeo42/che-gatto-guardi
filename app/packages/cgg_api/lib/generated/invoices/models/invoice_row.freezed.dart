@@ -27,20 +27,20 @@ $InvoiceRowCopyWith<InvoiceRow> get copyWith => _$InvoiceRowCopyWithImpl<Invoice
 @override
 bool operator ==(Object other) {
   final _this = this as InvoiceRow;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is InvoiceRow&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.appointmentId, _this.appointmentId) || other.appointmentId == _this.appointmentId)&&(identical(other.dogId, _this.dogId) || other.dogId == _this.dogId)&&(identical(other.serviceDate, _this.serviceDate) || other.serviceDate == _this.serviceDate)&&(identical(other.serviceName, _this.serviceName) || other.serviceName == _this.serviceName)&&(identical(other.unit, _this.unit) || other.unit == _this.unit)&&(identical(other.qty, _this.qty) || other.qty == _this.qty)&&(identical(other.unitPrice, _this.unitPrice) || other.unitPrice == _this.unitPrice)&&(identical(other.priceSource, _this.priceSource) || other.priceSource == _this.priceSource)&&(identical(other.discount, _this.discount) || other.discount == _this.discount)&&(identical(other.amount, _this.amount) || other.amount == _this.amount)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is InvoiceRow&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.appointmentId, _this.appointmentId) || other.appointmentId == _this.appointmentId)&&(identical(other.dogId, _this.dogId) || other.dogId == _this.dogId)&&(identical(other.serviceDate, _this.serviceDate) || other.serviceDate == _this.serviceDate)&&(identical(other.serviceName, _this.serviceName) || other.serviceName == _this.serviceName)&&(identical(other.pricing, _this.pricing) || other.pricing == _this.pricing)&&(identical(other.qty, _this.qty) || other.qty == _this.qty)&&(identical(other.unitPrice, _this.unitPrice) || other.unitPrice == _this.unitPrice)&&(identical(other.priceSource, _this.priceSource) || other.priceSource == _this.priceSource)&&(identical(other.discount, _this.discount) || other.discount == _this.discount)&&(identical(other.amount, _this.amount) || other.amount == _this.amount)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as InvoiceRow;
-  return Object.hash(runtimeType,_this.id,_this.appointmentId,_this.dogId,_this.serviceDate,_this.serviceName,_this.unit,_this.qty,_this.unitPrice,_this.priceSource,_this.discount,_this.amount,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.id,_this.appointmentId,_this.dogId,_this.serviceDate,_this.serviceName,_this.pricing,_this.qty,_this.unitPrice,_this.priceSource,_this.discount,_this.amount,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as InvoiceRow;
-  return 'InvoiceRow(id: ${_this.id}, appointmentId: ${_this.appointmentId}, dogId: ${_this.dogId}, serviceDate: ${_this.serviceDate}, serviceName: ${_this.serviceName}, unit: ${_this.unit}, qty: ${_this.qty}, unitPrice: ${_this.unitPrice}, priceSource: ${_this.priceSource}, discount: ${_this.discount}, amount: ${_this.amount}, additionalProperties: ${_this.additionalProperties})';
+  return 'InvoiceRow(id: ${_this.id}, appointmentId: ${_this.appointmentId}, dogId: ${_this.dogId}, serviceDate: ${_this.serviceDate}, serviceName: ${_this.serviceName}, pricing: ${_this.pricing}, qty: ${_this.qty}, unitPrice: ${_this.unitPrice}, priceSource: ${_this.priceSource}, discount: ${_this.discount}, amount: ${_this.amount}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $InvoiceRowCopyWith<$Res>  {
   factory $InvoiceRowCopyWith(InvoiceRow value, $Res Function(InvoiceRow) _then) = _$InvoiceRowCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(name: "appointment_id", required: true, disallowNullValue: true) String appointmentId,@JsonKey(name: "dog_id", required: true, disallowNullValue: true) String dogId,@JsonKey(name: "service_date", required: true, disallowNullValue: true) String serviceDate,@JsonKey(name: "service_name", required: true, disallowNullValue: true) String serviceName,@JsonKey(required: true, disallowNullValue: true, fromJson: InvoiceRow._read_unit, toJson: InvoiceRow._write_unit) ServiceUnit unit,@JsonKey(required: true, fromJson: InvoiceRow._read_qty, toJson: InvoiceRow._write_qty) Quantity qty,@JsonKey(name: "unit_price", required: true, disallowNullValue: true) Money unitPrice,@JsonKey(name: "price_source", required: true, disallowNullValue: true, fromJson: InvoiceRow._read_priceSource, toJson: InvoiceRow._write_priceSource) PriceSource priceSource,@JsonKey(required: true) InvoiceRowDiscount? discount,@JsonKey(required: true, disallowNullValue: true) Money amount,@JsonKey(readValue: InvoiceRow._extras, fromJson: InvoiceRow._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String id,@JsonKey(name: "appointment_id", required: true, disallowNullValue: true) String appointmentId,@JsonKey(name: "dog_id", required: true, disallowNullValue: true) String dogId,@JsonKey(name: "service_date", required: true, disallowNullValue: true) String serviceDate,@JsonKey(name: "service_name", required: true, disallowNullValue: true) String serviceName,@JsonKey(required: true, disallowNullValue: true, fromJson: InvoiceRow._read_pricing, toJson: InvoiceRow._write_pricing) ServicePricing pricing,@JsonKey(required: true, fromJson: InvoiceRow._read_qty, toJson: InvoiceRow._write_qty) Quantity qty,@JsonKey(name: "unit_price", required: true, disallowNullValue: true) Money unitPrice,@JsonKey(name: "price_source", required: true, disallowNullValue: true, fromJson: InvoiceRow._read_priceSource, toJson: InvoiceRow._write_priceSource) PriceSource priceSource,@JsonKey(required: true) InvoiceRowDiscount? discount,@JsonKey(required: true, disallowNullValue: true) Money amount,@JsonKey(readValue: InvoiceRow._extras, fromJson: InvoiceRow._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,15 +68,15 @@ class _$InvoiceRowCopyWithImpl<$Res>
 
 /// Create a copy of InvoiceRow
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? appointmentId = null,Object? dogId = null,Object? serviceDate = null,Object? serviceName = null,Object? unit = null,Object? qty = null,Object? unitPrice = null,Object? priceSource = null,Object? discount = freezed,Object? amount = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? appointmentId = null,Object? dogId = null,Object? serviceDate = null,Object? serviceName = null,Object? pricing = null,Object? qty = null,Object? unitPrice = null,Object? priceSource = null,Object? discount = freezed,Object? amount = null,Object? additionalProperties = null,}) {
   return _then(InvoiceRow(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,appointmentId: null == appointmentId ? _self.appointmentId : appointmentId // ignore: cast_nullable_to_non_nullable
 as String,dogId: null == dogId ? _self.dogId : dogId // ignore: cast_nullable_to_non_nullable
 as String,serviceDate: null == serviceDate ? _self.serviceDate : serviceDate // ignore: cast_nullable_to_non_nullable
 as String,serviceName: null == serviceName ? _self.serviceName : serviceName // ignore: cast_nullable_to_non_nullable
-as String,unit: null == unit ? _self.unit : unit // ignore: cast_nullable_to_non_nullable
-as ServiceUnit,qty: null == qty ? _self.qty : qty // ignore: cast_nullable_to_non_nullable
+as String,pricing: null == pricing ? _self.pricing : pricing // ignore: cast_nullable_to_non_nullable
+as ServicePricing,qty: null == qty ? _self.qty : qty // ignore: cast_nullable_to_non_nullable
 as Quantity,unitPrice: null == unitPrice ? _self.unitPrice : unitPrice // ignore: cast_nullable_to_non_nullable
 as Money,priceSource: null == priceSource ? _self.priceSource : priceSource // ignore: cast_nullable_to_non_nullable
 as PriceSource,discount: freezed == discount ? _self.discount : discount // ignore: cast_nullable_to_non_nullable

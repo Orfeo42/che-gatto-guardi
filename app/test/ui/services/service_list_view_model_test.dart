@@ -8,7 +8,7 @@ import '../../fake_repositories.dart';
 
 const _input = ServiceInput(
   name: 'Sitting',
-  unit: ServiceUnit.visit,
+  pricing: ServicePricing.unit,
   billingStepMinutes: defaultBillingStepMinutes,
 );
 

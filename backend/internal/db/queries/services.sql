@@ -1,11 +1,11 @@
 -- name: CreateService :one
-INSERT INTO services (name, unit, billing_step_minutes)
-VALUES (@name, @unit, @billing_step_minutes)
+INSERT INTO services (name, pricing, billing_step_minutes)
+VALUES (@name, @pricing, @billing_step_minutes)
 RETURNING *;
 
 -- name: UpdateService :one
 UPDATE services
-SET name = @name, unit = @unit, billing_step_minutes = @billing_step_minutes
+SET name = @name, pricing = @pricing, billing_step_minutes = @billing_step_minutes
 WHERE id = @id
 RETURNING *;
 
