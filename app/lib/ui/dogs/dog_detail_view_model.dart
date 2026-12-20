@@ -8,8 +8,9 @@ import '../../data/price_repository.dart';
 import '../../data/service_repository.dart';
 import '../core/limits.dart';
 import '../core/load_status.dart';
+import '../core/safe_change_notifier.dart';
 
-class DogDetailViewModel extends ChangeNotifier {
+class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   DogDetailViewModel(this.dogId, this._dogs, this._prices, this._services);
 
   final String dogId;

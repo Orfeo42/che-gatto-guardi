@@ -5,6 +5,7 @@ import 'package:che_gatto_guardi/data/address_repository.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/data/customer_repository.dart';
 import 'package:che_gatto_guardi/data/dog_repository.dart';
+import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
 import 'package:che_gatto_guardi/data/service_repository.dart';
@@ -97,6 +98,7 @@ class FakeCustomerRepository implements CustomerRepository {
   ApiFailure? failure;
   final queries = <String?>[];
   final offsets = <int>[];
+  final limits = <int>[];
   final created = <CustomerInput>[];
   final updated = <CustomerInput>[];
   final deleted = <String>[];
@@ -108,9 +110,14 @@ class FakeCustomerRepository implements CustomerRepository {
   }
 
   @override
-  Future<CustomerList> list({String? query, int offset = 0}) async {
+  Future<CustomerList> list({
+    String? query,
+    int offset = 0,
+    int limit = customerPageSize,
+  }) async {
     queries.add(query);
     offsets.add(offset);
+    limits.add(limit);
     _check();
     return CustomerList(items: customers, total: total);
   }

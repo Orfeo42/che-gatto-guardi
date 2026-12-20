@@ -1,4 +1,5 @@
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:che_gatto_guardi/ui/customers/customer_list_view_model.dart';
 import 'package:cgg_api/generated/exports.dart';
@@ -8,6 +9,8 @@ import '../../fake_repositories.dart';
 
 const _searchQuery = 'ann';
 const _totalCustomers = 3;
+const _manyCustomers = 500;
+const _loadedCustomers = 60;
 
 void main() {
   late FakeCustomerRepository repository;
@@ -76,5 +79,90 @@ void main() {
       viewModel.create(const CustomerInput(name: 'New')),
       throwsA(isA<ApiException>()),
     );
+  });
+
+  test('loadMore failure keeps items and status', () async {
+    repository.total = _totalCustomers;
+    await viewModel.load();
+    repository.failure = ApiFailure.network;
+
+    await viewModel.loadMore();
+
+    expect(viewModel.customers, [customerOne, customerTwo]);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.loadMoreFailure, ApiFailure.network);
+    expect(viewModel.loadingMore, isFalse);
+  });
+
+  test('stale loadMore does not override a newer load', () async {
+    repository.total = _totalCustomers;
+    await viewModel.load();
+    repository.customers = [customerTwo];
+    repository.total = 1;
+
+    final stale = viewModel.loadMore();
+    await viewModel.load();
+    await stale;
+
+    expect(viewModel.customers, [customerTwo]);
+    expect(viewModel.hasMore, isFalse);
+  });
+
+  test('stale loadMore failure is ignored', () async {
+    repository.total = _totalCustomers;
+    await viewModel.load();
+
+    repository.failure = ApiFailure.network;
+    final stale = viewModel.loadMore();
+    repository.failure = null;
+    await viewModel.load();
+    await stale;
+
+    expect(viewModel.loadMoreFailure, isNull);
+    expect(viewModel.status, LoadStatus.loaded);
+  });
+
+  test('refresh refetches the loaded range without loading state', () async {
+    repository.total = _manyCustomers;
+    repository.customers = List.filled(_loadedCustomers, customerOne);
+    await viewModel.load();
+    final states = <LoadStatus>[];
+    viewModel.addListener(() => states.add(viewModel.status));
+
+    await viewModel.refresh();
+
+    expect(repository.offsets.last, 0);
+    expect(repository.limits.last, _loadedCustomers);
+    expect(states, everyElement(LoadStatus.loaded));
+    expect(viewModel.customers.length, _loadedCustomers);
+  });
+
+  test('refresh limit is at least a page and at most the max page', () async {
+    await viewModel.load();
+    await viewModel.refresh();
+    expect(repository.limits.last, customerPageSize);
+
+    repository.customers = List.filled(maxPageSize + 1, customerOne);
+    repository.total = _manyCustomers;
+    await viewModel.load();
+    await viewModel.refresh();
+    expect(repository.limits.last, maxPageSize);
+  });
+
+  test('refresh failure keeps the loaded items', () async {
+    await viewModel.load();
+    repository.failure = ApiFailure.network;
+
+    await viewModel.refresh();
+
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.customers, [customerOne, customerTwo]);
+  });
+
+  test('dispose while a fetch is pending does not throw', () async {
+    final pending = viewModel.load();
+    viewModel.dispose();
+
+    await pending;
   });
 }

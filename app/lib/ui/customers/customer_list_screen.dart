@@ -54,7 +54,15 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   Future<void> _open(String customerId) async {
     await context.push('/customers/$customerId');
     if (mounted) {
-      await _viewModel.load();
+      await _viewModel.refresh();
+    }
+  }
+
+  Future<void> _loadMore() async {
+    await _viewModel.loadMore();
+    final failure = _viewModel.loadMoreFailure;
+    if (mounted && failure != null) {
+      showFailure(context, failure);
     }
   }
 
@@ -144,7 +152,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
         if (_viewModel.hasMore)
           Center(
             child: TextButton(
-              onPressed: _viewModel.loadingMore ? null : _viewModel.loadMore,
+              onPressed: _viewModel.loadingMore ? null : _loadMore,
               child: Text(l10n.loadMore),
             ),
           ),

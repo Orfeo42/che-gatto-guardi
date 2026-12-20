@@ -7,7 +7,7 @@ String? validateRequired(AppLocalizations l10n, String? value, int maxLength) {
   if (text.isEmpty) {
     return l10n.errorRequired;
   }
-  if (text.length > maxLength) {
+  if (text.runes.length > maxLength) {
     return l10n.errorTooLong(maxLength);
   }
   return null;
@@ -15,7 +15,7 @@ String? validateRequired(AppLocalizations l10n, String? value, int maxLength) {
 
 String? validateOptional(AppLocalizations l10n, String? value, int maxLength) {
   final text = (value ?? '').trim();
-  if (text.length > maxLength) {
+  if (text.runes.length > maxLength) {
     return l10n.errorTooLong(maxLength);
   }
   return null;

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 const int minorUnitsPerMajor = 100;
 const int maxFractionDigits = 2;
+const int maxIntegerDigits = 13;
 
 final _amountShape = RegExp(r'^(\d+)(?:[.,](\d{1,2}))?$');
 final _dateFormat = DateFormat('yyyy-MM-dd');
@@ -20,7 +21,11 @@ int? parseAmountMinor(String text) {
   if (match == null) {
     return null;
   }
-  final major = int.parse(match.group(1)!);
+  final majorText = match.group(1)!;
+  if (majorText.length > maxIntegerDigits) {
+    return null;
+  }
+  final major = int.parse(majorText);
   final fraction = (match.group(2) ?? '').padRight(maxFractionDigits, '0');
   return major * minorUnitsPerMajor + int.parse(fraction);
 }

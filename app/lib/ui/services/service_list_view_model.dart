@@ -4,8 +4,9 @@ import 'package:flutter/foundation.dart';
 import '../../data/api_exception.dart';
 import '../../data/service_repository.dart';
 import '../core/load_status.dart';
+import '../core/safe_change_notifier.dart';
 
-class ServiceListViewModel extends ChangeNotifier {
+class ServiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   ServiceListViewModel(this._repository);
 
   final ServiceRepository _repository;

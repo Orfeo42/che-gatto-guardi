@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:go_router/go_router.dart';
@@ -95,17 +96,31 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
-    final file = await _picker.pickImage(
-      source: source,
-      maxWidth: photoMaxDimension,
-      maxHeight: photoMaxDimension,
-      imageQuality: photoQuality,
-    );
-    if (file == null) {
+    final Uint8List bytes;
+    final String fileName;
+    try {
+      final file = await _picker.pickImage(
+        source: source,
+        maxWidth: photoMaxDimension,
+        maxHeight: photoMaxDimension,
+        imageQuality: photoQuality,
+      );
+      if (file == null) {
+        return;
+      }
+      bytes = await file.readAsBytes();
+      fileName = file.name;
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).photoReadError),
+          ),
+        );
+      }
       return;
     }
-    final bytes = await file.readAsBytes();
-    await _run(() => _viewModel.putPhoto(bytes, file.name));
+    await _run(() => _viewModel.putPhoto(bytes, fileName));
   }
 
   Future<void> _addPrice() async {

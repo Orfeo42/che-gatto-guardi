@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 const _cents = 1250;
+const _largestAmount = '9999999999999.99';
+const _largestAmountMinor = 999999999999999;
+const _oversizedAmount = '99999999999999999999';
+const _tooManyDigits = '10000000000000';
 
 void main() {
   setUpAll(() => initializeDateFormatting());
@@ -27,6 +31,15 @@ void main() {
         expect(parseAmountMinor(text), isNull);
       });
     }
+  });
+
+  test('amount beyond the digit cap is rejected, not thrown', () {
+    expect(parseAmountMinor(_oversizedAmount), isNull);
+    expect(parseAmountMinor(_tooManyDigits), isNull);
+  });
+
+  test('largest accepted amount parses exactly', () {
+    expect(parseAmountMinor(_largestAmount), _largestAmountMinor);
   });
 
   test('formatMoney uses the locale', () {

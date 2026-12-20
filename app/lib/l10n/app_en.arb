@@ -55,6 +55,7 @@
   "photoReplace": "Replace photo",
   "photoCamera": "Take photo",
   "photoRemove": "Remove photo",
+  "photoReadError": "Could not read the photo",
   "pricesSection": "Prices",
   "pricesEmpty": "No prices",
   "priceNew": "New price",

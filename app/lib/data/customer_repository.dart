@@ -4,7 +4,11 @@ import 'api_exception.dart';
 import 'paging.dart';
 
 abstract class CustomerRepository {
-  Future<CustomerList> list({String? query, int offset = 0});
+  Future<CustomerList> list({
+    String? query,
+    int offset = 0,
+    int limit = customerPageSize,
+  });
   Future<Customer> get(String id);
   Future<Customer> create(CustomerInput input);
   Future<Customer> update(String id, CustomerInput input);
@@ -17,10 +21,14 @@ class ApiCustomerRepository implements CustomerRepository {
   final CustomersClient _client;
 
   @override
-  Future<CustomerList> list({String? query, int offset = 0}) async {
+  Future<CustomerList> list({
+    String? query,
+    int offset = 0,
+    int limit = customerPageSize,
+  }) async {
     try {
       return await _client.listCustomers(
-        limit: customerPageSize,
+        limit: limit,
         offset: offset,
         q: query,
       );

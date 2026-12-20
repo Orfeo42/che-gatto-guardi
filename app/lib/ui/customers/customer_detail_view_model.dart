@@ -6,8 +6,9 @@ import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/dog_repository.dart';
 import '../core/load_status.dart';
+import '../core/safe_change_notifier.dart';
 
-class CustomerDetailViewModel extends ChangeNotifier {
+class CustomerDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   CustomerDetailViewModel(
     this.customerId,
     this._customers,
