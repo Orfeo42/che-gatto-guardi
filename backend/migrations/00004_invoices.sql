@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS invoices (
     CHECK (discount_kind <> 'amount' OR discount_value >= 0),
     CHECK (period_to >= period_from),
     CHECK ((discount_kind IS NULL) = (discount_value IS NULL)),
-    CHECK (discount_kind IS DISTINCT FROM 'percent' OR discount_value BETWEEN 0 AND 10000)
+    CHECK (discount_kind IS DISTINCT FROM 'percent' OR discount_value BETWEEN 0 AND 10000),
+    CHECK ((status = 'draft') = (sent_at IS NULL)),
+    CHECK ((status = 'paid') = (paid_at IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS invoices_customer_id_period_from_idx ON invoices (customer_id, period_from);
