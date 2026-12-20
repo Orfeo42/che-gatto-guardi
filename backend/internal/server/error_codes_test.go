@@ -36,7 +36,19 @@ const (
 	testSuffix           = "_test.go"
 	reasonFile           = "reason.go"
 	handlerPackagesDepth = ".."
+	sentinelPrefix       = "Err"
+	withFunc             = "With"
+	serverFile           = "server.go"
+	statusVar            = "status"
+	statusPrefix         = "Status"
+	httpIdent            = "http"
+	testFuncPrefix       = "Test"
+	serverTestDir        = "."
+	minHTTPStatus        = 100
+	maxHTTPStatus        = 599
 )
+
+var assertIdents = []string{"assert", "require"}
 
 var storeMethods = []string{"Put", "PresignGet"}
 
@@ -96,29 +108,83 @@ func specOperations(t *testing.T, spec *openapi3.T) []specOperation {
 	return operations
 }
 
-func parsePackage(t *testing.T, dir string) map[string][]*ast.FuncDecl {
+func parsePackage(t *testing.T, dir string, tests bool) []*ast.FuncDecl {
 	t.Helper()
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 
-	funcs := make(map[string][]*ast.FuncDecl)
+	var funcs []*ast.FuncDecl
 	fset := token.NewFileSet()
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, goSuffix) || strings.HasSuffix(name, testSuffix) {
+		if entry.IsDir() || !strings.HasSuffix(name, goSuffix) || strings.HasSuffix(name, testSuffix) != tests {
 			continue
 		}
 		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
 		require.NoError(t, err)
 		for _, decl := range file.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
-				funcs[fn.Name.Name] = append(funcs[fn.Name.Name], fn)
+				funcs = append(funcs, fn)
 			}
 		}
 	}
 
 	return funcs
+}
+
+func findFuncs(funcs []*ast.FuncDecl, name string, method bool) []*ast.FuncDecl {
+	var found []*ast.FuncDecl
+	for _, fn := range funcs {
+		if fn.Name.Name == name && (fn.Recv != nil) == method {
+			found = append(found, fn)
+		}
+	}
+
+	return found
+}
+
+func receiverName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 || len(fn.Recv.List[0].Names) == 0 {
+		return ""
+	}
+
+	return fn.Recv.List[0].Names[0].Name
+}
+
+func apperrName(expr ast.Expr) string {
+	switch typed := expr.(type) {
+	case *ast.SelectorExpr:
+		if ident, ok := typed.X.(*ast.Ident); ok && ident.Name == apperrIdent {
+			return typed.Sel.Name
+		}
+	case *ast.Ident:
+		return typed.Name
+	}
+
+	return ""
+}
+
+func firstSentinel(expr ast.Expr) string {
+	found := ""
+	ast.Inspect(expr, func(node ast.Node) bool {
+		if found != "" {
+			return false
+		}
+		if name := apperrName(nodeExpr(node)); strings.HasPrefix(name, sentinelPrefix) {
+			found = name
+		}
+
+		return found == ""
+	})
+
+	return found
+}
+
+func nodeExpr(node ast.Node) ast.Expr {
+	expr, _ := node.(ast.Expr)
+
+	return expr
 }
 
 func reasonConstants(t *testing.T) map[string]string {
@@ -156,54 +222,217 @@ type reachable struct {
 	fromDB  bool
 }
 
-func collectReachable(funcs map[string][]*ast.FuncDecl, root string, constants map[string]string, external map[string][]string) reachable {
+func collectReachable(funcs []*ast.FuncDecl, root *ast.FuncDecl, constants map[string]string, external map[string][]string) reachable {
 	found := reachable{reasons: make(map[string]struct{})}
-	visited := map[string]struct{}{root: {}}
-	queue := []string{root}
+	visited := map[*ast.FuncDecl]struct{}{root: {}}
+	queue := []*ast.FuncDecl{root}
 	for len(queue) > 0 {
-		name := queue[0]
+		current := queue[0]
 		queue = queue[1:]
-		for _, decl := range funcs[name] {
-			ast.Inspect(decl.Body, func(node ast.Node) bool {
-				switch typed := node.(type) {
+		receiver := receiverName(current)
+		ast.Inspect(current.Body, func(node ast.Node) bool {
+			var callees []*ast.FuncDecl
+			switch typed := node.(type) {
+			case *ast.SelectorExpr:
+				if ident, ok := typed.X.(*ast.Ident); ok && ident.Name == apperrIdent {
+					if typed.Sel.Name == fromDBFunc {
+						found.fromDB = true
+					}
+					if value, ok := constants[typed.Sel.Name]; ok {
+						found.reasons[value] = struct{}{}
+					}
+				}
+				if field, ok := typed.X.(*ast.SelectorExpr); ok && field.Sel.Name == storeField {
+					for _, reason := range external[typed.Sel.Name] {
+						found.reasons[reason] = struct{}{}
+					}
+				}
+			case *ast.CallExpr:
+				switch fun := typed.Fun.(type) {
+				case *ast.Ident:
+					callees = findFuncs(funcs, fun.Name, false)
 				case *ast.SelectorExpr:
-					if ident, ok := typed.X.(*ast.Ident); ok && ident.Name == apperrIdent {
-						if typed.Sel.Name == fromDBFunc {
-							found.fromDB = true
-						}
-						if value, ok := constants[typed.Sel.Name]; ok {
-							found.reasons[value] = struct{}{}
-						}
+					if ident, ok := fun.X.(*ast.Ident); ok && receiver != "" && ident.Name == receiver {
+						callees = findFuncs(funcs, fun.Sel.Name, true)
 					}
-					if field, ok := typed.X.(*ast.SelectorExpr); ok && field.Sel.Name == storeField {
-						for _, reason := range external[typed.Sel.Name] {
-							found.reasons[reason] = struct{}{}
-						}
-					}
-				case *ast.CallExpr:
-					callee := ""
-					switch fun := typed.Fun.(type) {
-					case *ast.Ident:
-						callee = fun.Name
-					case *ast.SelectorExpr:
-						callee = fun.Sel.Name
-					}
-					if _, local := funcs[callee]; !local {
-						return true
-					}
-					if _, seen := visited[callee]; seen {
-						return true
-					}
+				}
+			}
+			for _, callee := range callees {
+				if _, seen := visited[callee]; !seen {
 					visited[callee] = struct{}{}
 					queue = append(queue, callee)
+				}
+			}
+
+			return true
+		})
+	}
+
+	return found
+}
+
+func statusByName(t *testing.T) map[string]int {
+	t.Helper()
+
+	names := make(map[string]int)
+	replacer := strings.NewReplacer(" ", "", "-", "", "'", "")
+	for status := minHTTPStatus; status <= maxHTTPStatus; status++ {
+		if text := http.StatusText(status); text != "" {
+			names[statusPrefix+replacer.Replace(text)] = status
+		}
+	}
+
+	return names
+}
+
+func sentinelStatuses(t *testing.T) map[string]int {
+	t.Helper()
+
+	file, err := parser.ParseFile(token.NewFileSet(), serverFile, nil, 0)
+	require.NoError(t, err)
+
+	statuses := statusByName(t)
+	result := make(map[string]int)
+	ast.Inspect(file, func(node ast.Node) bool {
+		clause, ok := node.(*ast.CaseClause)
+		if !ok {
+			return true
+		}
+		var sentinels []string
+		for _, expr := range clause.List {
+			ast.Inspect(expr, func(inner ast.Node) bool {
+				if name := apperrName(nodeExpr(inner)); strings.HasPrefix(name, sentinelPrefix) {
+					sentinels = append(sentinels, name)
 				}
 
 				return true
 			})
 		}
+		status := 0
+		for _, stmt := range clause.Body {
+			assign, ok := stmt.(*ast.AssignStmt)
+			if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+				continue
+			}
+			target, ok := assign.Lhs[0].(*ast.Ident)
+			selector, isSelector := assign.Rhs[0].(*ast.SelectorExpr)
+			if !ok || !isSelector || target.Name != statusVar {
+				continue
+			}
+			if base, ok := selector.X.(*ast.Ident); ok && base.Name == httpIdent {
+				status = statuses[selector.Sel.Name]
+			}
+		}
+		if status != 0 {
+			for _, sentinel := range sentinels {
+				result[sentinel] = status
+			}
+		}
+
+		return true
+	})
+
+	return result
+}
+
+func reasonSentinels(t *testing.T, constants map[string]string, dirs []string) map[string]map[string]struct{} {
+	t.Helper()
+
+	paired := make(map[string]map[string]struct{})
+	variableSentinels := make(map[string]map[string]struct{})
+	referenced := make(map[string]map[string]struct{})
+	for _, dir := range dirs {
+		variableSentinels[dir] = make(map[string]struct{})
+		referenced[dir] = make(map[string]struct{})
+		for _, decl := range parsePackage(t, filepath.Join(handlerPackagesDepth, dir), false) {
+			ast.Inspect(decl.Body, func(node ast.Node) bool {
+				if selector, ok := node.(*ast.SelectorExpr); ok {
+					if value, ok := constants[apperrName(selector)]; ok {
+						referenced[dir][value] = struct{}{}
+					}
+				}
+				call, ok := node.(*ast.CallExpr)
+				if !ok || len(call.Args) != 2 || apperrName(call.Fun) != withFunc {
+					return true
+				}
+				sentinel := firstSentinel(call.Args[1])
+				if sentinel == "" {
+					return true
+				}
+				value, isReason := constants[apperrName(call.Args[0])]
+				if !isReason {
+					variableSentinels[dir][sentinel] = struct{}{}
+
+					return true
+				}
+				if paired[value] == nil {
+					paired[value] = make(map[string]struct{})
+				}
+				paired[value][sentinel] = struct{}{}
+
+				return true
+			})
+		}
+	}
+	for dir, reasons := range referenced {
+		for reason := range reasons {
+			if _, ok := paired[reason]; !ok {
+				paired[reason] = maps.Clone(variableSentinels[dir])
+			}
+		}
+	}
+
+	return paired
+}
+
+type testReferences struct {
+	calls   map[string]struct{}
+	reasons map[string]struct{}
+}
+
+func collectTestReferences(funcs []*ast.FuncDecl, root *ast.FuncDecl, constants map[string]string) testReferences {
+	found := testReferences{calls: make(map[string]struct{}), reasons: make(map[string]struct{})}
+	visited := map[*ast.FuncDecl]struct{}{root: {}}
+	queue := []*ast.FuncDecl{root}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		ast.Inspect(current.Body, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			var callees []*ast.FuncDecl
+			switch fun := call.Fun.(type) {
+			case *ast.Ident:
+				callees = findFuncs(funcs, fun.Name, false)
+			case *ast.SelectorExpr:
+				found.calls[fun.Sel.Name] = struct{}{}
+				callees = findFuncs(funcs, fun.Sel.Name, true)
+				if base, ok := fun.X.(*ast.Ident); ok && slices.Contains(assertIdents, base.Name) {
+					for _, arg := range call.Args {
+						if value, ok := constants[apperrName(arg)]; ok {
+							found.reasons[value] = struct{}{}
+						}
+					}
+				}
+			}
+			for _, callee := range callees {
+				if _, seen := visited[callee]; !seen {
+					visited[callee] = struct{}{}
+					queue = append(queue, callee)
+				}
+			}
+
+			return true
+		})
 	}
 
 	return found
+}
+
+func operationMethod(entry specOperation) string {
+	return strings.ToUpper(entry.id[:1]) + entry.id[1:]
 }
 
 func renderErrorCodes(errorCodes map[int][]string) string {
@@ -306,18 +535,19 @@ func TestSpecErrorCodes(t *testing.T) {
 		assert.Empty(t, violations)
 	})
 
-	t.Run("handlers produce exactly the declared codes", func(t *testing.T) {
-		constants := reasonConstants(t)
+	constants := reasonConstants(t)
+	handlers := make(map[string][]*ast.FuncDecl, len(handlerPackages))
+	for _, name := range handlerPackages {
+		handlers[name] = parsePackage(t, filepath.Join(handlerPackagesDepth, name), false)
+	}
 
+	t.Run("handlers produce the declared codes (database-derived codes are only checked for being declared and produced)", func(t *testing.T) {
 		external := make(map[string][]string)
-		storage := parsePackage(t, filepath.Join(handlerPackagesDepth, storageDir))
+		storage := parsePackage(t, filepath.Join(handlerPackagesDepth, storageDir), false)
 		for _, method := range storeMethods {
-			external[method] = slices.Sorted(maps.Keys(collectReachable(storage, method, constants, nil).reasons))
-		}
-
-		handlers := make(map[string]map[string][]*ast.FuncDecl, len(handlerPackages))
-		for _, name := range handlerPackages {
-			handlers[name] = parsePackage(t, filepath.Join(handlerPackagesDepth, name))
+			for _, root := range findFuncs(storage, method, true) {
+				external[method] = slices.Sorted(maps.Keys(collectReachable(storage, root, constants, nil).reasons))
+			}
 		}
 
 		fromDBSet := make(map[string]struct{}, len(fromDBReasons))
@@ -327,18 +557,17 @@ func TestSpecErrorCodes(t *testing.T) {
 
 		var undeclared, unproduced, missing []string
 		for _, entry := range operations {
-			method := strings.ToUpper(entry.id[:1]) + entry.id[1:]
 			var found *reachable
 			for _, funcs := range handlers {
-				if _, ok := funcs[method]; ok {
-					result := collectReachable(funcs, method, constants, external)
+				if roots := findFuncs(funcs, operationMethod(entry), true); len(roots) > 0 {
+					result := collectReachable(funcs, roots[0], constants, external)
 					found = &result
 
 					break
 				}
 			}
 			if found == nil {
-				missing = append(missing, entry.id+" has no handler method "+method)
+				missing = append(missing, entry.id+" has no handler method "+operationMethod(entry))
 
 				continue
 			}
@@ -362,6 +591,70 @@ func TestSpecErrorCodes(t *testing.T) {
 		assert.Empty(t, missing)
 		assert.Empty(t, undeclared)
 		assert.Empty(t, unproduced)
+	})
+
+	t.Run("every code is listed under the status its sentinel maps to", func(t *testing.T) {
+		statuses := sentinelStatuses(t)
+		require.NotEmpty(t, statuses)
+		paired := reasonSentinels(t, constants, append(slices.Clone(handlerPackages), storageDir, apperrIdent))
+
+		var violations []string
+		for _, entry := range operations {
+			for status, codes := range entry.errorCodes {
+				for _, code := range codes {
+					sentinels := paired[code]
+					if len(sentinels) == 0 {
+						violations = append(violations, fmt.Sprintf("%s lists %s but no sentinel is wrapped with it", entry.id, code))
+
+						continue
+					}
+					allowed := make([]int, 0, len(sentinels))
+					for sentinel := range sentinels {
+						allowed = append(allowed, statuses[sentinel])
+					}
+					if !slices.Contains(allowed, status) {
+						violations = append(violations, fmt.Sprintf("%s lists %s under %d, but its sentinels map to %v", entry.id, code, status, allowed))
+					}
+				}
+			}
+		}
+
+		assert.Empty(t, violations)
+	})
+
+	t.Run("every declared code has a behavioural test", func(t *testing.T) {
+		var violations []string
+		for _, entry := range operations {
+			method := operationMethod(entry)
+			var tests []*ast.FuncDecl
+			for _, name := range handlerPackages {
+				if len(findFuncs(handlers[name], method, true)) > 0 {
+					tests = parsePackage(t, filepath.Join(handlerPackagesDepth, name), true)
+				}
+			}
+			tests = append(tests, parsePackage(t, serverTestDir, true)...)
+
+			covered := make(map[string]struct{})
+			for _, fn := range tests {
+				if fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, testFuncPrefix) {
+					continue
+				}
+				references := collectTestReferences(tests, fn, constants)
+				if _, ok := references.calls[method]; !ok {
+					continue
+				}
+				for reason := range references.reasons {
+					covered[reason] = struct{}{}
+				}
+			}
+			for _, code := range slices.Sorted(maps.Keys(entry.declaredSet)) {
+				if _, ok := covered[code]; !ok {
+					violations = append(violations, fmt.Sprintf("%s declares %s but no test calls %s and asserts that reason", entry.id, code, method))
+				}
+			}
+		}
+
+		assert.Empty(t, violations)
 	})
 
 	t.Run("responses of the mapped statuses use the problem body", func(t *testing.T) {
