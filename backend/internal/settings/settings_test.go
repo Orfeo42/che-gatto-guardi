@@ -10,7 +10,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
 )
 
-const currency = "EUR"
+const currency = "CHF"
 
 func TestGetSettings(t *testing.T) {
 	t.Run("returns the currency it was built with", func(t *testing.T) {

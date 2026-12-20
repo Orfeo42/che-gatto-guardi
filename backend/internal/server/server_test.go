@@ -40,7 +40,7 @@ const (
 	userName    = "Ada"
 	userEmail   = "ada@example.com"
 	userCount   = 5
-	currency    = "EUR"
+	currency    = "CHF"
 	defaultPage = 50
 
 	headerOrigin        = "Origin"
