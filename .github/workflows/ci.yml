@@ -24,6 +24,13 @@ jobs:
           version: v2.16.0
           working-directory: backend
       - run: go test -short ./...
+      - uses: extractions/setup-just@v4
+      - run: just generate-sql
+        working-directory: .
+      - run: git diff --exit-code
+        working-directory: .
+      - run: test -z "$(git status --porcelain)"
+        working-directory: .
 
   app:
     runs-on: ubuntu-latest
@@ -107,3 +114,4 @@ jobs:
           go tool goose -dir migrations postgres "" up
           go tool goose -dir migrations postgres "" down-to 0
           go tool goose -dir migrations postgres "" up
+      - run: go test ./...

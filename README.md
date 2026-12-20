@@ -72,6 +72,8 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 - `just garage-bootstrap`: creates the Garage layout, access key and bucket if they are missing; `just up` already runs it.
 - `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
 - `just generate-api`: regenerates the Go server code (`oapi-codegen`) and the Dart client package `app/packages/cgg_api` (`swagger_parser`) from `api/openapi.yaml`; generated code is committed and CI fails when it is out of date.
+- `just run-api`: runs the API at `http://localhost:8080/api/v1` with the health endpoint at `http://localhost:8081/healthz`; the API has no authentication yet and acts as the configured local user, so it is for local use only.
+- `just generate-sql`: regenerates the Go database code with sqlc from the migrations and `backend/internal/db/queries`.
 - `just migrate`: applies the database migrations with `go tool goose`.
 - `just migrate-down`: rolls every migration back.
 - `just migrate-status`: shows which migrations are applied.

@@ -4,3 +4,4 @@ generate:
   models: true
   strict-server: true
   std-http-server: true
+  embedded-spec: true
