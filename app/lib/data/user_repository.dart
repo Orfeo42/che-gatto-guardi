@@ -1,5 +1,4 @@
 import 'package:cgg_api/generated/exports.dart';
-import 'package:dio/dio.dart';
 
 import 'api_exception.dart';
 
@@ -16,7 +15,7 @@ class ApiUserRepository implements UserRepository {
   Future<User> me() async {
     try {
       return await _client.getMe();
-    } on DioException {
+    } on Object {
       throw const ApiException();
     }
   }
