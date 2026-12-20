@@ -53,6 +53,8 @@ const (
 	eventID       = "event-1"
 	dogName       = "Rex"
 	otherDogName  = "Luna"
+	blockTimeout  = 10 * time.Second
+	blockPoll     = 20 * time.Millisecond
 )
 
 func fixedResolver(id uuid.UUID) *identitymock.MockResolver {
@@ -845,6 +847,45 @@ func TestReopenAppointment(t *testing.T) {
 		_, err = e.reopen(t, created.Id)
 
 		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.Equal(t, string(api.Done), e.status(t, created.Id))
+	})
+
+	t.Run("a reopen waiting on a generation that bills the appointment conflicts", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		created := e.create(t, e.input(pastStart(), stop(fixture.dogID, firstStop)))
+		_, err := e.done(t, created.Id)
+		require.NoError(t, err)
+		ctx := context.WithoutCancel(t.Context())
+		tx, err := e.pool.Begin(ctx)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
+		var pid int32
+		require.NoError(t, tx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid))
+		_, err = tx.Exec(ctx, "SELECT id FROM appointments WHERE id = @id FOR UPDATE", pgx.NamedArgs{"id": created.Id})
+		require.NoError(t, err)
+		invoiceID := uuid.New()
+		_, err = tx.Exec(ctx, "INSERT INTO invoices (id, customer_id, period_from, period_to, subtotal, total, currency) VALUES (@id, @customer_id, current_date, current_date, @amount, @amount, @currency)",
+			pgx.NamedArgs{"id": invoiceID, "customer_id": fixture.customerID, "amount": invoiceAmount, "currency": currencyEUR})
+		require.NoError(t, err)
+		t.Cleanup(func() { e.exec(t, "DELETE FROM invoices WHERE id = @id", pgx.NamedArgs{"id": invoiceID}) })
+		_, err = tx.Exec(ctx, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, current_date, @service_name, @unit, @qty, @amount, 'list', @amount, @currency)",
+			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": fixture.customerID, "appointment_id": created.Id, "dog_id": fixture.dogID, "service_name": namePrefix, "unit": unitValue, "qty": invoiceQty, "amount": invoiceAmount, "currency": currencyEUR})
+		require.NoError(t, err)
+		reopened := make(chan error, 1)
+		go func() {
+			_, reopenErr := e.reopen(t, created.Id)
+			reopened <- reopenErr
+		}()
+		require.Eventually(t, func() bool {
+			var blocked int
+			countErr := e.pool.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE @pid = ANY(pg_blocking_pids(pid))", pgx.NamedArgs{"pid": pid}).Scan(&blocked)
+
+			return countErr == nil && blocked > 0
+		}, blockTimeout, blockPoll)
+
+		require.NoError(t, tx.Commit(ctx))
+
+		assert.ErrorIs(t, <-reopened, apperr.ErrConflict)
 		assert.Equal(t, string(api.Done), e.status(t, created.Id))
 	})
 

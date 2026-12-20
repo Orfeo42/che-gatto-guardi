@@ -207,7 +207,6 @@ WHERE appointments.status = 'done'
     WHERE invoice_rows.appointment_id = appointment_dogs.appointment_id AND invoice_rows.dog_id = appointment_dogs.dog_id
   )
 ORDER BY appointments.start_at, appointments.id, appointment_dogs.stop_order
-FOR UPDATE OF appointments
 `
 
 type ListBillableRowsParams struct {
@@ -370,6 +369,43 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]I
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockBillableAppointments = `-- name: LockBillableAppointments :many
+SELECT appointments.id
+FROM appointments
+WHERE appointments.status = 'done'
+  AND appointments.start_at >= $1
+  AND appointments.start_at < $2
+  AND appointments.id IN (SELECT appointment_dogs.appointment_id FROM appointment_dogs WHERE appointment_dogs.customer_id = $3)
+ORDER BY appointments.id
+FOR UPDATE
+`
+
+type LockBillableAppointmentsParams struct {
+	FromAt     pgtype.Timestamptz
+	ToAt       pgtype.Timestamptz
+	CustomerID uuid.UUID
+}
+
+func (q *Queries) LockBillableAppointments(ctx context.Context, arg LockBillableAppointmentsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockBillableAppointments, arg.FromAt, arg.ToAt, arg.CustomerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -2,7 +2,6 @@ package invoices_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -36,6 +35,8 @@ const (
 	layoutDate     = "2006-01-02"
 	pageLimit      = 100
 	concurrentRuns = 2
+	blockTimeout   = 10 * time.Second
+	blockPoll      = 20 * time.Millisecond
 
 	unitVisit = "visit"
 	unitHour  = "hour"
@@ -1427,7 +1428,7 @@ func TestGenerateConcurrently(t *testing.T) {
 
 				continue
 			}
-			assert.True(t, errorsIsConflictOrInvalid(err), "unexpected error: %v", err)
+			assert.ErrorIs(t, err, apperr.ErrInvalid)
 		}
 
 		assert.Equal(t, 1, succeeded)
@@ -1436,8 +1437,42 @@ func TestGenerateConcurrently(t *testing.T) {
 		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM invoice_rows WHERE customer_id = @id", pgx.NamedArgs{"id": d.customerID}).Scan(&rows))
 		assert.Equal(t, 1, rows)
 	})
-}
 
-func errorsIsConflictOrInvalid(err error) bool {
-	return errors.Is(err, apperr.ErrConflict) || errors.Is(err, apperr.ErrInvalid)
+	t.Run("a generation waiting on another one that bills the same rows finds nothing to bill", func(t *testing.T) {
+		service := e.newService(t, unitVisit, stepFifteen)
+		d := e.newCustomer(t)
+		e.setPrice(t, d, service, visitPrice, currencyEUR, longAgo)
+		appointmentID := e.insert(t, e.visit(service, morningTenth, "2026-03-10 10:00", line(d)))
+		ctx := context.WithoutCancel(t.Context())
+		tx, err := e.pool.Begin(ctx)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
+		var pid int32
+		require.NoError(t, tx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid))
+		_, err = tx.Exec(ctx, "SELECT id FROM appointments WHERE id = @id FOR UPDATE", pgx.NamedArgs{"id": appointmentID})
+		require.NoError(t, err)
+		invoiceID := uuid.New()
+		_, err = tx.Exec(ctx, "INSERT INTO invoices (id, customer_id, period_from, period_to, subtotal, total, currency) VALUES (@id, @customer_id, @from::date, @to::date, @price, @price, @currency)",
+			pgx.NamedArgs{"id": invoiceID, "customer_id": d.customerID, "from": firstMarch, "to": lastMarch, "price": visitPrice, "currency": currencyEUR})
+		require.NoError(t, err)
+		_, err = tx.Exec(ctx, "INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, amount, currency) VALUES (@invoice_id, @customer_id, @appointment_id, @dog_id, @service_date::date, @service_name, @unit, 1, @price, 'list', @price, @currency)",
+			pgx.NamedArgs{"invoice_id": invoiceID, "customer_id": d.customerID, "appointment_id": appointmentID, "dog_id": d.dogID, "service_date": tenthMarch, "service_name": namePrefix, "unit": unitVisit, "price": visitPrice, "currency": currencyEUR})
+		require.NoError(t, err)
+		generated := make(chan error, 1)
+		go func() {
+			_, generateErr := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+			generated <- generateErr
+		}()
+		require.Eventually(t, func() bool {
+			var blocked int
+			countErr := e.pool.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE @pid = ANY(pg_blocking_pids(pid))", pgx.NamedArgs{"pid": pid}).Scan(&blocked)
+
+			return countErr == nil && blocked > 0
+		}, blockTimeout, blockPoll)
+
+		require.NoError(t, tx.Commit(ctx))
+
+		assert.ErrorIs(t, <-generated, apperr.ErrInvalid)
+		assert.Equal(t, 1, e.countInvoices(t, d.customerID))
+	})
 }

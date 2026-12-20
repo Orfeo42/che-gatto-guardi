@@ -1,3 +1,13 @@
+-- name: LockBillableAppointments :many
+SELECT appointments.id
+FROM appointments
+WHERE appointments.status = 'done'
+  AND appointments.start_at >= @from_at
+  AND appointments.start_at < @to_at
+  AND appointments.id IN (SELECT appointment_dogs.appointment_id FROM appointment_dogs WHERE appointment_dogs.customer_id = @customer_id)
+ORDER BY appointments.id
+FOR UPDATE;
+
 -- name: ListBillableRows :many
 SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at, appointments.service_id,
   appointment_dogs.dog_id, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency,
@@ -13,8 +23,7 @@ WHERE appointments.status = 'done'
     SELECT 1 FROM invoice_rows
     WHERE invoice_rows.appointment_id = appointment_dogs.appointment_id AND invoice_rows.dog_id = appointment_dogs.dog_id
   )
-ORDER BY appointments.start_at, appointments.id, appointment_dogs.stop_order
-FOR UPDATE OF appointments;
+ORDER BY appointments.start_at, appointments.id, appointment_dogs.stop_order;
 
 -- name: GetDogPriceOn :one
 SELECT amount, currency FROM dog_prices

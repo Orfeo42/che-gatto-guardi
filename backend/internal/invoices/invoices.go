@@ -100,6 +100,14 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		return nil, fmt.Errorf("get customer: %w", apperr.FromDB(err))
 	}
 
+	if _, err = queries.LockBillableAppointments(ctx, db.LockBillableAppointmentsParams{
+		CustomerID: body.CustomerId,
+		FromAt:     pgtype.Timestamptz{Time: fromAt, Valid: true},
+		ToAt:       pgtype.Timestamptz{Time: toAt, Valid: true},
+	}); err != nil {
+		return nil, fmt.Errorf("lock billable appointments: %w", apperr.FromDB(err))
+	}
+
 	billable, err := queries.ListBillableRows(ctx, db.ListBillableRowsParams{
 		CustomerID: body.CustomerId,
 		FromAt:     pgtype.Timestamptz{Time: fromAt, Valid: true},
