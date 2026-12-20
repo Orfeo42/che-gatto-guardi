@@ -1,10 +1,12 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
@@ -158,6 +161,9 @@ func TestServerErrorMapping(t *testing.T) {
 		{name: "conflict", err: apperr.ErrConflict, status: http.StatusConflict},
 		{name: "foreign key", err: apperr.ErrForeignKey, status: http.StatusConflict},
 		{name: "invalid", err: apperr.ErrInvalid, status: http.StatusUnprocessableEntity},
+		{name: "too large", err: apperr.ErrTooLarge, status: http.StatusRequestEntityTooLarge},
+		{name: "unsupported media", err: apperr.ErrUnsupportedMedia, status: http.StatusUnsupportedMediaType},
+		{name: "upstream", err: fmt.Errorf("put object: %w", errors.Join(apperr.ErrUpstream, errUnclassified)), status: http.StatusBadGateway},
 		{name: "wrapped classified error", err: fmt.Errorf("get user: %w", apperr.ErrNotFound), status: http.StatusNotFound},
 		{name: "unclassified error", err: errUnclassified, status: http.StatusInternalServerError},
 	}
@@ -182,6 +188,7 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 	)
 	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
 	negativePrice := `{"service_id":"` + uuid.NewString() + `","price":{"amount_minor":-1,"currency":"EUR"},"valid_from":"2026-01-01"}`
+	dogsPath := customersPath + "/" + uuid.NewString() + "/dogs"
 	paddedAddress := `{"label":"Home","street":" Via Roma 1","city":"Roma","zip":"00100"}`
 
 	tests := []struct {
@@ -196,12 +203,14 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 		{name: "trailing space customer name", method: http.MethodPost, target: customersPath, body: `{"name":"Rossi "}`},
 		{name: "padded address street", method: http.MethodPost, target: addressesPath, body: paddedAddress},
 		{name: "negative price amount", method: http.MethodPost, target: "/api/v1/dogs/" + uuid.NewString() + "/prices", body: negativePrice},
+		{name: "blank dog name", method: http.MethodPost, target: dogsPath, body: `{"name":"   "}`},
+		{name: "padded dog name", method: http.MethodPost, target: dogsPath, body: `{"name":"Rex "}`},
 		{name: "offset above int32", method: http.MethodGet, target: customersPath + "?offset=" + offsetTooBig},
 		{name: "negative offset", method: http.MethodGet, target: customersPath + "?offset=" + offsetNeg},
 	}
 
 	handler, err := server.New(
-		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
 		fixedResolver{id: uuid.New()},
 		webOrigin,
 	)
@@ -257,5 +266,73 @@ func TestSpecDocumentsMappedStatuses(t *testing.T) {
 		}
 
 		assert.Empty(t, missing)
+	})
+}
+
+func TestServerBodyLimit(t *testing.T) {
+	const (
+		customersPath = "/api/v1/customers"
+		jsonPrefix    = `{"name":"`
+		jsonSuffix    = `"}`
+		junkField     = "junk"
+		photoField    = "photo"
+		photoName     = "photo.png"
+		contentJSON   = "application/json"
+		paddingByte   = "a"
+	)
+
+	handler, err := server.New(
+		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
+		fixedResolver{id: uuid.New()},
+		webOrigin,
+	)
+	require.NoError(t, err)
+
+	serve := func(t *testing.T, method, target, contentType string, body []byte) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), method, target, bytes.NewReader(body))
+		req.Header.Set("Content-Type", contentType)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		return rec
+	}
+
+	t.Run("oversized JSON body is rejected", func(t *testing.T) {
+		body := []byte(jsonPrefix + strings.Repeat(paddingByte, server.MaxBodyBytes) + jsonSuffix)
+
+		rec := serve(t, http.MethodPost, customersPath, contentJSON, body)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+
+	t.Run("body just under the limit is not rejected by the limit", func(t *testing.T) {
+		padding := server.MaxBodyBytes - len(jsonPrefix) - len(jsonSuffix) - 1
+		body := []byte(jsonPrefix + " " + strings.Repeat(paddingByte, padding-1) + jsonSuffix)
+		require.Less(t, len(body), server.MaxBodyBytes)
+
+		rec := serve(t, http.MethodPost, customersPath, contentJSON, body)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("multipart with a large leading part is rejected", func(t *testing.T) {
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		junk, err := writer.CreateFormField(junkField)
+		require.NoError(t, err)
+		_, err = junk.Write(bytes.Repeat([]byte(paddingByte), server.MaxBodyBytes))
+		require.NoError(t, err)
+		photo, err := writer.CreateFormFile(photoField, photoName)
+		require.NoError(t, err)
+		_, err = photo.Write([]byte(paddingByte))
+		require.NoError(t, err)
+		require.NoError(t, writer.Close())
+
+		rec := serve(t, http.MethodPut, "/api/v1/dogs/"+uuid.NewString()+"/photo", writer.FormDataContentType(), buf.Bytes())
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 	})
 }

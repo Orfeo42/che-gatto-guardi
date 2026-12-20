@@ -18,9 +18,9 @@ check-env:
 garage-bootstrap:
     #!/usr/bin/env bash
     set -euo pipefail
-    access_key_id="{{ env('GARAGE_ACCESS_KEY_ID') }}"
-    secret_access_key="{{ env('GARAGE_SECRET_ACCESS_KEY') }}"
-    bucket="{{ env('GARAGE_BUCKET') }}"
+    access_key_id="{{ env('S3_ACCESS_KEY_ID') }}"
+    secret_access_key="{{ env('S3_SECRET_ACCESS_KEY') }}"
+    bucket="{{ env('S3_BUCKET') }}"
     zone="dev"
     capacity="1G"
     wait_attempts=30

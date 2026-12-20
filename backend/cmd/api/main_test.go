@@ -25,6 +25,7 @@ const (
 	apiPortEnv     = "API_PORT"
 	dummyHost      = "localhost"
 	dummyPort      = "5432"
+	dummyS3Port    = "3900"
 	dummyValue     = "dummy"
 	localUserName  = "Local Admin"
 	localUserEmail = "admin@example.com"
@@ -38,6 +39,12 @@ func setDummyEnv(t *testing.T) {
 	t.Setenv("POSTGRES_USER", dummyValue)
 	t.Setenv("POSTGRES_PASSWORD", dummyValue)
 	t.Setenv("POSTGRES_DB", dummyValue)
+	t.Setenv("S3_HOST", dummyHost)
+	t.Setenv("S3_PORT", dummyS3Port)
+	t.Setenv("S3_REGION", dummyValue)
+	t.Setenv("S3_ACCESS_KEY_ID", dummyValue)
+	t.Setenv("S3_SECRET_ACCESS_KEY", dummyValue)
+	t.Setenv("S3_BUCKET", dummyValue)
 	t.Setenv("LOCAL_USER_NAME", localUserName)
 	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
 }
@@ -53,6 +60,12 @@ func setPostgresEnvFromLibpq(t *testing.T) {
 	t.Setenv("POSTGRES_USER", pg.User)
 	t.Setenv("POSTGRES_PASSWORD", pg.Password)
 	t.Setenv("POSTGRES_DB", pg.Database)
+	t.Setenv("S3_HOST", dummyHost)
+	t.Setenv("S3_PORT", dummyS3Port)
+	t.Setenv("S3_REGION", dummyValue)
+	t.Setenv("S3_ACCESS_KEY_ID", dummyValue)
+	t.Setenv("S3_SECRET_ACCESS_KEY", dummyValue)
+	t.Setenv("S3_BUCKET", dummyValue)
 	t.Setenv("LOCAL_USER_NAME", localUserName)
 	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
 }

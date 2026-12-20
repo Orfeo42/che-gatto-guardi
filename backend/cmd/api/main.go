@@ -16,17 +16,21 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
 const (
 	shutdownTimeout   = 10 * time.Second
 	readHeaderTimeout = 5 * time.Second
+	readTimeout       = 30 * time.Second
+	idleTimeout       = 60 * time.Second
 	serverCount       = 2
 )
 
@@ -68,6 +72,8 @@ func run(ctx context.Context) error {
 	apiServer := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.APIPort()),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		IdleTimeout:       idleTimeout,
 	}
 	apiListener, err := net.Listen("tcp", apiServer.Addr)
 	if err != nil {
@@ -91,6 +97,7 @@ func run(ctx context.Context) error {
 		Customers: customers.NewHandlers(pool),
 		Services:  services.NewHandlers(pool),
 		Prices:    prices.NewHandlers(pool, cfg.DefaultCurrency()),
+		Dogs:      dogs.NewHandlers(pool, storage.NewS3(cfg.S3())),
 	}
 	apiServer.Handler, err = server.New(domain, local, cfg.WebOrigin())
 	if err != nil {

@@ -18,6 +18,12 @@ const (
 	postgresUserEnv     = "POSTGRES_USER"
 	postgresPasswordEnv = "POSTGRES_PASSWORD"
 	postgresDBEnv       = "POSTGRES_DB"
+	s3HostEnv           = "S3_HOST"
+	s3PortEnv           = "S3_PORT"
+	s3RegionEnv         = "S3_REGION"
+	s3AccessKeyIDEnv    = "S3_ACCESS_KEY_ID"
+	s3SecretAccessEnv   = "S3_SECRET_ACCESS_KEY"
+	s3BucketEnv         = "S3_BUCKET"
 	localUserNameEnv    = "LOCAL_USER_NAME"
 	localUserEmailEnv   = "LOCAL_USER_EMAIL"
 	defaultCurrencyEnv  = "DEFAULT_CURRENCY"
@@ -73,6 +79,15 @@ type Postgres struct {
 	Database string
 }
 
+type S3 struct {
+	Host            string
+	Port            uint16
+	Region          string
+	AccessKeyID     string
+	SecretAccessKey string
+	Bucket          string
+}
+
 type LocalUser struct {
 	Name  string
 	Email string
@@ -83,6 +98,7 @@ type Config struct {
 	rawAPIPort       string
 	rawWebOrigin     string
 	rawPostgresPort  string
+	rawS3Port        string
 	rawLocalUserMail string
 	rawCurrency      string
 
@@ -90,6 +106,7 @@ type Config struct {
 	apiPort    int
 	webOrigin  string
 	postgres   Postgres
+	s3         S3
 	localUser  LocalUser
 	currency   string
 }
@@ -100,6 +117,7 @@ func Load() Config {
 		rawAPIPort:       envOrDefault(apiPortEnv, defaultAPIPort),
 		rawWebOrigin:     envOrDefault(webOriginEnv, defaultWebOrigin),
 		rawPostgresPort:  os.Getenv(postgresPortEnv),
+		rawS3Port:        os.Getenv(s3PortEnv),
 		rawLocalUserMail: os.Getenv(localUserEmailEnv),
 		rawCurrency:      envOrDefault(defaultCurrencyEnv, defaultCurrency),
 		postgres: Postgres{
@@ -107,6 +125,13 @@ func Load() Config {
 			User:     os.Getenv(postgresUserEnv),
 			Password: os.Getenv(postgresPasswordEnv),
 			Database: os.Getenv(postgresDBEnv),
+		},
+		s3: S3{
+			Host:            os.Getenv(s3HostEnv),
+			Region:          os.Getenv(s3RegionEnv),
+			AccessKeyID:     os.Getenv(s3AccessKeyIDEnv),
+			SecretAccessKey: os.Getenv(s3SecretAccessEnv),
+			Bucket:          os.Getenv(s3BucketEnv),
 		},
 		localUser: LocalUser{Name: os.Getenv(localUserNameEnv)},
 	}
@@ -155,6 +180,10 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: postgresDBEnv, Err: ErrMissingValue}
 	}
 
+	if err = c.validateS3(); err != nil {
+		return err
+	}
+
 	if c.localUser.Name == "" {
 		return &ValueError{Variable: localUserNameEnv, Err: ErrMissingValue}
 	}
@@ -183,6 +212,35 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+func (c *Config) validateS3() error {
+	if c.s3.Host == "" {
+		return &ValueError{Variable: s3HostEnv, Err: ErrMissingValue}
+	}
+	if c.rawS3Port == "" {
+		return &ValueError{Variable: s3PortEnv, Err: ErrMissingValue}
+	}
+	port, err := parsePort(s3PortEnv, c.rawS3Port, ErrInvalidPort)
+	if err != nil {
+		return err
+	}
+	if c.s3.Region == "" {
+		return &ValueError{Variable: s3RegionEnv, Err: ErrMissingValue}
+	}
+	if c.s3.AccessKeyID == "" {
+		return &ValueError{Variable: s3AccessKeyIDEnv, Err: ErrMissingValue}
+	}
+	if c.s3.SecretAccessKey == "" {
+		return &ValueError{Variable: s3SecretAccessEnv, Err: ErrMissingValue}
+	}
+	if c.s3.Bucket == "" {
+		return &ValueError{Variable: s3BucketEnv, Err: ErrMissingValue}
+	}
+
+	c.s3.Port = uint16(port)
+
+	return nil
+}
+
 func (c Config) HealthPort() int {
 	return c.healthPort
 }
@@ -197,6 +255,10 @@ func (c Config) WebOrigin() string {
 
 func (c Config) Postgres() Postgres {
 	return c.postgres
+}
+
+func (c Config) S3() S3 {
+	return c.s3
 }
 
 func (c Config) LocalUser() LocalUser {
