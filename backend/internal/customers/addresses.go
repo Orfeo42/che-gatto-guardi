@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
@@ -30,55 +33,74 @@ func (h *Handlers) ListCustomerAddresses(ctx context.Context, request api.ListCu
 
 	items := make([]api.CustomerAddress, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, toAddress(row))
+		items = append(items, ToAddress(row))
 	}
 
 	return api.ListCustomerAddresses200JSONResponse(api.CustomerAddressList{Items: items, Total: int(total)}), nil
 }
 
 func (h *Handlers) CreateCustomerAddress(ctx context.Context, request api.CreateCustomerAddressRequestObject) (api.CreateCustomerAddressResponseObject, error) {
-	tx, err := h.pool.Begin(ctx)
+	body := request.Body
+	created, err := AddAddress(ctx, h.pool, request.CustomerId, api.NewAddress{
+		Label:  body.Label,
+		Street: body.Street,
+		City:   body.City,
+		Zip:    body.Zip,
+		Notes:  body.Notes,
+	}, body.IsDefault != nil && *body.IsDefault)
 	if err != nil {
-		return nil, fmt.Errorf("begin transaction: %w", err)
+		return nil, err
+	}
+
+	return api.CreateCustomerAddress201JSONResponse(ToAddress(created)), nil
+}
+
+type Beginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func AddAddress(ctx context.Context, conn Beginner, customerID uuid.UUID, input api.NewAddress, makeDefault bool) (db.CustomerAddress, error) {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return db.CustomerAddress{}, fmt.Errorf("begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := db.New(tx)
 
-	if _, err = queries.LockCustomer(ctx, request.CustomerId); err != nil {
-		return nil, fmt.Errorf("lock customer: %w", apperr.FromDB(err))
+	if _, err = queries.LockCustomer(ctx, customerID); err != nil {
+		return db.CustomerAddress{}, fmt.Errorf("lock customer: %w", apperr.FromDB(err))
 	}
 
-	existing, err := queries.CountCustomerAddresses(ctx, request.CustomerId)
+	existing, err := queries.CountCustomerAddresses(ctx, customerID)
 	if err != nil {
-		return nil, fmt.Errorf("count customer addresses: %w", apperr.FromDB(err))
+		return db.CustomerAddress{}, fmt.Errorf("count customer addresses: %w", apperr.FromDB(err))
 	}
 
-	body := request.Body
-	isDefault := existing == 0 || (body.IsDefault != nil && *body.IsDefault)
+	isDefault := existing == 0 || makeDefault
 	if isDefault && existing > 0 {
-		if err = queries.ClearDefaultCustomerAddress(ctx, request.CustomerId); err != nil {
-			return nil, fmt.Errorf("clear default address: %w", apperr.FromDB(err))
+		if err = queries.ClearDefaultCustomerAddress(ctx, customerID); err != nil {
+			return db.CustomerAddress{}, fmt.Errorf("clear default address: %w", apperr.FromDB(err))
 		}
 	}
 
 	created, err := queries.CreateCustomerAddress(ctx, db.CreateCustomerAddressParams{
-		CustomerID: request.CustomerId,
-		Label:      body.Label,
-		Street:     body.Street,
-		City:       body.City,
-		Zip:        body.Zip,
-		Notes:      db.TextFromPtr(body.Notes),
+		CustomerID: customerID,
+		Label:      input.Label,
+		Street:     input.Street,
+		City:       input.City,
+		Zip:        input.Zip,
+		Notes:      db.TextFromPtr(input.Notes),
 		IsDefault:  isDefault,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("create customer address: %w", apperr.FromDB(err))
+		return db.CustomerAddress{}, fmt.Errorf("create customer address: %w", apperr.FromDB(err))
 	}
 
 	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit transaction: %w", err)
+		return db.CustomerAddress{}, fmt.Errorf("commit transaction: %w", err)
 	}
 
-	return api.CreateCustomerAddress201JSONResponse(toAddress(created)), nil
+	return created, nil
 }
 
 func (h *Handlers) UpdateCustomerAddress(ctx context.Context, request api.UpdateCustomerAddressRequestObject) (api.UpdateCustomerAddressResponseObject, error) {
@@ -130,7 +152,7 @@ func (h *Handlers) UpdateCustomerAddress(ctx context.Context, request api.Update
 		return nil, fmt.Errorf("commit transaction: %w", err)
 	}
 
-	return api.UpdateCustomerAddress200JSONResponse(toAddress(updated)), nil
+	return api.UpdateCustomerAddress200JSONResponse(ToAddress(updated)), nil
 }
 
 func (h *Handlers) DeleteCustomerAddress(ctx context.Context, request api.DeleteCustomerAddressRequestObject) (api.DeleteCustomerAddressResponseObject, error) {
@@ -171,7 +193,7 @@ func (h *Handlers) DeleteCustomerAddress(ctx context.Context, request api.Delete
 	return api.DeleteCustomerAddress204Response{}, nil
 }
 
-func toAddress(address db.CustomerAddress) api.CustomerAddress {
+func ToAddress(address db.CustomerAddress) api.CustomerAddress {
 	return api.CustomerAddress{
 		City:       address.City,
 		CustomerId: address.CustomerID,

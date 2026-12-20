@@ -3,7 +3,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../addresses/models/customer_address.dart';
-import 'appointment_dog_discount.dart';
+import '../../prices/models/money.dart';
 import 'appointment_dog_price_override.dart';
 
 part 'appointment_dog.freezed.dart';
@@ -34,7 +34,8 @@ class const AppointmentDog({
   @JsonKey(name: "price_override", required: true)
   required final AppointmentDogPriceOverride? priceOverride,
 
-  @JsonKey(required: true) required final AppointmentDogDiscount? discount,
+  @JsonKey(required: true, disallowNullValue: true)
+  required final Money discount,
 
   @JsonKey(
     readValue: AppointmentDog._extras,

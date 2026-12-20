@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
@@ -21,11 +22,12 @@ type fallback struct {
 }
 
 type (
-	usersHandlers     = users.Handlers
-	customersHandlers = customers.Handlers
-	servicesHandlers  = services.Handlers
-	pricesHandlers    = prices.Handlers
-	dogsHandlers      = dogs.Handlers
+	usersHandlers        = users.Handlers
+	customersHandlers    = customers.Handlers
+	servicesHandlers     = services.Handlers
+	pricesHandlers       = prices.Handlers
+	dogsHandlers         = dogs.Handlers
+	appointmentsHandlers = appointments.Handlers
 )
 
 type handlers struct {
@@ -34,38 +36,11 @@ type handlers struct {
 	*servicesHandlers
 	*pricesHandlers
 	*dogsHandlers
+	*appointmentsHandlers
 	fallback
 }
 
 var _ api.StrictServerInterface = handlers{}
-
-func (unimplemented) ListAppointments(context.Context, api.ListAppointmentsRequestObject) (api.ListAppointmentsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) CreateAppointment(context.Context, api.CreateAppointmentRequestObject) (api.CreateAppointmentResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) GetAppointment(context.Context, api.GetAppointmentRequestObject) (api.GetAppointmentResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) UpdateAppointment(context.Context, api.UpdateAppointmentRequestObject) (api.UpdateAppointmentResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) CancelAppointment(context.Context, api.CancelAppointmentRequestObject) (api.CancelAppointmentResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) MarkAppointmentDone(context.Context, api.MarkAppointmentDoneRequestObject) (api.MarkAppointmentDoneResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) MarkAppointmentNoShow(context.Context, api.MarkAppointmentNoShowRequestObject) (api.MarkAppointmentNoShowResponseObject, error) {
-	return nil, errNotImplemented
-}
 
 func (unimplemented) ListCustomers(context.Context, api.ListCustomersRequestObject) (api.ListCustomersResponseObject, error) {
 	return nil, errNotImplemented

@@ -607,6 +607,25 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /appointments/{appointment_id}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    post:
+      operationId: reopenAppointment
+      summary: Reopen a done, cancelled or no-show appointment
+      tags: [Appointments]
+      responses:
+        '200':
+          description: Reopen an appointment.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /appointments/{appointment_id}/no-show:
     parameters:
       - $ref: '#/components/parameters/AppointmentId'
@@ -1060,17 +1079,13 @@ components:
       properties:
         dog_id: {type: string, format: uuid}
         address: {$ref: '#/components/schemas/CustomerAddress'}
-        stop_order: {type: integer, minimum: 0}
+        stop_order: {type: integer, minimum: 1}
         price_override:
           type: object
           nullable: true
           allOf:
             - $ref: '#/components/schemas/Money'
-        discount:
-          type: object
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/Money'
+        discount: {$ref: '#/components/schemas/Money'}
     Appointment:
       type: object
       required: [id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_sync_status, dogs, route_url]
@@ -1101,7 +1116,7 @@ components:
       required: [dog_id, stop_order]
       properties:
         dog_id: {type: string, format: uuid}
-        stop_order: {type: integer, minimum: 0}
+        stop_order: {type: integer, minimum: 1}
         address_id: {type: string, format: uuid, nullable: true}
         new_address:
           type: object
@@ -1113,11 +1128,7 @@ components:
           nullable: true
           allOf:
             - $ref: '#/components/schemas/Money'
-        discount:
-          type: object
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/Money'
+        discount: {$ref: '#/components/schemas/Money'}
     AppointmentInput:
       type: object
       required: [start_at, end_at, service_id, user_id, dogs]
@@ -1126,7 +1137,7 @@ components:
         end_at: {type: string, format: date-time}
         service_id: {type: string, format: uuid}
         user_id: {type: string, format: uuid}
-        dogs: {type: array, items: {$ref: '#/components/schemas/AppointmentDogInput'}}
+        dogs: {type: array, minItems: 1, items: {$ref: '#/components/schemas/AppointmentDogInput'}}
     InvoiceRow:
       type: object
       required: [id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, discount, amount]

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
@@ -31,11 +32,12 @@ const (
 )
 
 type Handlers struct {
-	Users     *users.Handlers
-	Customers *customers.Handlers
-	Services  *services.Handlers
-	Prices    *prices.Handlers
-	Dogs      *dogs.Handlers
+	Users        *users.Handlers
+	Customers    *customers.Handlers
+	Services     *services.Handlers
+	Prices       *prices.Handlers
+	Dogs         *dogs.Handlers
+	Appointments *appointments.Handlers
 }
 
 func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Handler, error) {
@@ -45,11 +47,12 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	}
 
 	strict := api.NewStrictHandlerWithOptions(handlers{
-		usersHandlers:     domain.Users,
-		customersHandlers: domain.Customers,
-		dogsHandlers:      domain.Dogs,
-		servicesHandlers:  domain.Services,
-		pricesHandlers:    domain.Prices,
+		usersHandlers:        domain.Users,
+		customersHandlers:    domain.Customers,
+		dogsHandlers:         domain.Dogs,
+		servicesHandlers:     domain.Services,
+		pricesHandlers:       domain.Prices,
+		appointmentsHandlers: domain.Appointments,
 	}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			var maxBytesErr *http.MaxBytesError

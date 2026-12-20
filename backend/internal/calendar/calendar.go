@@ -1,0 +1,33 @@
+package calendar
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Event struct {
+	AppointmentID uuid.UUID
+	StartAt       time.Time
+	EndAt         time.Time
+	Title         string
+	Location      string
+}
+
+type Sync interface {
+	Upsert(ctx context.Context, appointment Event) (string, error)
+	Delete(ctx context.Context, eventID string) error
+}
+
+type Noop struct{}
+
+var _ Sync = Noop{}
+
+func (Noop) Upsert(context.Context, Event) (string, error) {
+	return "", nil
+}
+
+func (Noop) Delete(context.Context, string) error {
+	return nil
+}

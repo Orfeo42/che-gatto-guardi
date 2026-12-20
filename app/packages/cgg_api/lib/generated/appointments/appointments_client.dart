@@ -410,6 +410,65 @@ abstract class AppointmentsClient {
     /// Appointment id.
     @Path('appointment_id') required String appointmentId,
   });
+  Future<Appointment> _reopenAppointmentWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String appointmentId,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/appointments/" + appointmentId.toString() + "/reopen",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return Appointment.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Reopen a done, cancelled or no-show appointment
+  @POST('/appointments/{appointment_id}/reopen')
+  Future<Appointment> reopenAppointment({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Appointment id.
+    @Path('appointment_id') required String appointmentId,
+  });
   Future<Appointment> _markAppointmentNoShowWithOptions({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -650,6 +709,42 @@ class _AppointmentsClientWithOptions extends _AppointmentsClient {
             appointmentId: appointmentId,
           )
         : _markAppointmentDoneWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            appointmentId: appointmentId,
+          );
+  }
+
+  @override
+  Future<Appointment> reopenAppointment({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String appointmentId,
+  }) {
+    return options == null
+        ? super.reopenAppointment(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            appointmentId: appointmentId,
+          )
+        : _reopenAppointmentWithOptions(
             extra: extra,
             cancelToken: cancelToken,
             options: options,
