@@ -2,6 +2,7 @@ package overdue
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -44,6 +45,7 @@ func (j *Job) RunOnce(ctx context.Context) error {
 		return fmt.Errorf("claim overdue appointments: %w", err)
 	}
 
+	var releaseErrs []error
 	for _, row := range claimed {
 		sendErr := j.notifier.Send(ctx, notify.Notification{
 			Kind:          notify.KindAppointmentOverdue,
@@ -56,10 +58,11 @@ func (j *Job) RunOnce(ctx context.Context) error {
 
 		slog.WarnContext(ctx, "overdue notification failed",
 			slog.String("appointment_id", row.ID.String()), slog.Any("error", sendErr))
-		if _, err = j.queries.ReleaseOverdueClaim(ctx, db.ReleaseOverdueClaimParams{ID: row.ID, ClaimedAt: row.OverdueNotifiedAt}); err != nil {
-			return fmt.Errorf("release overdue claim: %w", err)
+		release := db.ReleaseOverdueClaimParams{ID: row.ID, ClaimedAt: row.OverdueNotifiedAt}
+		if _, err = j.queries.ReleaseOverdueClaim(context.WithoutCancel(ctx), release); err != nil {
+			releaseErrs = append(releaseErrs, fmt.Errorf("release overdue claim: %w", err))
 		}
 	}
 
-	return nil
+	return errors.Join(releaseErrs...)
 }
