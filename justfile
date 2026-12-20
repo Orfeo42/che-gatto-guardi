@@ -21,6 +21,7 @@ garage-bootstrap:
     access_key_id="{{ env('S3_ACCESS_KEY_ID') }}"
     secret_access_key="{{ env('S3_SECRET_ACCESS_KEY') }}"
     bucket="{{ env('S3_BUCKET') }}"
+    test_bucket="${bucket}{{ test_bucket_suffix }}"
     zone="dev"
     capacity="1G"
     wait_attempts=30
@@ -52,17 +53,38 @@ garage-bootstrap:
         "${garage[@]}" key import --yes -n "${bucket}-key" "${access_key_id}" "${secret_access_key}"
     fi
 
-    if ! "${garage[@]}" bucket info "${bucket}" >/dev/null 2>&1; then
-        "${garage[@]}" bucket create "${bucket}"
-    fi
+    for name in "${bucket}" "${test_bucket}"; do
+        if ! "${garage[@]}" bucket info "${name}" >/dev/null 2>&1; then
+            "${garage[@]}" bucket create "${name}"
+        fi
+        "${garage[@]}" bucket allow --read --write --key "${access_key_id}" "${name}"
+    done
 
-    "${garage[@]}" bucket allow --read --write --key "${access_key_id}" "${bucket}"
+test_db_suffix := "_test"
+test_bucket_suffix := "-test"
 
 test: test-backend test-app
 
 [working-directory: 'backend']
 test-backend pkgs="./...":
     go test -short {{ pkgs }}
+
+test-db: check-env && (_migrate (env('POSTGRES_DB') + test_db_suffix) "up")
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test_db="{{ env('POSTGRES_DB') }}{{ test_db_suffix }}"
+    psql=(docker compose exec -T -e PGPASSWORD="${POSTGRES_PASSWORD}" postgres)
+    "${psql[@]}" dropdb -U "${POSTGRES_USER}" --if-exists --force "${test_db}"
+    "${psql[@]}" createdb -U "${POSTGRES_USER}" "${test_db}"
+
+[working-directory: 'backend']
+test-integration pkgs="./...": test-db
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export POSTGRES_DB="${POSTGRES_DB}{{ test_db_suffix }}"
+    export S3_BUCKET="${S3_BUCKET}{{ test_bucket_suffix }}"
+    export PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable
+    go test -count=1 -p 1 {{ pkgs }}
 
 [working-directory: 'app']
 test-app:
@@ -99,17 +121,16 @@ generate-api-dart:
     fvm dart run swagger_parser
     fvm dart run build_runner build
 
-[working-directory: 'backend']
-migrate: check-env
-    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" up
+migrate: (_migrate env('POSTGRES_DB') "up")
 
-[working-directory: 'backend']
-migrate-down: check-env
-    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" down-to 0
+migrate-down: (_migrate env('POSTGRES_DB') "down-to 0")
 
+migrate-status: (_migrate env('POSTGRES_DB') "status")
+
+[private]
 [working-directory: 'backend']
-migrate-status: check-env
-    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" status
+_migrate database action: check-env
+    @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="{{ database }}" PGSSLMODE=disable go tool goose -dir migrations postgres "" {{ action }}
 
 sqlc_version := "1.31.1"
 
