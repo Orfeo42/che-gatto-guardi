@@ -323,7 +323,17 @@ func (h *Handlers) missingOrConflict(ctx context.Context, id uuid.UUID) error {
 }
 
 func (h *Handlers) validateDogs(inputs []api.AppointmentDogInput) error {
+	seenDogs := make(map[uuid.UUID]struct{}, len(inputs))
+	seenStops := make(map[int]struct{}, len(inputs))
 	for _, input := range inputs {
+		if _, seen := seenDogs[input.DogId]; seen {
+			return fmt.Errorf("duplicate dog: %w", apperr.ErrInvalid)
+		}
+		seenDogs[input.DogId] = struct{}{}
+		if _, seen := seenStops[input.StopOrder]; seen {
+			return fmt.Errorf("duplicate stop order: %w", apperr.ErrInvalid)
+		}
+		seenStops[input.StopOrder] = struct{}{}
 		if input.PriceOverride != nil && input.PriceOverride.Currency != h.currency {
 			return fmt.Errorf("price override currency: %w", apperr.ErrInvalid)
 		}
@@ -429,6 +439,7 @@ func (h *Handlers) upsertEvent(ctx context.Context, row db.Appointment, dogs []d
 	var err error
 	eventID, syncErr := h.sync.Upsert(ctx, calendar.Event{
 		AppointmentID: row.ID,
+		EventID:       row.CalendarEventID.String,
 		StartAt:       row.StartAt.Time,
 		EndAt:         row.EndAt.Time,
 		Title:         title,

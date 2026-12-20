@@ -64,11 +64,13 @@ type recordingSync struct {
 	upsertErr error
 	deleteErr error
 	upserts   int
+	events    []calendar.Event
 	deletes   []string
 }
 
-func (s *recordingSync) Upsert(context.Context, calendar.Event) (string, error) {
+func (s *recordingSync) Upsert(_ context.Context, event calendar.Event) (string, error) {
 	s.upserts++
+	s.events = append(s.events, event)
 
 	return eventID, s.upsertErr
 }
@@ -471,21 +473,21 @@ func TestCreateAppointment(t *testing.T) {
 		assert.ErrorIs(t, e.createErr(t, body), apperr.ErrInvalid)
 	})
 
-	t.Run("duplicate dog conflicts", func(t *testing.T) {
+	t.Run("duplicate dog is invalid", func(t *testing.T) {
 		fixture := e.createCustomerWithDog(t)
 
 		err := e.createErr(t, e.input(futureStart(), stop(fixture.dogID, firstStop), stop(fixture.dogID, secondStop)))
 
-		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.ErrorIs(t, err, apperr.ErrInvalid)
 	})
 
-	t.Run("duplicate stop order conflicts", func(t *testing.T) {
+	t.Run("duplicate stop order is invalid", func(t *testing.T) {
 		first := e.createCustomerWithDog(t)
 		second := e.createCustomerWithDog(t)
 
 		err := e.createErr(t, e.input(futureStart(), stop(first.dogID, firstStop), stop(second.dogID, firstStop)))
 
-		assert.ErrorIs(t, err, apperr.ErrConflict)
+		assert.ErrorIs(t, err, apperr.ErrInvalid)
 	})
 
 	t.Run("a failed create leaves no appointment and no inline address", func(t *testing.T) {
@@ -546,6 +548,17 @@ func TestUpdateAppointment(t *testing.T) {
 		require.Len(t, updated.Dogs, 1)
 		assert.Equal(t, second.dogID, updated.Dogs[0].DogId)
 		assert.Equal(t, api.Synced, updated.CalendarSyncStatus)
+	})
+
+	t.Run("passes the stored calendar event id to the sync", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+		require.Empty(t, e.sync.events[len(e.sync.events)-1].EventID)
+
+		_, err := e.update(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+
+		require.NoError(t, err)
+		assert.Equal(t, eventID, e.sync.events[len(e.sync.events)-1].EventID)
 	})
 
 	t.Run("a done appointment conflicts", func(t *testing.T) {

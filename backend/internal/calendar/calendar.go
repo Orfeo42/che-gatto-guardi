@@ -9,6 +9,7 @@ import (
 
 type Event struct {
 	AppointmentID uuid.UUID
+	EventID       string
 	StartAt       time.Time
 	EndAt         time.Time
 	Title         string
