@@ -14,3 +14,6 @@ LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountDogPrices :one
 SELECT count(*) FROM dog_prices WHERE dog_id = @dog_id;
+
+-- name: GetDogID :one
+SELECT id FROM dogs WHERE id = @id;

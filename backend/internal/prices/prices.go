@@ -30,6 +30,10 @@ func NewHandlers(pool *pgxpool.Pool, currency string) *Handlers {
 }
 
 func (h *Handlers) ListDogPrices(ctx context.Context, request api.ListDogPricesRequestObject) (api.ListDogPricesResponseObject, error) {
+	if _, err := h.queries.GetDogID(ctx, request.DogId); err != nil {
+		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
+	}
+
 	rows, err := h.queries.ListDogPrices(ctx, db.ListDogPricesParams{
 		DogID:      request.DogId,
 		PageOffset: int32(*request.Params.Offset),

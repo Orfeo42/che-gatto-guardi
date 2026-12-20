@@ -75,6 +75,17 @@ func (q *Queries) DeleteDogPrice(ctx context.Context, arg DeleteDogPriceParams) 
 	return result.RowsAffected(), nil
 }
 
+const getDogID = `-- name: GetDogID :one
+SELECT id FROM dogs WHERE id = $1
+`
+
+func (q *Queries) GetDogID(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getDogID, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const listDogPrices = `-- name: ListDogPrices :many
 SELECT id, dog_id, service_id, amount, currency, valid_from, created_at FROM dog_prices
 WHERE dog_id = $1

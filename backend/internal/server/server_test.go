@@ -220,3 +220,42 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 		})
 	}
 }
+
+func TestSpecDocumentsMappedStatuses(t *testing.T) {
+	spec, err := api.GetSpec()
+	require.NoError(t, err)
+
+	t.Run("mutations document conflict and unprocessable", func(t *testing.T) {
+		var missing []string
+		for path, item := range spec.Paths.Map() {
+			for method, operation := range item.Operations() {
+				if method == http.MethodGet {
+					continue
+				}
+				for _, status := range []int{http.StatusConflict, http.StatusUnprocessableEntity} {
+					if operation.Responses.Status(status) == nil {
+						missing = append(missing, fmt.Sprintf("%s %s (%s) lacks %d", method, path, operation.OperationID, status))
+					}
+				}
+			}
+		}
+
+		assert.Empty(t, missing)
+	})
+
+	t.Run("operations with a path parameter document not found", func(t *testing.T) {
+		var missing []string
+		for path, item := range spec.Paths.Map() {
+			if !strings.Contains(path, "{") {
+				continue
+			}
+			for method, operation := range item.Operations() {
+				if operation.Responses.Status(http.StatusNotFound) == nil {
+					missing = append(missing, fmt.Sprintf("%s %s (%s) lacks %d", method, path, operation.OperationID, http.StatusNotFound))
+				}
+			}
+		}
+
+		assert.Empty(t, missing)
+	})
+}

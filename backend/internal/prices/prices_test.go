@@ -220,6 +220,15 @@ func TestListDogPrices(t *testing.T) {
 	assert.Equal(t, priceCount, paged.Total)
 }
 
+func TestListDogPricesUnknownDog(t *testing.T) {
+	e := newEnv(t)
+
+	limit, offset := pageLimit, 0
+	_, err := e.handlers.ListDogPrices(t.Context(), api.ListDogPricesRequestObject{DogId: uuid.New(), Params: api.ListDogPricesParams{Limit: &limit, Offset: &offset}})
+
+	require.ErrorIs(t, err, apperr.ErrNotFound)
+}
+
 func forService(items []api.DogPrice, serviceID uuid.UUID) []api.DogPrice {
 	var out []api.DogPrice
 	for _, item := range items {
