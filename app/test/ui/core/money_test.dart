@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 const _cents = 1250;
+const _basisPoints = 1250;
 const _largestAmount = '9999999999999.99';
 const _largestAmountMinor = 999999999999999;
 const _oversizedAmount = '99999999999999999999';
@@ -53,5 +54,11 @@ void main() {
     expect(formatApiDate(DateTime(2026, 1, 5)), '2026-01-05');
     expect(formatDisplayDate('en', '2026-01-05'), '1/5/2026');
     expect(formatDisplayDate('it', '2026-01-05'), '05/01/2026');
+  });
+
+  test('formatPercent shows basis points as a percentage', () {
+    expect(formatPercent('en', _basisPoints), '12.50%');
+    expect(formatPercent('it', _basisPoints), '12,50%');
+    expect(formatPercent('en', 0), '0.00%');
   });
 }

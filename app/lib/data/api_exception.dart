@@ -19,7 +19,7 @@ const _unsupportedMediaStatus = 415;
 const _invalidStatus = 422;
 
 class ApiException implements Exception {
-  const ApiException(this.failure);
+  const ApiException(this.failure, {this.detail});
 
   factory ApiException.from(Object error) {
     if (error is! DioException) {
@@ -29,6 +29,10 @@ class ApiException implements Exception {
     if (response == null) {
       return const ApiException(ApiFailure.network);
     }
+    final data = response.data;
+    final detail = data is Map<String, Object?> && data['detail'] is String
+        ? data['detail'] as String
+        : null;
     return ApiException(switch (response.statusCode) {
       _validationStatus => ApiFailure.validation,
       _notFoundStatus => ApiFailure.notFound,
@@ -37,8 +41,9 @@ class ApiException implements Exception {
       _unsupportedMediaStatus => ApiFailure.unsupportedMedia,
       _invalidStatus => ApiFailure.invalid,
       _ => ApiFailure.server,
-    });
+    }, detail: detail);
   }
 
   final ApiFailure failure;
+  final String? detail;
 }

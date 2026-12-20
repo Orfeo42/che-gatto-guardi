@@ -8,6 +8,8 @@ import '../core/validators.dart';
 import 'service_unit_label.dart';
 
 const int newServiceBillingStepMinutes = 15;
+const int minBillingStepMinutes = 1;
+const int maxBillingStepMinutes = 1440;
 
 Future<ServiceInput?> showServiceForm(
   BuildContext context, {
@@ -31,10 +33,15 @@ class _ServiceFormDialog extends StatefulWidget {
 class _ServiceFormDialogState extends State<_ServiceFormDialog> {
   late final _name = TextEditingController(text: widget.service?.name);
   late ServiceUnit _unit = widget.service?.unit ?? ServiceUnit.visit;
+  late final _step = TextEditingController(
+    text:
+        '${widget.service?.billingStepMinutes ?? newServiceBillingStepMinutes}',
+  );
 
   @override
   void dispose() {
     _name.dispose();
+    _step.dispose();
     super.dispose();
   }
 
@@ -48,9 +55,10 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
         ServiceInput(
           name: _name.text.trim(),
           unit: _unit,
-          billingStepMinutes:
-              widget.service?.billingStepMinutes ??
-              newServiceBillingStepMinutes,
+          billingStepMinutes: _unit == ServiceUnit.hour
+              ? int.parse(_step.text.trim())
+              : widget.service?.billingStepMinutes ??
+                    newServiceBillingStepMinutes,
         ),
       ),
       fields: [
@@ -68,6 +76,20 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
           ],
           onChanged: (value) => setState(() => _unit = value ?? _unit),
         ),
+        if (_unit == ServiceUnit.hour)
+          TextFormField(
+            controller: _step,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: l10n.serviceBillingStep),
+            validator: (value) {
+              final step = int.tryParse((value ?? '').trim());
+              return step == null ||
+                      step < minBillingStepMinutes ||
+                      step > maxBillingStepMinutes
+                  ? l10n.errorBillingStep
+                  : null;
+            },
+          ),
       ],
     );
   }
