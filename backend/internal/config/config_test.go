@@ -35,6 +35,7 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("POSTGRES_DB", "gatto")
 	t.Setenv("LOCAL_USER_NAME", "Local user")
 	t.Setenv("LOCAL_USER_EMAIL", validEmail)
+	t.Setenv("DEFAULT_CURRENCY", "")
 }
 
 func TestValidate(t *testing.T) {
@@ -241,4 +242,45 @@ func TestValidateNewVariables(t *testing.T) {
 		require.ErrorAs(t, err, &valueErr)
 		assert.Equal(t, "POSTGRES_DB", valueErr.Variable)
 	})
+}
+
+func TestDefaultCurrency(t *testing.T) {
+	const (
+		currencyEUR = "EUR"
+		currencyUSD = "USD"
+		variable    = "DEFAULT_CURRENCY"
+	)
+
+	t.Run("defaults to EUR when unset", func(t *testing.T) {
+		setValidEnv(t)
+
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, currencyEUR, cfg.DefaultCurrency())
+	})
+
+	t.Run("valid override", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, currencyUSD)
+
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, currencyUSD, cfg.DefaultCurrency())
+	})
+
+	invalid := []string{"eur", "EU", "EURO", "E1R", " EUR"}
+	for _, value := range invalid {
+		t.Run("invalid "+value, func(t *testing.T) {
+			setValidEnv(t)
+			t.Setenv(variable, value)
+
+			cfg := config.Load()
+			err := cfg.Validate()
+			require.ErrorIs(t, err, config.ErrInvalidCurrency)
+			var valueErr *config.ValueError
+			require.ErrorAs(t, err, &valueErr)
+			assert.Equal(t, variable, valueErr.Variable)
+			assert.Equal(t, value, valueErr.Value)
+		})
+	}
 }

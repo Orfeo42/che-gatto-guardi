@@ -15,7 +15,9 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -24,6 +26,8 @@ const baseURL = "/api/v1"
 type Handlers struct {
 	Users     *users.Handlers
 	Customers *customers.Handlers
+	Services  *services.Handlers
+	Prices    *prices.Handlers
 }
 
 func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Handler, error) {
@@ -32,7 +36,12 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		return nil, fmt.Errorf("load embedded openapi spec: %w", err)
 	}
 
-	strict := api.NewStrictHandlerWithOptions(handlers{usersHandlers: domain.Users, customersHandlers: domain.Customers}, nil, api.StrictHTTPServerOptions{
+	strict := api.NewStrictHandlerWithOptions(handlers{
+		usersHandlers:     domain.Users,
+		customersHandlers: domain.Customers,
+		servicesHandlers:  domain.Services,
+		pricesHandlers:    domain.Prices,
+	}, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.InfoContext(r.Context(), "invalid request", slog.Any("error", err))
 			problem.Write(w, http.StatusBadRequest)

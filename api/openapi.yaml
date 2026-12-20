@@ -868,7 +868,7 @@ components:
       type: object
       required: [amount_minor, currency]
       properties:
-        amount_minor: {type: integer, format: int64}
+        amount_minor: {type: integer, format: int64, minimum: 0}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
     Quantity:
       type: string
