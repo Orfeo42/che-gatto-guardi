@@ -529,3 +529,42 @@ func TestOverdueCheckInterval(t *testing.T) {
 		require.ErrorIs(t, cfg.Validate(), config.ErrInvalidInterval)
 	})
 }
+
+func TestTimeZone(t *testing.T) {
+	const (
+		variable    = "APP_TIMEZONE"
+		zoneRome    = "Europe/Rome"
+		zoneNewYork = "America/New_York"
+	)
+
+	t.Run("defaults to Europe/Rome when unset", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "")
+
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, zoneRome, cfg.TimeZone().String())
+	})
+
+	t.Run("valid override", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, zoneNewYork)
+
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, zoneNewYork, cfg.TimeZone().String())
+	})
+
+	t.Run("unknown zone", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv(variable, "Mars/Olympus")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		require.ErrorIs(t, err, config.ErrInvalidTimezone)
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, variable, valueErr.Variable)
+		assert.Equal(t, "Mars/Olympus", valueErr.Value)
+	})
+}
