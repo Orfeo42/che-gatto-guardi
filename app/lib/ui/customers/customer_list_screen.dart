@@ -8,12 +8,11 @@ import '../../data/customer_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
+import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
 import 'customer_form_dialog.dart';
 import 'customer_list_view_model.dart';
-
-const Duration searchDebounce = Duration(milliseconds: 300);
 
 class CustomerListScreen extends StatefulWidget {
   const CustomerListScreen({super.key, required this.repository});

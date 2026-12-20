@@ -2,11 +2,9 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../core/date_picker.dart';
 import '../core/form_dialog.dart';
 import '../core/money.dart';
-
-const int _datePickerYearsBack = 5;
-const int _datePickerYearsAhead = 5;
 
 Future<DogPriceInput?> showPriceForm(
   BuildContext context, {
@@ -44,13 +42,7 @@ class _PriceFormDialogState extends State<_PriceFormDialog> {
   }
 
   Future<void> _pickDate(AppLocalizations l10n) async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date ?? now,
-      firstDate: DateTime(now.year - _datePickerYearsBack),
-      lastDate: DateTime(now.year + _datePickerYearsAhead),
-    );
+    final picked = await pickDate(context, _date ?? DateTime.now());
     if (picked == null || !mounted) {
       return;
     }

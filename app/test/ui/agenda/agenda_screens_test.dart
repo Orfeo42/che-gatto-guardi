@@ -1,0 +1,530 @@
+import 'package:cgg_api/generated/exports.dart';
+import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/ui/app.dart';
+import 'package:che_gatto_guardi/ui/core/calendar.dart';
+import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../fake_repositories.dart';
+import '../../fake_user_repository.dart';
+
+const phoneSize = Size(390, 1600);
+const desktopSize = Size(1280, 1600);
+const pixelRatio = 1.0;
+const _noonHour = 12;
+const _pastDays = 3;
+const _dogLabel = 'Rex (Mario Rossi)';
+const _secondDogLabel = 'Luna (Mario Rossi)';
+const _secondStopOrder = 2;
+const _noonRange = '12:00–13:00';
+
+class _Texts {
+  const _Texts({
+    required this.locale,
+    required this.day,
+    required this.week,
+    required this.list,
+    required this.next,
+    required this.previous,
+    required this.noAppointments,
+    required this.scheduled,
+    required this.done,
+    required this.markDone,
+    required this.markNoShow,
+    required this.reopen,
+    required this.cancelAppointment,
+    required this.startHint,
+    required this.invoiced,
+    required this.edit,
+    required this.editTitle,
+    required this.newTitle,
+    required this.save,
+    required this.required,
+    required this.noServices,
+    required this.openRoute,
+    required this.dogs,
+    required this.add,
+    required this.newAddress,
+    required this.customersSearch,
+    required this.alreadyAdded,
+    required this.startDate,
+    required this.endDate,
+  });
+
+  final String locale;
+  final String day;
+  final String week;
+  final String list;
+  final String next;
+  final String previous;
+  final String noAppointments;
+  final String scheduled;
+  final String done;
+  final String markDone;
+  final String markNoShow;
+  final String reopen;
+  final String cancelAppointment;
+  final String startHint;
+  final String invoiced;
+  final String edit;
+  final String editTitle;
+  final String newTitle;
+  final String save;
+  final String required;
+  final String noServices;
+  final String openRoute;
+  final String dogs;
+  final String add;
+  final String newAddress;
+  final String customersSearch;
+  final String alreadyAdded;
+  final String startDate;
+  final String endDate;
+}
+
+const _english = _Texts(
+  locale: 'en',
+  day: 'Day',
+  week: 'Week',
+  list: 'List',
+  next: 'Next',
+  previous: 'Previous',
+  noAppointments: 'No appointments',
+  scheduled: 'Scheduled',
+  done: 'Done',
+  markDone: 'Mark as done',
+  markNoShow: 'Mark as no-show',
+  reopen: 'Reopen',
+  cancelAppointment: 'Cancel appointment',
+  startHint: 'Available once the appointment has started',
+  invoiced: 'This appointment is already invoiced and cannot be reopened',
+  edit: 'Edit',
+  editTitle: 'Edit appointment',
+  newTitle: 'New appointment',
+  save: 'Save',
+  required: 'Required',
+  noServices: 'No services yet: create one in the Services tab first',
+  openRoute: 'Open route',
+  dogs: 'Dogs',
+  add: 'Add',
+  newAddress: 'New address',
+  customersSearch: 'Search customers',
+  alreadyAdded: 'Already added',
+  startDate: 'Start date',
+  endDate: 'End date',
+);
+
+const _italian = _Texts(
+  locale: 'it',
+  day: 'Giorno',
+  week: 'Settimana',
+  list: 'Elenco',
+  next: 'Successivo',
+  previous: 'Precedente',
+  noAppointments: 'Nessun appuntamento',
+  scheduled: 'Programmato',
+  done: 'Completato',
+  markDone: 'Segna come completato',
+  markNoShow: 'Segna come non presentato',
+  reopen: 'Riapri',
+  cancelAppointment: 'Annulla appuntamento',
+  startHint: "Disponibile dopo l'inizio dell'appuntamento",
+  invoiced: 'Appuntamento già fatturato: non può essere riaperto',
+  edit: 'Modifica',
+  editTitle: 'Modifica appuntamento',
+  newTitle: 'Nuovo appuntamento',
+  save: 'Salva',
+  required: 'Obbligatorio',
+  noServices: 'Nessun servizio: crea prima un servizio nella sezione Servizi',
+  openRoute: 'Apri percorso',
+  dogs: 'Cani',
+  add: 'Aggiungi',
+  newAddress: 'Nuovo indirizzo',
+  customersSearch: 'Cerca clienti',
+  alreadyAdded: 'Già aggiunto',
+  startDate: 'Data inizio',
+  endDate: 'Data fine',
+);
+
+class _Variant {
+  const _Variant(this.name, this.size, this.texts);
+
+  final String name;
+  final Size size;
+  final _Texts texts;
+}
+
+const _variants = [
+  _Variant('phone italian', phoneSize, _italian),
+  _Variant('phone english', phoneSize, _english),
+  _Variant('desktop italian', desktopSize, _italian),
+  _Variant('desktop english', desktopSize, _english),
+];
+
+DateTime _noonOf(DateTime day) =>
+    dayStart(day).add(const Duration(hours: _noonHour));
+
+Future<FakeRepositories> _pumpApp(
+  WidgetTester tester,
+  _Variant variant, {
+  List<Appointment> appointments = const [],
+}) async {
+  tester.view.physicalSize = variant.size;
+  tester.view.devicePixelRatio = pixelRatio;
+  tester.platformDispatcher.localesTestValue = [Locale(variant.texts.locale)];
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+  final fakes = FakeRepositories();
+  fakes.appointments.appointments = appointments;
+  final shell = ShellViewModel(fakes.users);
+  await shell.load();
+  await tester.pumpWidget(
+    App(shellViewModel: shell, repositories: fakes.repositories),
+  );
+  await tester.pumpAndSettle();
+  return fakes;
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final today = dayStart(DateTime.now());
+  final yesterday = addDays(today, -1);
+  final tomorrow = addDays(today, 1);
+
+  for (final variant in _variants) {
+    final texts = variant.texts;
+    group(variant.name, () {
+      testWidgets('day view shows the appointments of the day', (tester) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: const [secondStop, firstStop],
+            ),
+            buildAppointment(id: 'other-day', startAt: _noonOf(tomorrow)),
+          ],
+        );
+
+        expect(find.text('$_noonRange · Walk'), findsOneWidget);
+        expect(find.text(_dogLabel), findsOneWidget);
+        expect(find.text(_secondDogLabel), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text(_dogLabel)).dy,
+          lessThan(tester.getTopLeft(find.text(_secondDogLabel)).dy),
+        );
+        expect(find.text(fakeUserName), findsWidgets);
+        expect(find.text(texts.scheduled), findsOneWidget);
+        expect(find.text(texts.day), findsOneWidget);
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+      });
+
+      testWidgets('day view navigation moves to another day', (tester) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [buildAppointment(startAt: _noonOf(tomorrow))],
+        );
+        expect(find.text(texts.noAppointments), findsOneWidget);
+
+        await _tap(tester, find.byTooltip(texts.next));
+
+        expect(find.text('$_noonRange · Walk'), findsOneWidget);
+
+        await _tap(tester, find.byTooltip(texts.previous));
+
+        expect(find.text(texts.noAppointments), findsOneWidget);
+      });
+
+      testWidgets('week view shows the range and the appointments', (
+        tester,
+      ) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [buildAppointment(startAt: _noonOf(today))],
+        );
+
+        await _tap(tester, find.text(texts.week));
+
+        final first = weekStart(today);
+        final format = DateFormat.yMd(texts.locale);
+        expect(
+          find.text(
+            '${format.format(first)}–${format.format(addDays(first, daysPerWeek - 1))}',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('$_noonRange · Walk'), findsOneWidget);
+      });
+
+      testWidgets('list view defaults to the appointments to be marked', (
+        tester,
+      ) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              id: 'ended',
+              startAt: _noonOf(addDays(today, -_pastDays)),
+              dogs: const [secondStop],
+            ),
+            buildAppointment(
+              id: 'upcoming',
+              startAt: _noonOf(addDays(today, _pastDays)),
+            ),
+          ],
+        );
+
+        await _tap(tester, find.text(texts.list));
+
+        expect(find.text(_secondDogLabel), findsOneWidget);
+        expect(find.text(_dogLabel), findsNothing);
+      });
+
+      testWidgets('an empty agenda says so', (tester) async {
+        await _pumpApp(tester, variant);
+
+        expect(find.text(texts.noAppointments), findsOneWidget);
+      });
+
+      testWidgets('a failing load shows the error with a retry', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        fakes.appointments.listFailure = ApiFailure.network;
+
+        await _tap(tester, find.text(texts.week));
+
+        expect(find.byType(FilledButton), findsOneWidget);
+        expect(find.text(texts.noAppointments), findsNothing);
+      });
+
+      testWidgets('detail before the start disables done and no-show', (
+        tester,
+      ) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [buildAppointment(startAt: _noonOf(tomorrow))],
+        );
+        await _tap(tester, find.byTooltip(texts.next));
+
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        expect(find.text(texts.openRoute), findsOneWidget);
+        expect(find.text(_dogLabel), findsOneWidget);
+        expect(find.textContaining('Via Roma 1'), findsOneWidget);
+        expect(find.text(texts.startHint), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, texts.markDone),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.widgetWithText(OutlinedButton, texts.markNoShow),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(find.text(texts.cancelAppointment), findsOneWidget);
+        expect(find.text(texts.reopen), findsNothing);
+        expect(find.byTooltip(texts.edit), findsOneWidget);
+      });
+
+      testWidgets('detail after the start marks the appointment done', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          appointments: [buildAppointment(startAt: _noonOf(yesterday))],
+        );
+        await _tap(tester, find.byTooltip(texts.previous));
+        await _tap(tester, find.text('$_noonRange · Walk'));
+        expect(find.text(texts.startHint), findsNothing);
+
+        await _tap(tester, find.text(texts.markDone));
+
+        expect(fakes.appointments.doneIds, ['appointment-1']);
+        expect(find.text(texts.done), findsOneWidget);
+        expect(find.text(texts.reopen), findsOneWidget);
+        expect(find.text(texts.markDone), findsNothing);
+        expect(find.byTooltip(texts.edit), findsNothing);
+      });
+
+      testWidgets(
+        'a done appointment offers reopen and reports an invoiced one',
+        (tester) async {
+          final fakes = await _pumpApp(
+            tester,
+            variant,
+            appointments: [
+              buildAppointment(
+                startAt: _noonOf(today),
+                status: AppointmentStatus.done,
+              ),
+            ],
+          );
+          await _tap(tester, find.text('$_noonRange · Walk'));
+          expect(find.text(texts.reopen), findsOneWidget);
+          fakes.appointments.failure = ApiFailure.conflict;
+
+          await _tap(tester, find.text(texts.reopen));
+
+          expect(find.text(texts.invoiced), findsOneWidget);
+          expect(find.text(texts.done), findsOneWidget);
+        },
+      );
+
+      testWidgets('cancelling asks for confirmation', (tester) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          appointments: [buildAppointment(startAt: _noonOf(today))],
+        );
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        await _tap(tester, find.text(texts.cancelAppointment));
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(fakes.appointments.cancelled, isEmpty);
+
+        await _tap(
+          tester,
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(texts.cancelAppointment),
+          ),
+        );
+
+        expect(fakes.appointments.cancelled, ['appointment-1']);
+      });
+
+      testWidgets('the editor is filled from the appointment and saves it', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: const [firstStop, secondStop],
+            ),
+          ],
+        );
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        await _tap(tester, find.byTooltip(texts.edit));
+
+        expect(find.text(texts.editTitle), findsOneWidget);
+        expect(find.text(_dogLabel), findsOneWidget);
+        expect(find.text(_secondDogLabel), findsOneWidget);
+        expect(find.text('20.00'), findsOneWidget);
+        expect(find.text('3.00'), findsOneWidget);
+
+        await _tap(tester, find.text(texts.save));
+
+        final input = fakes.appointments.updated.single;
+        expect(fakes.appointments.updatedIds, ['appointment-1']);
+        expect(input.dogs[0].addressId, defaultAddress.id);
+        expect(input.dogs[1].addressId, otherAddress.id);
+        expect(input.dogs[0].newAddress, isNull);
+        expect(input.dogs[1].stopOrder, _secondStopOrder);
+        expect(find.text(texts.editTitle), findsNothing);
+        expect(find.text(texts.openRoute), findsOneWidget);
+      });
+
+      testWidgets('a new appointment requires the times', (tester) async {
+        final fakes = await _pumpApp(tester, variant);
+
+        await _tap(tester, find.byType(FloatingActionButton));
+        expect(find.text(texts.newTitle), findsOneWidget);
+        await _tap(tester, find.text(texts.save));
+
+        expect(find.text(texts.required), findsWidgets);
+        expect(fakes.appointments.created, isEmpty);
+      });
+
+      testWidgets('the editor shows start and end date fields', (tester) async {
+        await _pumpApp(tester, variant);
+
+        await _tap(tester, find.byType(FloatingActionButton));
+
+        expect(find.text(texts.startDate), findsOneWidget);
+        expect(find.text(texts.endDate), findsOneWidget);
+      });
+
+      testWidgets('the editor without services shows a hint and cannot save', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        fakes.services.services = [];
+
+        await _tap(tester, find.byType(FloatingActionButton));
+
+        expect(find.text(texts.noServices), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, texts.save),
+              )
+              .onPressed,
+          isNull,
+        );
+      });
+
+      testWidgets('a dog is added through the picker without duplicates', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+
+        await _tap(tester, find.text(texts.add));
+        expect(find.text(texts.customersSearch), findsOneWidget);
+        await _tap(tester, find.text('Mario Rossi'));
+        await _tap(tester, find.text('Rex'));
+
+        expect(find.text(_dogLabel), findsOneWidget);
+        expect(find.textContaining('Via Roma 1'), findsOneWidget);
+
+        await _tap(tester, find.text(texts.add));
+        await _tap(tester, find.text('Mario Rossi'));
+        expect(find.text(texts.alreadyAdded), findsOneWidget);
+        await _tap(tester, find.text('Luna'));
+
+        expect(find.text(_secondDogLabel), findsOneWidget);
+        expect(find.text(_dogLabel), findsOneWidget);
+      });
+
+      testWidgets('the address selector offers the new address entry', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.add));
+        await _tap(tester, find.text('Mario Rossi'));
+        await _tap(tester, find.text('Rex'));
+
+        await _tap(tester, find.textContaining('Via Roma 1'));
+
+        expect(find.text('Office: Via Po 2, Torino'), findsOneWidget);
+        expect(find.text(texts.newAddress), findsOneWidget);
+      });
+    });
+  }
+}

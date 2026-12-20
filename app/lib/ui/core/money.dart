@@ -30,6 +30,9 @@ int? parseAmountMinor(String text) {
   return major * minorUnitsPerMajor + int.parse(fraction);
 }
 
+String formatAmountInput(int amountMinor) =>
+    (amountMinor / minorUnitsPerMajor).toStringAsFixed(maxFractionDigits);
+
 String formatApiDate(DateTime date) => _dateFormat.format(date);
 
 String formatDisplayDate(String locale, String apiDate) =>

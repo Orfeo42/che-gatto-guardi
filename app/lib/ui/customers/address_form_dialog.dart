@@ -10,17 +10,20 @@ import '../core/validators.dart';
 Future<CustomerAddressInput?> showAddressForm(
   BuildContext context, {
   CustomerAddress? address,
+  bool askDefault = true,
 }) {
   return showDialog<CustomerAddressInput>(
     context: context,
-    builder: (context) => _AddressFormDialog(address: address),
+    builder: (context) =>
+        _AddressFormDialog(address: address, askDefault: askDefault),
   );
 }
 
 class _AddressFormDialog extends StatefulWidget {
-  const _AddressFormDialog({required this.address});
+  const _AddressFormDialog({required this.address, required this.askDefault});
 
   final CustomerAddress? address;
+  final bool askDefault;
 
   @override
   State<_AddressFormDialog> createState() => _AddressFormDialogState();
@@ -89,14 +92,15 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
           decoration: InputDecoration(labelText: l10n.fieldNotes),
           validator: (value) => validateOptional(l10n, value, maxNotesLength),
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.makeDefault),
-          value: _isDefault,
-          onChanged: wasDefault
-              ? null
-              : (value) => setState(() => _isDefault = value),
-        ),
+        if (widget.askDefault)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.makeDefault),
+            value: _isDefault,
+            onChanged: wasDefault
+                ? null
+                : (value) => setState(() => _isDefault = value),
+          ),
       ],
     );
   }

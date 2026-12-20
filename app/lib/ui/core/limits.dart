@@ -8,3 +8,6 @@ const int maxPhotoMebibytes = 5;
 const int maxPhotoBytes = maxPhotoMebibytes * bytesPerMebibyte;
 const double photoMaxDimension = 1600;
 const int photoQuality = 85;
+const int datePickerYearsBack = 5;
+const int datePickerYearsAhead = 5;
+const Duration searchDebounce = Duration(milliseconds: 300);

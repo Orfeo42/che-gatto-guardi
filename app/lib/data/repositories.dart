@@ -1,8 +1,10 @@
 import 'address_repository.dart';
+import 'appointment_repository.dart';
 import 'customer_repository.dart';
 import 'dog_repository.dart';
 import 'price_repository.dart';
 import 'service_repository.dart';
+import 'user_repository.dart';
 
 class Repositories {
   const Repositories({
@@ -11,6 +13,8 @@ class Repositories {
     required this.dogs,
     required this.services,
     required this.prices,
+    required this.appointments,
+    required this.users,
   });
 
   final CustomerRepository customers;
@@ -18,4 +22,6 @@ class Repositories {
   final DogRepository dogs;
   final ServiceRepository services;
   final PriceRepository prices;
+  final AppointmentRepository appointments;
+  final UserRepository users;
 }

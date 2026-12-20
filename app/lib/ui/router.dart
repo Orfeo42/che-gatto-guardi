@@ -2,6 +2,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories.dart';
+import 'agenda/agenda_paths.dart';
+import 'agenda/agenda_screen.dart';
+import 'agenda/appointment_detail_screen.dart';
+import 'agenda/appointment_editor_screen.dart';
 import 'customers/customer_detail_screen.dart';
 import 'customers/customer_list_screen.dart';
 import 'destination.dart';
@@ -30,6 +34,11 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                 GoRoute(
                   path: destination.path,
                   builder: (context, state) => switch (destination) {
+                    Destination.agenda => AgendaScreen(
+                      appointments: repositories.appointments,
+                      services: repositories.services,
+                      users: repositories.users,
+                    ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
                     ),
@@ -39,6 +48,53 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                     _ => PlaceholderPage(destination: destination),
                   },
                   routes: [
+                    if (destination == Destination.agenda) ...[
+                      GoRoute(
+                        path: newSegment,
+                        builder: (context, state) => AppointmentEditorScreen(
+                          appointmentId: null,
+                          appointments: repositories.appointments,
+                          services: repositories.services,
+                          users: repositories.users,
+                          addresses: repositories.addresses,
+                          customers: repositories.customers,
+                          dogs: repositories.dogs,
+                        ),
+                      ),
+                      GoRoute(
+                        path: ':$appointmentIdParameter',
+                        builder: (context, state) {
+                          final appointmentId =
+                              state.pathParameters[appointmentIdParameter]!;
+                          return AppointmentDetailScreen(
+                            key: ValueKey(appointmentId),
+                            appointmentId: appointmentId,
+                            appointments: repositories.appointments,
+                            services: repositories.services,
+                            users: repositories.users,
+                          );
+                        },
+                        routes: [
+                          GoRoute(
+                            path: editSegment,
+                            builder: (context, state) {
+                              final appointmentId =
+                                  state.pathParameters[appointmentIdParameter]!;
+                              return AppointmentEditorScreen(
+                                key: ValueKey(appointmentId),
+                                appointmentId: appointmentId,
+                                appointments: repositories.appointments,
+                                services: repositories.services,
+                                users: repositories.users,
+                                addresses: repositories.addresses,
+                                customers: repositories.customers,
+                                dogs: repositories.dogs,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
                     if (destination == Destination.customers)
                       GoRoute(
                         path: ':$customerIdParameter',

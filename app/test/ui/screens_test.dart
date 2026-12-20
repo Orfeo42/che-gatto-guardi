@@ -1,5 +1,5 @@
 import 'package:che_gatto_guardi/ui/app.dart';
-import 'package:che_gatto_guardi/ui/customers/customer_list_screen.dart';
+import 'package:che_gatto_guardi/ui/core/limits.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
