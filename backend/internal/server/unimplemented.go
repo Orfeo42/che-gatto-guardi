@@ -10,6 +10,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -23,6 +24,7 @@ type fallback struct {
 
 type (
 	usersHandlers        = users.Handlers
+	settingsHandlers     = settings.Handlers
 	customersHandlers    = customers.Handlers
 	servicesHandlers     = services.Handlers
 	pricesHandlers       = prices.Handlers
@@ -32,6 +34,7 @@ type (
 
 type handlers struct {
 	*usersHandlers
+	*settingsHandlers
 	*customersHandlers
 	*servicesHandlers
 	*pricesHandlers

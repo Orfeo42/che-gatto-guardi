@@ -21,6 +21,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -33,6 +34,7 @@ const (
 
 type Handlers struct {
 	Users        *users.Handlers
+	Settings     *settings.Handlers
 	Customers    *customers.Handlers
 	Services     *services.Handlers
 	Prices       *prices.Handlers
@@ -48,6 +50,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 	strict := api.NewStrictHandlerWithOptions(handlers{
 		usersHandlers:        domain.Users,
+		settingsHandlers:     domain.Settings,
 		customersHandlers:    domain.Customers,
 		dogsHandlers:         domain.Dogs,
 		servicesHandlers:     domain.Services,
