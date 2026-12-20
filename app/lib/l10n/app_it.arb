@@ -204,6 +204,7 @@
   "invoiceGenerate": "Genera",
   "invoiceGenerateInvalid": "Impossibile generare: non c'è nulla da fatturare nel periodo, manca un prezzo o una valuta non corrisponde",
   "invoiceGenerateConflict": "Alcuni appuntamenti sono stati fatturati nel frattempo: riprova",
+  "invoiceRangeInverted": "La data di fine è prima della data di inizio",
   "invoiceUpdateInvalid": "Lo sconto supera l'importo a cui si applica, oppure è indicato un motivo senza sconto",
   "invoiceNotDraft": "Solo una bozza può essere modificata: ricarica la fattura",
   "invoiceStatusDraft": "Bozza",

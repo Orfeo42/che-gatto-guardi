@@ -42,17 +42,26 @@ class InvoiceDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     notifyListeners();
     try {
       final invoice = await _invoices.get(invoiceId);
-      final customer = await _customers.get(invoice.customerId);
-      final names = <String, String>{};
-      for (final row in invoice.rows) {
-        if (!_dogNames.containsKey(row.dogId) &&
-            !names.containsKey(row.dogId)) {
-          names[row.dogId] = (await _dogs.get(row.dogId)).name;
-        }
-      }
+      final missingDogIds = {
+        for (final row in invoice.rows)
+          if (!_dogNames.containsKey(row.dogId)) row.dogId,
+      };
+      final dogNames = <String, String>{};
+      var customerName = invoice.customerId;
+      await Future.wait([
+        _customers
+            .get(invoice.customerId)
+            .then((customer) => customerName = customer.name)
+            .catchError((Object _) => customerName),
+        for (final dogId in missingDogIds)
+          _dogs
+              .get(dogId)
+              .then((dog) => dogNames[dogId] = dog.name)
+              .catchError((Object _) => dogId),
+      ]);
       _invoice = invoice;
-      _customerName = customer.name;
-      _dogNames.addAll(names);
+      _customerName = customerName;
+      _dogNames.addAll(dogNames);
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
       _failure = error.failure;

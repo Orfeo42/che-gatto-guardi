@@ -101,14 +101,15 @@ void main() {
     expect(viewModel.failure, ApiFailure.network);
   });
 
-  test('a failing customer lookup is an error', () async {
+  test('a failing customer lookup keeps the list with the id', () async {
     invoices.invoices = [buildInvoice()];
     customers.failure = ApiFailure.server;
 
     await viewModel.load();
 
-    expect(viewModel.status, LoadStatus.error);
-    expect(viewModel.failure, ApiFailure.server);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.invoices, hasLength(1));
+    expect(viewModel.customerName(customerId), customerId);
   });
 
   test('a failing reload keeps the data and reports the failure', () async {

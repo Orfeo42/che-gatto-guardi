@@ -58,14 +58,19 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
         customerId: _customerFilter?.id,
         status: _statusFilter,
       );
+      final missingIds = {
+        for (final invoice in invoices)
+          if (!_customerNames.containsKey(invoice.customerId))
+            invoice.customerId,
+      };
       final names = <String, String>{};
-      for (final invoice in invoices) {
-        final customerId = invoice.customerId;
-        if (!_customerNames.containsKey(customerId) &&
-            !names.containsKey(customerId)) {
-          names[customerId] = (await _customers.get(customerId)).name;
-        }
-      }
+      await Future.wait([
+        for (final customerId in missingIds)
+          _customers
+              .get(customerId)
+              .then((customer) => names[customerId] = customer.name)
+              .catchError((Object _) => customerId),
+      ]);
       if (generation != _generation) {
         return;
       }

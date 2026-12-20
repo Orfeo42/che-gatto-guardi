@@ -37,8 +37,9 @@ class InvoiceGenerateViewModel extends ChangeNotifier with SafeChangeNotifier {
   DateTime get periodTo =>
       _mode == PeriodMode.month ? monthEnd(_month) : _rangeTo;
 
-  bool get canGenerate =>
-      _customer != null && !_generating && !periodTo.isBefore(periodFrom);
+  bool get periodInverted => periodTo.isBefore(periodFrom);
+
+  bool get canGenerate => _customer != null && !_generating && !periodInverted;
 
   void setCustomer(Customer customer) {
     _customer = customer;

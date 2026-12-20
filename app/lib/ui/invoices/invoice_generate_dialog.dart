@@ -178,6 +178,15 @@ class _InvoiceGenerateDialogState extends State<_InvoiceGenerateDialog> {
                       ),
                     ],
                   ),
+                if (_viewModel.periodInverted) ...[
+                  const SizedBox(height: gap),
+                  Text(
+                    l10n.invoiceRangeInverted,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
                 if (error != null) ...[
                   const SizedBox(height: gap),
                   Text(

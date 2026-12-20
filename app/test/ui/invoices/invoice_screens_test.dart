@@ -22,6 +22,9 @@ const _rowDiscountInput = '3';
 const _rowDiscountMinor = 300;
 const _reason = 'loyal customer';
 const _problemDetail = 'nothing to bill';
+const _earlyDay = '2';
+const _lateDay = '28';
+const _okLabel = 'OK';
 const _novemberFrom = '2026-11-01';
 const _novemberTo = '2026-11-30';
 const _octoberFrom = '2026-10-01';
@@ -58,6 +61,13 @@ class _Texts {
     required this.unitHour,
     required this.listPrice,
     required this.fixedPrice,
+    required this.quantity,
+    required this.rangeFrom,
+    required this.rangeTo,
+    required this.rangeInverted,
+    required this.notDraft,
+    required this.kindAmount,
+    required this.periodRange,
   });
 
   final String locale;
@@ -89,6 +99,13 @@ class _Texts {
   final String unitHour;
   final String listPrice;
   final String fixedPrice;
+  final String quantity;
+  final String rangeFrom;
+  final String rangeTo;
+  final String rangeInverted;
+  final String notDraft;
+  final String kindAmount;
+  final String periodRange;
 }
 
 const _english = _Texts(
@@ -121,6 +138,13 @@ const _english = _Texts(
   unitHour: 'Hour',
   listPrice: 'Price list',
   fixedPrice: 'Fixed price',
+  quantity: '1.25',
+  rangeFrom: 'From',
+  rangeTo: 'To',
+  rangeInverted: 'The end date is before the start date',
+  notDraft: 'Only a draft can be changed: reload the invoice',
+  kindAmount: 'Amount',
+  periodRange: 'Custom range',
 );
 
 const _italian = _Texts(
@@ -153,6 +177,13 @@ const _italian = _Texts(
   unitHour: 'Ora',
   listPrice: 'Listino',
   fixedPrice: 'Prezzo fisso',
+  quantity: '1,25',
+  rangeFrom: 'Dal',
+  rangeTo: 'Al',
+  rangeInverted: 'La data di fine è prima della data di inizio',
+  notDraft: 'Solo una bozza può essere modificata: ricarica la fattura',
+  kindAmount: 'Importo',
+  periodRange: 'Intervallo',
 );
 
 class _Variant {
@@ -388,7 +419,7 @@ void main() {
         expect(find.text('Walk'), findsNWidgets(2));
         expect(find.textContaining(dogOne.name), findsOneWidget);
         expect(find.textContaining(dogWithoutPhoto.name), findsOneWidget);
-        expect(find.textContaining('1.25'), findsNWidgets(2));
+        expect(find.textContaining(texts.quantity), findsNWidgets(2));
         expect(find.textContaining(texts.unitHour), findsNWidgets(2));
         expect(find.text(texts.fixedPrice), findsOneWidget);
         expect(find.text(texts.listPrice), findsOneWidget);
@@ -533,6 +564,84 @@ void main() {
 
         expect(find.text(texts.reasonNeedsDiscount), findsOneWidget);
         expect(fakes.invoices.updated, isEmpty);
+      });
+
+      testWidgets('switching the discount kind clears the typed value', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant, invoices: [buildInvoice()]);
+        await _openDetail(tester, customerOne.name);
+        await _tap(
+          tester,
+          find.widgetWithText(OutlinedButton, texts.globalDiscount),
+        );
+        await _tap(
+          tester,
+          _inDialog(find.byType(DropdownButtonFormField<DiscountKind>)),
+        );
+        await _tap(tester, find.text(texts.percent).last);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, texts.percentField),
+          _percentInput,
+        );
+
+        await _tap(
+          tester,
+          _inDialog(find.byType(DropdownButtonFormField<DiscountKind>)),
+        );
+        await _tap(tester, find.text(texts.kindAmount).last);
+
+        final value = tester.widget<TextFormField>(
+          _inDialog(find.byType(TextFormField)).first,
+        );
+        expect(value.controller!.text, isEmpty);
+      });
+
+      testWidgets('an end date before the start date is explained', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.chooseCustomer));
+        await _tap(tester, _inDialog(find.text(customerOne.name)));
+        await _tap(tester, find.text(texts.periodRange));
+        expect(find.text(texts.rangeInverted), findsNothing);
+
+        await _tap(tester, find.textContaining(texts.rangeFrom));
+        await _tap(tester, find.text(_lateDay).last);
+        await _tap(tester, find.text(_okLabel));
+        await _tap(tester, find.textContaining(texts.rangeTo));
+        await _tap(tester, find.text(_earlyDay).last);
+        await _tap(tester, find.text(_okLabel));
+
+        expect(find.text(texts.rangeInverted), findsOneWidget);
+        expect(
+          _enabled(tester, find.widgetWithText(FilledButton, texts.generate)),
+          isFalse,
+        );
+      });
+
+      testWidgets('a conflict reloads the invoice and keeps the message', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          invoices: [buildInvoice()],
+        );
+        await _openDetail(tester, customerOne.name);
+        fakes.invoices.invoices = [buildInvoice(status: InvoiceStatus.sent)];
+        fakes.invoices.writeFailure = ApiFailure.conflict;
+
+        await _tap(tester, find.widgetWithText(FilledButton, texts.send));
+        await _tap(
+          tester,
+          _inDialog(find.widgetWithText(FilledButton, texts.send)),
+        );
+
+        expect(find.text(texts.notDraft), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, texts.pay), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, texts.send), findsNothing);
       });
 
       testWidgets('sending a draft leaves only the pay action', (tester) async {

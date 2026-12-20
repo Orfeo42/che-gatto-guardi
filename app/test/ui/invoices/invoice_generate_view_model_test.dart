@@ -67,6 +67,18 @@ void main() {
     expect(viewModel.canGenerate, isFalse);
   });
 
+  test('an inverted custom range is reported', () {
+    expect(viewModel.periodInverted, isFalse);
+
+    viewModel.setMode(PeriodMode.range);
+    viewModel.setRangeFrom(DateTime(2026, 12, 10));
+    viewModel.setRangeTo(DateTime(2026, 12, 9));
+    expect(viewModel.periodInverted, isTrue);
+
+    viewModel.setRangeTo(DateTime(2026, 12, 10));
+    expect(viewModel.periodInverted, isFalse);
+  });
+
   test('generate sends the customer and the month dates', () async {
     viewModel.setCustomer(customerOne);
 

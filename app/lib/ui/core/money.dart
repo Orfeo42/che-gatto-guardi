@@ -44,3 +44,14 @@ String formatPercent(String locale, int basisPoints) =>
       locale: locale,
       decimalDigits: maxFractionDigits,
     ).format(basisPoints / basisPointsPerUnit);
+
+String formatQuantity(String locale, String quantity) {
+  final parsed = double.tryParse(quantity);
+  if (parsed == null) {
+    return quantity;
+  }
+  return (NumberFormat.decimalPattern(locale)
+        ..minimumFractionDigits = 0
+        ..maximumFractionDigits = maxFractionDigits)
+      .format(parsed);
+}

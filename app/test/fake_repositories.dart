@@ -620,6 +620,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
   Invoice? generateResult;
   ApiFailure? failure;
   ApiFailure? listFailure;
+  ApiFailure? writeFailure;
   String? failureDetail;
   final listCalls = <InvoiceListCall>[];
   final generated = <InvoiceGenerateInput>[];
@@ -632,6 +633,12 @@ class FakeInvoiceRepository implements InvoiceRepository {
   void _check() {
     if (failure != null) {
       throw ApiException(failure!, detail: failureDetail);
+    }
+  }
+
+  void _checkWrite() {
+    if (writeFailure != null) {
+      throw ApiException(writeFailure!);
     }
   }
 
@@ -689,6 +696,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   @override
   Future<Invoice> update(String id, InvoiceUpdateInput input) async {
+    _checkWrite();
     final invoice = _find(id);
     updated.add(input);
     return invoice;
@@ -696,6 +704,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   @override
   Future<Invoice> send(String id) async {
+    _checkWrite();
     final invoice = _find(id);
     sentIds.add(id);
     return _replace(
@@ -710,6 +719,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   @override
   Future<Invoice> pay(String id) async {
+    _checkWrite();
     final invoice = _find(id);
     paidIds.add(id);
     return _replace(
@@ -724,6 +734,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   @override
   Future<void> delete(String id) async {
+    _checkWrite();
     _find(id);
     deleted.add(id);
     invoices = [
@@ -734,6 +745,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   @override
   Future<Invoice> deleteRow(String id, String rowId) async {
+    _checkWrite();
     final invoice = _find(id);
     removedRows.add(rowId);
     return _replace(

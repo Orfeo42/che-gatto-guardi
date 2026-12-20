@@ -60,14 +60,26 @@ void main() {
     expect(viewModel.failure, ApiFailure.notFound);
   });
 
-  test('a failing lookup is an error', () async {
+  test('a failing dog lookup keeps the invoice with the id', () async {
     invoices.invoices = [buildInvoice()];
     dogs.failure = ApiFailure.network;
 
     await viewModel.load();
 
-    expect(viewModel.status, LoadStatus.error);
-    expect(viewModel.failure, ApiFailure.network);
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.customerName, customerOne.name);
+    expect(viewModel.dogName(dogId), dogId);
+  });
+
+  test('a failing customer lookup keeps the invoice with the id', () async {
+    invoices.invoices = [buildInvoice()];
+    customers.failure = ApiFailure.network;
+
+    await viewModel.load();
+
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.customerName, customerId);
+    expect(viewModel.dogName(dogId), dogOne.name);
   });
 
   group('actions per status', () {

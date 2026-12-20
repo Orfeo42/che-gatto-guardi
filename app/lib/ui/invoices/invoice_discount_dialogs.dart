@@ -169,7 +169,13 @@ class _GlobalDiscountDialogState extends State<_GlobalDiscountDialog> {
               child: Text(l10n.invoiceDiscountKindAmount),
             ),
           ],
-          onChanged: (value) => setState(() => _kind = value ?? _kind),
+          onChanged: (value) => setState(() {
+            final kind = value ?? _kind;
+            if (kind != _kind) {
+              _value.clear();
+            }
+            _kind = kind;
+          }),
         ),
         if (_kind != DiscountKind.none)
           TextFormField(

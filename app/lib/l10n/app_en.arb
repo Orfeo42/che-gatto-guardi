@@ -131,6 +131,7 @@
   "invoiceGenerate": "Generate",
   "invoiceGenerateInvalid": "Nothing to generate: there is nothing to bill in this period, a price is missing or a currency does not match",
   "invoiceGenerateConflict": "Some appointments were billed in the meantime: try again",
+  "invoiceRangeInverted": "The end date is before the start date",
   "invoiceUpdateInvalid": "The discount is larger than the amount it applies to, or a reason was given without a discount",
   "invoiceNotDraft": "Only a draft can be changed: reload the invoice",
   "invoiceStatusDraft": "Draft",

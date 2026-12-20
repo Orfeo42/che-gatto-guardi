@@ -78,6 +78,9 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               conflictMessage ?? AppLocalizations.of(context).invoiceNotDraft,
         );
       }
+      if (error.failure == ApiFailure.conflict) {
+        await _viewModel.load();
+      }
       return false;
     }
   }
@@ -303,7 +306,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           ),
           Text(
             l10n.invoiceRowQuantity(
-              row.qty.value,
+              formatQuantity(locale, row.qty.value),
               row.unit.label(l10n),
               formatMoney(locale, row.unitPrice),
             ),
