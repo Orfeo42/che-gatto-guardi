@@ -77,7 +77,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
       await _open(customer.id);
     } on ApiException catch (error) {
       if (mounted) {
-        showFailure(context, error.failure);
+        showFailure(context, error.failure, code: error.code);
       }
     }
   }

@@ -125,6 +125,7 @@ func TestCreateDogPriceUnknownParents(t *testing.T) {
 		})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown service", func(t *testing.T) {
@@ -134,6 +135,7 @@ func TestCreateDogPriceUnknownParents(t *testing.T) {
 		})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -148,6 +150,7 @@ func TestCreateDogPriceDuplicate(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
 }
 
 func TestCreateDogPriceOtherCurrency(t *testing.T) {
@@ -160,6 +163,7 @@ func TestCreateDogPriceOtherCurrency(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrInvalid)
+	require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
 }
 
 func TestDeleteDogPrice(t *testing.T) {
@@ -182,12 +186,14 @@ func TestDeleteDogPriceNotFound(t *testing.T) {
 		_, err := e.handlers.DeleteDogPrice(t.Context(), api.DeleteDogPriceRequestObject{DogId: dogID, PriceId: uuid.New()})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("price of another dog", func(t *testing.T) {
 		_, err := e.handlers.DeleteDogPrice(t.Context(), api.DeleteDogPriceRequestObject{DogId: otherDogID, PriceId: created.Id})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -227,6 +233,7 @@ func TestListDogPricesUnknownDog(t *testing.T) {
 	_, err := e.handlers.ListDogPrices(t.Context(), api.ListDogPricesRequestObject{DogId: uuid.New(), Params: api.ListDogPricesParams{Limit: &limit, Offset: &offset}})
 
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func forService(items []api.DogPrice, serviceID uuid.UUID) []api.DogPrice {
@@ -238,4 +245,18 @@ func forService(items []api.DogPrice, serviceID uuid.UUID) []api.DogPrice {
 	}
 
 	return out
+}
+
+func TestCreateDogPriceNegativeAmount(t *testing.T) {
+	e := newEnv(t)
+	dogID, serviceID := e.createDog(t), e.createService(t)
+	const negativeAmount = -1
+
+	_, err := e.handlers.CreateDogPrice(t.Context(), api.CreateDogPriceRequestObject{
+		DogId: dogID,
+		Body:  input(serviceID, negativeAmount, currency, day(time.January, 1)),
+	})
+
+	require.ErrorIs(t, err, apperr.ErrInvalid)
+	require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
 }

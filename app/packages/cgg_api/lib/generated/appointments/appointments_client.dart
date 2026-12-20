@@ -141,6 +141,8 @@ abstract class AppointmentsClient {
   }
 
   /// Create an appointment
+  ///
+  /// Error codes: 404 not_found; 422 duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid.
   @POST('/appointments')
   @Headers({'Content-Type': 'application/json'})
   Future<Appointment> createAppointment({
@@ -199,6 +201,8 @@ abstract class AppointmentsClient {
   }
 
   /// Get an appointment
+  ///
+  /// Error codes: 404 not_found.
   @GET('/appointments/{appointment_id}')
   Future<Appointment> getAppointment({
     @Extras()
@@ -266,6 +270,8 @@ abstract class AppointmentsClient {
   }
 
   /// Update an appointment
+  ///
+  /// Error codes: 404 not_found; 409 appointment_not_scheduled; 422 duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid.
   @PUT('/appointments/{appointment_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Appointment> updateAppointment({
@@ -327,6 +333,8 @@ abstract class AppointmentsClient {
   }
 
   /// Cancel an appointment
+  ///
+  /// Error codes: 404 not_found; 409 appointment_not_scheduled.
   @POST('/appointments/{appointment_id}/cancel')
   Future<Appointment> cancelAppointment({
     @Extras()
@@ -386,6 +394,8 @@ abstract class AppointmentsClient {
   }
 
   /// Mark an appointment as done
+  ///
+  /// Error codes: 404 not_found; 409 appointment_not_scheduled, appointment_not_started.
   @POST('/appointments/{appointment_id}/done')
   Future<Appointment> markAppointmentDone({
     @Extras()
@@ -445,6 +455,8 @@ abstract class AppointmentsClient {
   }
 
   /// Reopen a done, cancelled or no-show appointment
+  ///
+  /// Error codes: 404 not_found; 409 appointment_already_scheduled, appointment_invoiced.
   @POST('/appointments/{appointment_id}/reopen')
   Future<Appointment> reopenAppointment({
     @Extras()
@@ -504,6 +516,8 @@ abstract class AppointmentsClient {
   }
 
   /// Mark an appointment as no-show
+  ///
+  /// Error codes: 404 not_found; 409 appointment_not_scheduled, appointment_not_started.
   @POST('/appointments/{appointment_id}/no-show')
   Future<Appointment> markAppointmentNoShow({
     @Extras()

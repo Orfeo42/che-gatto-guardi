@@ -27,20 +27,20 @@ $ProblemCopyWith<Problem> get copyWith => _$ProblemCopyWithImpl<Problem>(this as
 @override
 bool operator ==(Object other) {
   final _this = this as Problem;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Problem&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Problem&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&(identical(other.code, _this.code) || other.code == _this.code)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Problem;
-  return Object.hash(runtimeType,_this.type,_this.title,_this.status,_this.detail,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.type,_this.title,_this.status,_this.detail,_this.code,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as Problem;
-  return 'Problem(type: ${_this.type}, title: ${_this.title}, status: ${_this.status}, detail: ${_this.detail}, additionalProperties: ${_this.additionalProperties})';
+  return 'Problem(type: ${_this.type}, title: ${_this.title}, status: ${_this.status}, detail: ${_this.detail}, code: ${_this.code}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $ProblemCopyWith<$Res>  {
   factory $ProblemCopyWith(Problem value, $Res Function(Problem) _then) = _$ProblemCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String type,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true, fromJson: Problem._read_status, toJson: Problem._write_status) int status,@JsonKey(disallowNullValue: true, includeIfNull: false) String? detail,@JsonKey(readValue: Problem._extras, fromJson: Problem._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String type,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true, fromJson: Problem._read_status, toJson: Problem._write_status) int status,@JsonKey(disallowNullValue: true, includeIfNull: false) String? detail,@JsonKey(disallowNullValue: true, includeIfNull: false, fromJson: Problem._read_code, toJson: Problem._write_code) ProblemCode? code,@JsonKey(readValue: Problem._extras, fromJson: Problem._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,13 +68,14 @@ class _$ProblemCopyWithImpl<$Res>
 
 /// Create a copy of Problem
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? title = null,Object? status = null,Object? detail = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? title = null,Object? status = null,Object? detail = freezed,Object? code = freezed,Object? additionalProperties = null,}) {
   return _then(Problem(
 type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as int,detail: freezed == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
-as String?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as String?,code: freezed == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
+as ProblemCode?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }

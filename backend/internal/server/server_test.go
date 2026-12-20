@@ -205,35 +205,35 @@ func assertErrorMapped(t *testing.T, failure error, status int) {
 
 func TestServerErrorMapping(t *testing.T) {
 	t.Run("not found", func(t *testing.T) {
-		assertErrorMapped(t, apperr.ErrNotFound, http.StatusNotFound)
+		assertErrorMapped(t, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound), http.StatusNotFound)
 	})
 
 	t.Run("conflict", func(t *testing.T) {
-		assertErrorMapped(t, apperr.ErrConflict, http.StatusConflict)
+		assertErrorMapped(t, apperr.With(apperr.ReasonAlreadyExists, apperr.ErrConflict), http.StatusConflict)
 	})
 
 	t.Run("foreign key", func(t *testing.T) {
-		assertErrorMapped(t, apperr.ErrForeignKey, http.StatusConflict)
+		assertErrorMapped(t, apperr.With(apperr.ReasonStillReferenced, apperr.ErrForeignKey), http.StatusConflict)
 	})
 
 	t.Run("invalid", func(t *testing.T) {
-		assertErrorMapped(t, apperr.ErrInvalid, http.StatusUnprocessableEntity)
+		assertErrorMapped(t, fmt.Errorf("check input: %w", apperr.With(apperr.ReasonInvalid, apperr.ErrInvalid)), http.StatusUnprocessableEntity)
 	})
 
 	t.Run("too large", func(t *testing.T) {
-		assertErrorMapped(t, apperr.ErrTooLarge, http.StatusRequestEntityTooLarge)
+		assertErrorMapped(t, apperr.With(apperr.ReasonPayloadTooLarge, apperr.ErrTooLarge), http.StatusRequestEntityTooLarge)
 	})
 
 	t.Run("unsupported media", func(t *testing.T) {
-		assertErrorMapped(t, apperr.ErrUnsupportedMedia, http.StatusUnsupportedMediaType)
+		assertErrorMapped(t, apperr.With(apperr.ReasonUnsupportedMediaType, apperr.ErrUnsupportedMedia), http.StatusUnsupportedMediaType)
 	})
 
 	t.Run("upstream", func(t *testing.T) {
-		assertErrorMapped(t, fmt.Errorf("put object: %w", errors.Join(apperr.ErrUpstream, errUnclassified)), http.StatusBadGateway)
+		assertErrorMapped(t, fmt.Errorf("put object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errUnclassified))), http.StatusBadGateway)
 	})
 
 	t.Run("wrapped classified error", func(t *testing.T) {
-		assertErrorMapped(t, fmt.Errorf("get user: %w", apperr.ErrNotFound), http.StatusNotFound)
+		assertErrorMapped(t, fmt.Errorf("get user: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)), http.StatusNotFound)
 	})
 
 	t.Run("unclassified error", func(t *testing.T) {
@@ -618,5 +618,129 @@ func TestServerBodyLimit(t *testing.T) {
 
 		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+}
+
+func problemCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+
+	var body struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+
+	return body.Code
+}
+
+func TestServerWritesReasonCodes(t *testing.T) {
+	assertCode := func(t *testing.T, failure error, status int, code string) {
+		t.Helper()
+
+		rec := do(t, newHandler(t, newFailingDB(failure), uuid.New()), http.MethodGet, "/api/v1/me", nil)
+
+		assert.Equal(t, status, rec.Code)
+		assert.Equal(t, code, problemCode(t, rec))
+	}
+
+	t.Run("not found carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound), http.StatusNotFound, "not_found")
+	})
+
+	t.Run("conflict carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonInvoiceNotDraft, apperr.ErrConflict), http.StatusConflict, "invoice_not_draft")
+	})
+
+	t.Run("foreign key carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonStillReferenced, apperr.ErrForeignKey), http.StatusConflict, "still_referenced")
+	})
+
+	t.Run("invalid carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid), http.StatusUnprocessableEntity, "nothing_to_bill")
+	})
+
+	t.Run("too large carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonPayloadTooLarge, apperr.ErrTooLarge), http.StatusRequestEntityTooLarge, "payload_too_large")
+	})
+
+	t.Run("unsupported media carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonUnsupportedMediaType, apperr.ErrUnsupportedMedia), http.StatusUnsupportedMediaType, "unsupported_media_type")
+	})
+
+	t.Run("upstream carries its reason", func(t *testing.T) {
+		assertCode(t, apperr.With(apperr.ReasonStorageUnavailable, apperr.ErrUpstream), http.StatusBadGateway, "storage_unavailable")
+	})
+
+	t.Run("reason survives wrapping", func(t *testing.T) {
+		wrapped := fmt.Errorf("generate invoice: %w", apperr.With(apperr.ReasonPriceMissing, apperr.ErrInvalid))
+
+		assertCode(t, wrapped, http.StatusUnprocessableEntity, "price_missing")
+	})
+
+	t.Run("unclassified error is internal", func(t *testing.T) {
+		assertCode(t, errUnclassified, http.StatusInternalServerError, "internal")
+	})
+}
+
+func TestServerRejectsClassifiedErrorWithoutReason(t *testing.T) {
+	assertInternal := func(t *testing.T, failure error) {
+		t.Helper()
+
+		rec := do(t, newHandler(t, newFailingDB(failure), uuid.New()), http.MethodGet, "/api/v1/me", nil)
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, "internal", problemCode(t, rec))
+	}
+
+	t.Run("not found", func(t *testing.T) {
+		assertInternal(t, apperr.ErrNotFound)
+	})
+
+	t.Run("conflict", func(t *testing.T) {
+		assertInternal(t, apperr.ErrConflict)
+	})
+
+	t.Run("foreign key", func(t *testing.T) {
+		assertInternal(t, apperr.ErrForeignKey)
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		assertInternal(t, apperr.ErrInvalid)
+	})
+
+	t.Run("too large", func(t *testing.T) {
+		assertInternal(t, apperr.ErrTooLarge)
+	})
+
+	t.Run("unsupported media", func(t *testing.T) {
+		assertInternal(t, apperr.ErrUnsupportedMedia)
+	})
+
+	t.Run("upstream", func(t *testing.T) {
+		assertInternal(t, apperr.ErrUpstream)
+	})
+}
+
+func TestServerWritesCodesForRequestFailures(t *testing.T) {
+	handler := newHandler(t, newFailingDB(errUnclassified), uuid.New())
+
+	t.Run("invalid query parameter", func(t *testing.T) {
+		rec := do(t, handler, http.MethodGet, "/api/v1/users?limit=0", nil)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "validation_failed", problemCode(t, rec))
+	})
+
+	t.Run("malformed path id", func(t *testing.T) {
+		rec := do(t, handler, http.MethodGet, "/api/v1/customers/not-a-uuid", nil)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "validation_failed", problemCode(t, rec))
+	})
+
+	t.Run("unknown route", func(t *testing.T) {
+		rec := do(t, handler, http.MethodGet, "/api/v1/nothing-here", nil)
+
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.Equal(t, "not_found", problemCode(t, rec))
 	})
 }

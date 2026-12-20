@@ -73,6 +73,8 @@ abstract class PricesClient {
   }
 
   /// List the prices of a dog
+  ///
+  /// Error codes: 404 not_found.
   @GET('/dogs/{dog_id}/prices')
   Future<DogPriceList> listDogPrices({
     @Extras()
@@ -146,6 +148,8 @@ abstract class PricesClient {
   }
 
   /// Create a price for a dog
+  ///
+  /// Error codes: 404 not_found; 409 already_exists; 422 currency_mismatch, invalid.
   @POST('/dogs/{dog_id}/prices')
   @Headers({'Content-Type': 'application/json'})
   Future<DogPrice> createDogPrice({
@@ -207,6 +211,8 @@ abstract class PricesClient {
   }
 
   /// Delete a price of a dog
+  ///
+  /// Error codes: 404 not_found.
   @DELETE('/dogs/{dog_id}/prices/{price_id}')
   Future<void> deleteDogPrice({
     @Extras()

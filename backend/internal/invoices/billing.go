@@ -62,7 +62,7 @@ func discountAmount(kind db.NullDiscountKind, value, subtotal int64) (int64, err
 		return roundHalfUp(subtotal*value, basisPointsScale), nil
 	}
 	if value > subtotal {
-		return 0, fmt.Errorf("global discount exceeds subtotal: %w", apperr.ErrInvalid)
+		return 0, fmt.Errorf("global discount exceeds subtotal: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 	}
 
 	return value, nil

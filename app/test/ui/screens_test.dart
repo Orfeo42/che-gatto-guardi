@@ -1,3 +1,4 @@
+import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/core/limits.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
@@ -34,6 +35,7 @@ class _Texts {
     required this.price,
     required this.delete,
     required this.conflict,
+    required this.defaultAddressInUse,
     required this.required,
     required this.newCustomer,
     required this.save,
@@ -50,6 +52,7 @@ class _Texts {
   final String price;
   final String delete;
   final String conflict;
+  final String defaultAddressInUse;
   final String required;
   final String newCustomer;
   final String save;
@@ -67,6 +70,7 @@ const _english = _Texts(
   price: '12.50',
   delete: 'Delete',
   conflict: 'This conflicts with existing data: the name is already taken or the item is still in use',
+  defaultAddressInUse: 'The default address cannot be deleted while the customer has other addresses',
   required: 'Required',
   newCustomer: 'New customer',
   save: 'Save',
@@ -84,6 +88,7 @@ const _italian = _Texts(
   price: '12,50',
   delete: 'Elimina',
   conflict: "Conflitto con i dati esistenti: il nome è già in uso o l'elemento è ancora utilizzato",
+  defaultAddressInUse: "L'indirizzo predefinito non può essere eliminato finché il cliente ha altri indirizzi",
   required: 'Obbligatorio',
   newCustomer: 'Nuovo cliente',
   save: 'Salva',
@@ -194,6 +199,32 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text(texts.conflict), findsOneWidget);
+      });
+
+      testWidgets('deleting the default address shows its own message', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.text('Mario Rossi'));
+        await tester.pumpAndSettle();
+        fakes.addresses.failure = ApiFailure.conflict;
+        fakes.addresses.failureCode = ProblemCode.defaultAddressInUse;
+
+        await tester.tap(
+          find.descendant(
+            of: find.widgetWithText(ListTile, 'Office'),
+            matching: find.byIcon(Icons.more_vert),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(texts.delete));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, texts.delete));
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.defaultAddressInUse), findsOneWidget);
+        expect(find.text(texts.conflict), findsNothing);
       });
 
       testWidgets('the customer form validates required fields', (

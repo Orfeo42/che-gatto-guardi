@@ -1,3 +1,4 @@
+import 'package:cgg_api/generated/exports.dart';
 import 'package:dio/dio.dart';
 
 enum ApiFailure {
@@ -19,7 +20,7 @@ const _unsupportedMediaStatus = 415;
 const _invalidStatus = 422;
 
 class ApiException implements Exception {
-  const ApiException(this.failure, {this.detail});
+  const ApiException(this.failure, {this.code});
 
   factory ApiException.from(Object error) {
     if (error is! DioException) {
@@ -30,8 +31,10 @@ class ApiException implements Exception {
       return const ApiException(ApiFailure.network);
     }
     final data = response.data;
-    final detail = data is Map<String, Object?> && data['detail'] is String
-        ? data['detail'] as String
+    final code = data is Map<String, Object?> && data['code'] is String
+        ? ProblemCode.values
+              .where((value) => value.value == data['code'])
+              .firstOrNull
         : null;
     return ApiException(switch (response.statusCode) {
       _validationStatus => ApiFailure.validation,
@@ -41,9 +44,9 @@ class ApiException implements Exception {
       _unsupportedMediaStatus => ApiFailure.unsupportedMedia,
       _invalidStatus => ApiFailure.invalid,
       _ => ApiFailure.server,
-    }, detail: detail);
+    }, code: code);
   }
 
   final ApiFailure failure;
-  final String? detail;
+  final ProblemCode? code;
 }

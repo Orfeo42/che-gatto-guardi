@@ -169,7 +169,7 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 		UserID:    body.UserId,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.AppointmentId)
+		return nil, h.missingOrConflict(ctx, request.AppointmentId, apperr.ReasonAppointmentNotScheduled)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("update appointment: %w", mapWriteError(err))
@@ -204,7 +204,7 @@ func (h *Handlers) CancelAppointment(ctx context.Context, request api.CancelAppo
 
 	row, err := queries.CancelScheduledAppointment(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.AppointmentId)
+		return nil, h.missingOrConflict(ctx, request.AppointmentId, apperr.ReasonAppointmentNotScheduled)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("cancel appointment: %w", apperr.FromDB(err))
@@ -240,7 +240,7 @@ func (h *Handlers) MarkAppointmentDone(ctx context.Context, request api.MarkAppo
 		DoneBy: uuid.NullUUID{UUID: userID, Valid: true},
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.AppointmentId)
+		return nil, h.missingOrConflict(ctx, request.AppointmentId, apperr.ReasonAppointmentNotStarted)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("mark appointment done: %w", apperr.FromDB(err))
@@ -268,7 +268,7 @@ func (h *Handlers) MarkAppointmentNoShow(ctx context.Context, request api.MarkAp
 
 	row, err := queries.MarkScheduledAppointmentNoShow(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.AppointmentId)
+		return nil, h.missingOrConflict(ctx, request.AppointmentId, apperr.ReasonAppointmentNotStarted)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("mark appointment no-show: %w", apperr.FromDB(err))
@@ -294,13 +294,18 @@ func (h *Handlers) ReopenAppointment(ctx context.Context, request api.ReopenAppo
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := db.New(tx)
 
-	if _, err = queries.LockAppointment(ctx, request.AppointmentId); err != nil {
+	locked, err := queries.LockAppointment(ctx, request.AppointmentId)
+	if err != nil {
 		return nil, fmt.Errorf("lock appointment: %w", apperr.FromDB(err))
 	}
 
 	row, err := queries.ReopenAppointment(ctx, request.AppointmentId)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("appointment state does not allow the change: %w", apperr.ErrConflict)
+		if locked.Status == db.AppointmentStatusScheduled {
+			return nil, fmt.Errorf("appointment is already scheduled: %w", apperr.With(apperr.ReasonAppointmentAlreadyScheduled, apperr.ErrConflict))
+		}
+
+		return nil, fmt.Errorf("appointment is invoiced: %w", apperr.With(apperr.ReasonAppointmentInvoiced, apperr.ErrConflict))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reopen appointment: %w", apperr.FromDB(err))
@@ -318,12 +323,16 @@ func (h *Handlers) ReopenAppointment(ctx context.Context, request api.ReopenAppo
 	return api.ReopenAppointment200JSONResponse(h.upsertEvent(ctx, row, dogs, title)), nil
 }
 
-func (h *Handlers) missingOrConflict(ctx context.Context, id uuid.UUID) error {
-	if _, err := h.queries.GetAppointment(ctx, id); err != nil {
+func (h *Handlers) missingOrConflict(ctx context.Context, id uuid.UUID, scheduledReason apperr.Reason) error {
+	current, err := h.queries.GetAppointment(ctx, id)
+	if err != nil {
 		return fmt.Errorf("get appointment: %w", apperr.FromDB(err))
 	}
+	if current.Status != db.AppointmentStatusScheduled {
+		return fmt.Errorf("appointment is not scheduled: %w", apperr.With(apperr.ReasonAppointmentNotScheduled, apperr.ErrConflict))
+	}
 
-	return fmt.Errorf("appointment state does not allow the change: %w", apperr.ErrConflict)
+	return fmt.Errorf("appointment state does not allow the change: %w", apperr.With(scheduledReason, apperr.ErrConflict))
 }
 
 func (h *Handlers) validateDogs(inputs []api.AppointmentDogInput) error {
@@ -331,21 +340,21 @@ func (h *Handlers) validateDogs(inputs []api.AppointmentDogInput) error {
 	seenStops := make(map[int]struct{}, len(inputs))
 	for _, input := range inputs {
 		if _, seen := seenDogs[input.DogId]; seen {
-			return fmt.Errorf("duplicate dog: %w", apperr.ErrInvalid)
+			return fmt.Errorf("duplicate dog: %w", apperr.With(apperr.ReasonDuplicateDog, apperr.ErrInvalid))
 		}
 		seenDogs[input.DogId] = struct{}{}
 		if _, seen := seenStops[input.StopOrder]; seen {
-			return fmt.Errorf("duplicate stop order: %w", apperr.ErrInvalid)
+			return fmt.Errorf("duplicate stop order: %w", apperr.With(apperr.ReasonDuplicateStopOrder, apperr.ErrInvalid))
 		}
 		seenStops[input.StopOrder] = struct{}{}
 		if input.PriceOverride != nil && input.PriceOverride.Currency != h.currency {
-			return fmt.Errorf("price override currency: %w", apperr.ErrInvalid)
+			return fmt.Errorf("price override currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 		}
 		if input.Discount != nil && input.Discount.Currency != h.currency {
-			return fmt.Errorf("discount currency: %w", apperr.ErrInvalid)
+			return fmt.Errorf("discount currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 		}
 		if input.AddressId != nil && input.NewAddress != nil {
-			return fmt.Errorf("address id and new address together: %w", apperr.ErrInvalid)
+			return fmt.Errorf("address id and new address together: %w", apperr.With(apperr.ReasonAddressAmbiguous, apperr.ErrInvalid))
 		}
 	}
 
@@ -365,7 +374,7 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointmentID uuid
 		case input.AddressId != nil:
 			address, err = queries.GetCustomerAddress(ctx, db.GetCustomerAddressParams{ID: *input.AddressId, CustomerID: dog.CustomerID})
 			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("address of another customer: %w", apperr.ErrInvalid)
+				return fmt.Errorf("address of another customer: %w", apperr.With(apperr.ReasonAddressNotOfCustomer, apperr.ErrInvalid))
 			}
 			if err != nil {
 				return fmt.Errorf("get customer address: %w", apperr.FromDB(err))
@@ -378,7 +387,7 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointmentID uuid
 		default:
 			address, err = queries.GetDefaultCustomerAddress(ctx, dog.CustomerID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("customer without default address: %w", apperr.ErrInvalid)
+				return fmt.Errorf("customer without default address: %w", apperr.With(apperr.ReasonNoDefaultAddress, apperr.ErrInvalid))
 			}
 			if err != nil {
 				return fmt.Errorf("get default customer address: %w", apperr.FromDB(err))
@@ -414,7 +423,7 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointmentID uuid
 func mapWriteError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.ConstraintName == serviceForeignKey || pgErr.ConstraintName == userForeignKey) {
-		return errors.Join(apperr.ErrNotFound, err)
+		return apperr.With(apperr.ReasonNotFound, errors.Join(apperr.ErrNotFound, err))
 	}
 
 	return apperr.FromDB(err)

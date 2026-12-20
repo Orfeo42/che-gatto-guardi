@@ -84,7 +84,7 @@ func (h *Handlers) ListInvoices(ctx context.Context, request api.ListInvoicesReq
 func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvoiceRequestObject) (api.GenerateInvoiceResponseObject, error) {
 	body := request.Body
 	if body.PeriodTo.Before(body.PeriodFrom.Time) {
-		return nil, fmt.Errorf("period ends before it starts: %w", apperr.ErrInvalid)
+		return nil, fmt.Errorf("period ends before it starts: %w", apperr.With(apperr.ReasonInvalidPeriod, apperr.ErrInvalid))
 	}
 	fromAt := time.Date(body.PeriodFrom.Year(), body.PeriodFrom.Month(), body.PeriodFrom.Day(), 0, 0, 0, 0, h.location)
 	toAt := time.Date(body.PeriodTo.Year(), body.PeriodTo.Month(), body.PeriodTo.Day()+1, 0, 0, 0, 0, h.location)
@@ -117,14 +117,14 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		return nil, fmt.Errorf("list billable rows: %w", apperr.FromDB(err))
 	}
 	if len(billable) == 0 {
-		return nil, fmt.Errorf("nothing to bill: %w", apperr.ErrInvalid)
+		return nil, fmt.Errorf("nothing to bill: %w", apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid))
 	}
 
 	rows := make([]db.CreateInvoiceRowParams, 0, len(billable))
 	var subtotal int64
 	for _, item := range billable {
 		if item.Currency != h.currency {
-			return nil, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.ErrInvalid)
+			return nil, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 		}
 		serviceDate := localDate(item.StartAt.Time, h.location)
 
@@ -133,13 +133,13 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		if !item.PriceOverride.Valid {
 			price, priceErr := queries.GetDogPriceOn(ctx, db.GetDogPriceOnParams{DogID: item.DogID, ServiceID: item.ServiceID, OnDate: serviceDate})
 			if errors.Is(priceErr, pgx.ErrNoRows) {
-				return nil, fmt.Errorf("no price for the service date: %w", apperr.ErrInvalid)
+				return nil, fmt.Errorf("no price for the service date: %w", apperr.With(apperr.ReasonPriceMissing, apperr.ErrInvalid))
 			}
 			if priceErr != nil {
 				return nil, fmt.Errorf("get dog price: %w", apperr.FromDB(priceErr))
 			}
 			if price.Currency != h.currency {
-				return nil, fmt.Errorf("price currency differs from the invoice currency: %w", apperr.ErrInvalid)
+				return nil, fmt.Errorf("price currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 			}
 			unitPrice = price.Amount
 			source = db.PriceSourceList
@@ -147,7 +147,7 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 
 		quantity, gross := billedLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, unitPrice, h.location)
 		if item.Discount > gross {
-			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.ErrInvalid)
+			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 		}
 		amount := gross - item.Discount
 		subtotal += amount
@@ -226,7 +226,7 @@ func (h *Handlers) UpdateInvoice(ctx context.Context, request api.UpdateInvoiceR
 		return nil, fmt.Errorf("lock invoice: %w", apperr.FromDB(err))
 	}
 	if invoice.Status != db.InvoiceStatusDraft {
-		return nil, fmt.Errorf("invoice is not a draft: %w", apperr.ErrConflict)
+		return nil, fmt.Errorf("invoice is not a draft: %w", apperr.With(apperr.ReasonInvoiceNotDraft, apperr.ErrConflict))
 	}
 
 	rows, err := queries.ListInvoiceRows(ctx, []uuid.UUID{invoice.ID})
@@ -238,14 +238,14 @@ func (h *Handlers) UpdateInvoice(ctx context.Context, request api.UpdateInvoiceR
 		for _, input := range *body.RowDiscounts {
 			index := slices.IndexFunc(rows, func(row db.ListInvoiceRowsRow) bool { return row.ID == input.RowId })
 			if index < 0 {
-				return nil, fmt.Errorf("invoice row not found: %w", apperr.ErrNotFound)
+				return nil, fmt.Errorf("invoice row not found: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 			}
 			if input.Discount.Currency != invoice.Currency {
-				return nil, fmt.Errorf("row discount currency: %w", apperr.ErrInvalid)
+				return nil, fmt.Errorf("row discount currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 			}
 			gross := rows[index].Amount + rows[index].Discount
 			if input.Discount.AmountMinor > gross {
-				return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.ErrInvalid)
+				return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 			}
 			rows[index].Discount = input.Discount.AmountMinor
 			rows[index].Amount = gross - input.Discount.AmountMinor
@@ -273,16 +273,16 @@ func (h *Handlers) UpdateInvoice(ctx context.Context, request api.UpdateInvoiceR
 		value = pgtype.Int8{}
 		discriminator, discErr := body.Discount.Discriminator()
 		if discErr != nil {
-			return nil, fmt.Errorf("discount kind: %w", errors.Join(apperr.ErrInvalid, discErr))
+			return nil, fmt.Errorf("discount kind: %w", apperr.With(apperr.ReasonInvalid, errors.Join(apperr.ErrInvalid, discErr)))
 		}
 		switch discriminator {
 		case string(api.Percent):
 			percent, asErr := body.Discount.AsPercentDiscount()
 			if asErr != nil {
-				return nil, fmt.Errorf("percent discount: %w", errors.Join(apperr.ErrInvalid, asErr))
+				return nil, fmt.Errorf("percent discount: %w", apperr.With(apperr.ReasonInvalid, errors.Join(apperr.ErrInvalid, asErr)))
 			}
 			if percent.BasisPoints < 0 || int64(percent.BasisPoints) > basisPointsScale {
-				return nil, fmt.Errorf("percent discount out of range: %w", apperr.ErrInvalid)
+				return nil, fmt.Errorf("percent discount out of range: %w", apperr.With(apperr.ReasonInvalid, apperr.ErrInvalid))
 			}
 			if percent.BasisPoints > 0 {
 				kind = db.NullDiscountKind{DiscountKind: db.DiscountKindPercent, Valid: true}
@@ -291,23 +291,26 @@ func (h *Handlers) UpdateInvoice(ctx context.Context, request api.UpdateInvoiceR
 		case string(api.Amount):
 			amount, asErr := body.Discount.AsAmountDiscount()
 			if asErr != nil {
-				return nil, fmt.Errorf("amount discount: %w", errors.Join(apperr.ErrInvalid, asErr))
+				return nil, fmt.Errorf("amount discount: %w", apperr.With(apperr.ReasonInvalid, errors.Join(apperr.ErrInvalid, asErr)))
 			}
-			if amount.Amount.Currency != invoice.Currency || amount.Amount.AmountMinor < 0 {
-				return nil, fmt.Errorf("amount discount: %w", apperr.ErrInvalid)
+			if amount.Amount.Currency != invoice.Currency {
+				return nil, fmt.Errorf("amount discount currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+			}
+			if amount.Amount.AmountMinor < 0 {
+				return nil, fmt.Errorf("amount discount: %w", apperr.With(apperr.ReasonInvalid, apperr.ErrInvalid))
 			}
 			if amount.Amount.AmountMinor > 0 {
 				kind = db.NullDiscountKind{DiscountKind: db.DiscountKindAmount, Valid: true}
 				value = pgtype.Int8{Int64: amount.Amount.AmountMinor, Valid: true}
 			}
 		default:
-			return nil, fmt.Errorf("unknown discount kind: %w", apperr.ErrInvalid)
+			return nil, fmt.Errorf("unknown discount kind: %w", apperr.With(apperr.ReasonInvalid, apperr.ErrInvalid))
 		}
 	}
 	if body.DiscountReason != nil {
 		text := strings.TrimSpace(*body.DiscountReason)
 		if text != "" && !kind.Valid {
-			return nil, fmt.Errorf("discount reason without a discount: %w", apperr.ErrInvalid)
+			return nil, fmt.Errorf("discount reason without a discount: %w", apperr.With(apperr.ReasonDiscountReasonWithoutDiscount, apperr.ErrInvalid))
 		}
 		reason = pgtype.Text{String: text, Valid: text != ""}
 	}
@@ -349,7 +352,7 @@ func (h *Handlers) DeleteInvoice(ctx context.Context, request api.DeleteInvoiceR
 		return nil, fmt.Errorf("delete draft invoice: %w", apperr.FromDB(err))
 	}
 	if deleted == 0 {
-		return nil, h.missingOrConflict(ctx, request.InvoiceId)
+		return nil, h.missingOrConflict(ctx, request.InvoiceId, apperr.ReasonInvoiceNotDraft)
 	}
 
 	return api.DeleteInvoice204Response{}, nil
@@ -368,7 +371,7 @@ func (h *Handlers) DeleteInvoiceRow(ctx context.Context, request api.DeleteInvoi
 		return nil, fmt.Errorf("lock invoice: %w", apperr.FromDB(err))
 	}
 	if invoice.Status != db.InvoiceStatusDraft {
-		return nil, fmt.Errorf("invoice is not a draft: %w", apperr.ErrConflict)
+		return nil, fmt.Errorf("invoice is not a draft: %w", apperr.With(apperr.ReasonInvoiceNotDraft, apperr.ErrConflict))
 	}
 
 	rows, err := queries.ListInvoiceRows(ctx, []uuid.UUID{invoice.ID})
@@ -377,10 +380,10 @@ func (h *Handlers) DeleteInvoiceRow(ctx context.Context, request api.DeleteInvoi
 	}
 	index := slices.IndexFunc(rows, func(row db.ListInvoiceRowsRow) bool { return row.ID == request.RowId })
 	if index < 0 {
-		return nil, fmt.Errorf("invoice row not found: %w", apperr.ErrNotFound)
+		return nil, fmt.Errorf("invoice row not found: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 	if len(rows) == 1 {
-		return nil, fmt.Errorf("the last row cannot be removed: %w", apperr.ErrConflict)
+		return nil, fmt.Errorf("the last row cannot be removed: %w", apperr.With(apperr.ReasonLastInvoiceRow, apperr.ErrConflict))
 	}
 
 	var subtotal int64
@@ -423,7 +426,7 @@ func (h *Handlers) DeleteInvoiceRow(ctx context.Context, request api.DeleteInvoi
 func (h *Handlers) SendInvoice(ctx context.Context, request api.SendInvoiceRequestObject) (api.SendInvoiceResponseObject, error) {
 	invoice, err := h.queries.SendDraftInvoice(ctx, request.InvoiceId)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.InvoiceId)
+		return nil, h.missingOrConflict(ctx, request.InvoiceId, apperr.ReasonInvoiceNotDraft)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("send invoice: %w", apperr.FromDB(err))
@@ -440,7 +443,7 @@ func (h *Handlers) SendInvoice(ctx context.Context, request api.SendInvoiceReque
 func (h *Handlers) PayInvoice(ctx context.Context, request api.PayInvoiceRequestObject) (api.PayInvoiceResponseObject, error) {
 	invoice, err := h.queries.PaySentInvoice(ctx, request.InvoiceId)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, h.missingOrConflict(ctx, request.InvoiceId)
+		return nil, h.missingOrConflict(ctx, request.InvoiceId, apperr.ReasonInvoiceNotSent)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("pay invoice: %w", apperr.FromDB(err))
@@ -454,12 +457,12 @@ func (h *Handlers) PayInvoice(ctx context.Context, request api.PayInvoiceRequest
 	return api.PayInvoice200JSONResponse(response), nil
 }
 
-func (h *Handlers) missingOrConflict(ctx context.Context, id uuid.UUID) error {
+func (h *Handlers) missingOrConflict(ctx context.Context, id uuid.UUID, reason apperr.Reason) error {
 	if _, err := h.queries.GetInvoice(ctx, id); err != nil {
 		return fmt.Errorf("get invoice: %w", apperr.FromDB(err))
 	}
 
-	return fmt.Errorf("invoice state does not allow the change: %w", apperr.ErrConflict)
+	return fmt.Errorf("invoice state does not allow the change: %w", apperr.With(reason, apperr.ErrConflict))
 }
 
 func loadInvoice(ctx context.Context, queries *db.Queries, invoice db.Invoice) (api.Invoice, error) {

@@ -34,6 +34,7 @@ paths:
     get:
       operationId: getMe
       summary: Get the authenticated user
+      x-error-codes: {}
       tags: [Users]
       responses:
         '200':
@@ -47,6 +48,7 @@ paths:
     get:
       operationId: listUsers
       summary: List users
+      x-error-codes: {}
       tags: [Users]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -64,6 +66,7 @@ paths:
     get:
       operationId: getSettings
       summary: Get the server settings
+      x-error-codes: {}
       tags: [Settings]
       responses:
         '200':
@@ -77,6 +80,7 @@ paths:
     get:
       operationId: listCustomers
       summary: List customers
+      x-error-codes: {}
       tags: [Customers]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -94,6 +98,7 @@ paths:
     post:
       operationId: createCustomer
       summary: Create a customer
+      x-error-codes: {}
       tags: [Customers]
       requestBody:
         required: true
@@ -117,6 +122,8 @@ paths:
     get:
       operationId: getCustomer
       summary: Get a customer
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Customers]
       responses:
         '200':
@@ -131,6 +138,8 @@ paths:
     put:
       operationId: updateCustomer
       summary: Update a customer
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Customers]
       requestBody:
         required: true
@@ -152,6 +161,8 @@ paths:
     delete:
       operationId: deleteCustomer
       summary: Delete a customer
+      description: 'Error codes: 404 not_found; 409 still_referenced.'
+      x-error-codes: {'404': [not_found], '409': [still_referenced]}
       tags: [Customers]
       responses:
         '204':
@@ -168,6 +179,8 @@ paths:
     get:
       operationId: listCustomerAddresses
       summary: List the addresses of a customer
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Addresses]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -185,6 +198,8 @@ paths:
     post:
       operationId: createCustomerAddress
       summary: Create an address for a customer
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Addresses]
       requestBody:
         required: true
@@ -210,6 +225,8 @@ paths:
     put:
       operationId: updateCustomerAddress
       summary: Update an address of a customer
+      description: 'Error codes: 404 not_found; 422 default_address_required.'
+      x-error-codes: {'404': [not_found], '422': [default_address_required]}
       tags: [Addresses]
       requestBody:
         required: true
@@ -231,6 +248,8 @@ paths:
     delete:
       operationId: deleteCustomerAddress
       summary: Delete an address of a customer
+      description: 'Error codes: 404 not_found; 409 default_address_in_use, still_referenced.'
+      x-error-codes: {'404': [not_found], '409': [default_address_in_use, still_referenced]}
       tags: [Addresses]
       responses:
         '204':
@@ -247,6 +266,8 @@ paths:
     get:
       operationId: listCustomerDogs
       summary: List the dogs of a customer
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
+      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
       tags: [Dogs]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -261,9 +282,12 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '502': {$ref: '#/components/responses/BadGateway'}
     post:
       operationId: createCustomerDog
       summary: Create a dog for a customer
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Dogs]
       requestBody:
         required: true
@@ -288,6 +312,8 @@ paths:
     get:
       operationId: getDog
       summary: Get a dog
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
+      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
       tags: [Dogs]
       responses:
         '200':
@@ -299,9 +325,12 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '502': {$ref: '#/components/responses/BadGateway'}
     put:
       operationId: updateDog
       summary: Update a dog
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
+      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
       tags: [Dogs]
       requestBody:
         required: true
@@ -320,9 +349,12 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '502': {$ref: '#/components/responses/BadGateway'}
     delete:
       operationId: deleteDog
       summary: Delete a dog
+      description: 'Error codes: 404 not_found; 409 still_referenced.'
+      x-error-codes: {'404': [not_found], '409': [still_referenced]}
       tags: [Dogs]
       responses:
         '204':
@@ -339,6 +371,8 @@ paths:
     put:
       operationId: putDogPhoto
       summary: Upload the photo of a dog
+      description: 'Error codes: 404 not_found; 413 payload_too_large; 415 unsupported_media_type; 422 invalid_upload; 502 storage_unavailable.'
+      x-error-codes: {'404': [not_found], '413': [payload_too_large], '415': [unsupported_media_type], '422': [invalid_upload], '502': [storage_unavailable]}
       tags: [Dogs]
       requestBody:
         required: true
@@ -359,9 +393,12 @@ paths:
         '413': {$ref: '#/components/responses/ContentTooLarge'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '502': {$ref: '#/components/responses/BadGateway'}
     delete:
       operationId: deleteDogPhoto
       summary: Delete the photo of a dog
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Dogs]
       responses:
         '204':
@@ -376,6 +413,7 @@ paths:
     get:
       operationId: listServices
       summary: List services
+      x-error-codes: {}
       tags: [Services]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -392,6 +430,8 @@ paths:
     post:
       operationId: createService
       summary: Create a service
+      description: 'Error codes: 409 already_exists; 422 invalid.'
+      x-error-codes: {'409': [already_exists], '422': [invalid]}
       tags: [Services]
       requestBody:
         required: true
@@ -415,6 +455,8 @@ paths:
     put:
       operationId: updateService
       summary: Update a service
+      description: 'Error codes: 404 not_found; 409 already_exists; 422 invalid.'
+      x-error-codes: {'404': [not_found], '409': [already_exists], '422': [invalid]}
       tags: [Services]
       requestBody:
         required: true
@@ -436,6 +478,8 @@ paths:
     delete:
       operationId: deleteService
       summary: Delete a service
+      description: 'Error codes: 404 not_found; 409 still_referenced.'
+      x-error-codes: {'404': [not_found], '409': [still_referenced]}
       tags: [Services]
       responses:
         '204':
@@ -452,6 +496,8 @@ paths:
     get:
       operationId: listDogPrices
       summary: List the prices of a dog
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Prices]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -469,6 +515,8 @@ paths:
     post:
       operationId: createDogPrice
       summary: Create a price for a dog
+      description: 'Error codes: 404 not_found; 409 already_exists; 422 currency_mismatch, invalid.'
+      x-error-codes: {'404': [not_found], '409': [already_exists], '422': [currency_mismatch, invalid]}
       tags: [Prices]
       requestBody:
         required: true
@@ -494,6 +542,8 @@ paths:
     delete:
       operationId: deleteDogPrice
       summary: Delete a price of a dog
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Prices]
       responses:
         '204':
@@ -508,6 +558,7 @@ paths:
     get:
       operationId: listAppointments
       summary: List appointments
+      x-error-codes: {}
       tags: [Appointments]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -529,6 +580,8 @@ paths:
     post:
       operationId: createAppointment
       summary: Create an appointment
+      description: 'Error codes: 404 not_found; 422 duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid.'
+      x-error-codes: {'404': [not_found], '422': [duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid]}
       tags: [Appointments]
       requestBody:
         required: true
@@ -544,6 +597,7 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /appointments/{appointment_id}:
@@ -552,6 +606,8 @@ paths:
     get:
       operationId: getAppointment
       summary: Get an appointment
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Appointments]
       responses:
         '200':
@@ -566,6 +622,8 @@ paths:
     put:
       operationId: updateAppointment
       summary: Update an appointment
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled; 422 duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid.'
+      x-error-codes: {'404': [not_found], '409': [appointment_not_scheduled], '422': [duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid]}
       tags: [Appointments]
       requestBody:
         required: true
@@ -590,6 +648,8 @@ paths:
     post:
       operationId: cancelAppointment
       summary: Cancel an appointment
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled.'
+      x-error-codes: {'404': [not_found], '409': [appointment_not_scheduled]}
       tags: [Appointments]
       responses:
         '200':
@@ -609,6 +669,8 @@ paths:
     post:
       operationId: markAppointmentDone
       summary: Mark an appointment as done
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled, appointment_not_started.'
+      x-error-codes: {'404': [not_found], '409': [appointment_not_scheduled, appointment_not_started]}
       tags: [Appointments]
       responses:
         '200':
@@ -628,6 +690,8 @@ paths:
     post:
       operationId: reopenAppointment
       summary: Reopen a done, cancelled or no-show appointment
+      description: 'Error codes: 404 not_found; 409 appointment_already_scheduled, appointment_invoiced.'
+      x-error-codes: {'404': [not_found], '409': [appointment_already_scheduled, appointment_invoiced]}
       tags: [Appointments]
       responses:
         '200':
@@ -647,6 +711,8 @@ paths:
     post:
       operationId: markAppointmentNoShow
       summary: Mark an appointment as no-show
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled, appointment_not_started.'
+      x-error-codes: {'404': [not_found], '409': [appointment_not_scheduled, appointment_not_started]}
       tags: [Appointments]
       responses:
         '200':
@@ -664,6 +730,7 @@ paths:
     get:
       operationId: listInvoices
       summary: List invoices
+      x-error-codes: {}
       tags: [Invoices]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -682,7 +749,8 @@ paths:
     post:
       operationId: generateInvoice
       summary: Generate an invoice
-      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server''s default currency (see getSettings).'
+      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server''s default currency (see getSettings). Error codes: 404 not_found; 422 invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount.'
+      x-error-codes: {'404': [not_found], '422': [invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount]}
       tags: [Invoices]
       requestBody:
         required: true
@@ -698,6 +766,7 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /invoices/{invoice_id}:
@@ -706,6 +775,8 @@ paths:
     get:
       operationId: getInvoice
       summary: Get an invoice
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Invoices]
       responses:
         '200':
@@ -720,7 +791,8 @@ paths:
     patch:
       operationId: updateInvoice
       summary: Update a draft invoice
-      description: Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount.
+      description: 'Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount. Error codes: 404 not_found; 409 invoice_not_draft; 422 currency_mismatch, discount_exceeds_amount, discount_reason_without_discount, invalid.'
+      x-error-codes: {'404': [not_found], '409': [invoice_not_draft], '422': [currency_mismatch, discount_exceeds_amount, discount_reason_without_discount, invalid]}
       tags: [Invoices]
       requestBody:
         required: true
@@ -742,7 +814,8 @@ paths:
     delete:
       operationId: deleteInvoice
       summary: Delete a draft invoice
-      description: Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409.
+      description: 'Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409. Error codes: 404 not_found; 409 invoice_not_draft.'
+      x-error-codes: {'404': [not_found], '409': [invoice_not_draft]}
       tags: [Invoices]
       responses:
         '204':
@@ -760,7 +833,8 @@ paths:
     delete:
       operationId: deleteInvoiceRow
       summary: Remove a row from a draft invoice
-      description: Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row.
+      description: 'Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row; 422 when the remaining subtotal is below the fixed global discount. Error codes: 404 not_found; 409 invoice_not_draft, last_invoice_row; 422 discount_exceeds_amount.'
+      x-error-codes: {'404': [not_found], '409': [invoice_not_draft, last_invoice_row], '422': [discount_exceeds_amount]}
       tags: [Invoices]
       responses:
         '200':
@@ -780,7 +854,8 @@ paths:
     post:
       operationId: sendInvoice
       summary: Send an invoice
-      description: Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
+      description: 'Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted. Error codes: 404 not_found; 409 invoice_not_draft.'
+      x-error-codes: {'404': [not_found], '409': [invoice_not_draft]}
       tags: [Invoices]
       responses:
         '200':
@@ -800,7 +875,8 @@ paths:
     post:
       operationId: payInvoice
       summary: Mark an invoice as paid
-      description: Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
+      description: 'Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted. Error codes: 404 not_found; 409 invoice_not_sent.'
+      x-error-codes: {'404': [not_found], '409': [invoice_not_sent]}
       tags: [Invoices]
       responses:
         '200':
@@ -955,6 +1031,11 @@ components:
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
+    BadGateway:
+      description: A dependency of the server, such as the photo storage, failed.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
     UnprocessableEntity:
       description: The request body failed validation.
       content:
@@ -1026,6 +1107,10 @@ components:
       properties:
         field: {type: string}
         message: {type: string}
+    ProblemCode:
+      type: string
+      description: 'Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. invalid_period: The period ends before it starts. nothing_to_bill: The customer has no billable appointment in the period. price_missing: A billable appointment has no price for its service date. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.'
+      enum: [not_found, already_exists, still_referenced, invalid, invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount, discount_reason_without_discount, invoice_not_draft, invoice_not_sent, last_invoice_row, appointment_not_scheduled, appointment_not_started, appointment_already_scheduled, appointment_invoiced, duplicate_dog, duplicate_stop_order, address_ambiguous, address_not_of_customer, no_default_address, default_address_in_use, default_address_required, invalid_upload, payload_too_large, unsupported_media_type, storage_unavailable, validation_failed, internal]
     Problem:
       type: object
       description: RFC 9457 problem details.
@@ -1035,6 +1120,7 @@ components:
         title: {type: string}
         status: {type: integer}
         detail: {type: string}
+        code: {$ref: '#/components/schemas/ProblemCode'}
     ValidationProblem:
       allOf:
         - $ref: '#/components/schemas/Problem'

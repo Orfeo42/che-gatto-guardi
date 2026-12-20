@@ -43,34 +43,34 @@ func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoReque
 	for {
 		part, err := request.Body.NextPart()
 		if errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("read photo: %w", apperr.ErrInvalid)
+			return nil, fmt.Errorf("read photo: %w", apperr.With(apperr.ReasonInvalidUpload, apperr.ErrInvalid))
 		}
 		if errors.As(err, &maxBytesErr) {
-			return nil, fmt.Errorf("read multipart: %w", errors.Join(apperr.ErrTooLarge, err))
+			return nil, fmt.Errorf("read multipart: %w", apperr.With(apperr.ReasonPayloadTooLarge, errors.Join(apperr.ErrTooLarge, err)))
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read multipart: %w", errors.Join(apperr.ErrInvalid, err))
+			return nil, fmt.Errorf("read multipart: %w", apperr.With(apperr.ReasonInvalidUpload, errors.Join(apperr.ErrInvalid, err)))
 		}
 		if part.FormName() != photoField {
 			continue
 		}
 		data, err = io.ReadAll(io.LimitReader(part, MaxPhotoBytes+oneExtraByte))
 		if errors.As(err, &maxBytesErr) {
-			return nil, fmt.Errorf("read photo: %w", errors.Join(apperr.ErrTooLarge, err))
+			return nil, fmt.Errorf("read photo: %w", apperr.With(apperr.ReasonPayloadTooLarge, errors.Join(apperr.ErrTooLarge, err)))
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read photo: %w", errors.Join(apperr.ErrInvalid, err))
+			return nil, fmt.Errorf("read photo: %w", apperr.With(apperr.ReasonInvalidUpload, errors.Join(apperr.ErrInvalid, err)))
 		}
 
 		break
 	}
 	if len(data) > MaxPhotoBytes {
-		return nil, fmt.Errorf("photo over size limit: %w", apperr.ErrTooLarge)
+		return nil, fmt.Errorf("photo over size limit: %w", apperr.With(apperr.ReasonPayloadTooLarge, apperr.ErrTooLarge))
 	}
 
 	contentType := http.DetectContentType(data)
 	if _, ok := allowedPhotoTypes[contentType]; !ok {
-		return nil, fmt.Errorf("photo content type not allowed: %w", apperr.ErrUnsupportedMedia)
+		return nil, fmt.Errorf("photo content type not allowed: %w", apperr.With(apperr.ReasonUnsupportedMediaType, apperr.ErrUnsupportedMedia))
 	}
 
 	key := path.Join(keyPrefix, request.DogId.String(), uuid.NewString())

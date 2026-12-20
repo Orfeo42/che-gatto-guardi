@@ -64,37 +64,47 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 			var maxBytesErr *http.MaxBytesError
 			if errors.As(err, &maxBytesErr) {
 				slog.InfoContext(r.Context(), "request body too large", slog.Any("error", err))
-				problem.Write(w, http.StatusRequestEntityTooLarge)
+				problem.WriteReason(w, http.StatusRequestEntityTooLarge, apperr.ReasonPayloadTooLarge)
 
 				return
 			}
 			slog.InfoContext(r.Context(), "invalid request", slog.Any("error", err))
-			problem.Write(w, http.StatusBadRequest)
+			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			status := http.StatusInternalServerError
 			switch {
 			case errors.Is(err, apperr.ErrNotFound):
 				slog.InfoContext(r.Context(), "resource not found", slog.Any("error", err))
-				problem.Write(w, http.StatusNotFound)
+				status = http.StatusNotFound
 			case errors.Is(err, apperr.ErrConflict), errors.Is(err, apperr.ErrForeignKey):
 				slog.InfoContext(r.Context(), "request conflicts with current state", slog.Any("error", err))
-				problem.Write(w, http.StatusConflict)
+				status = http.StatusConflict
 			case errors.Is(err, apperr.ErrTooLarge):
 				slog.InfoContext(r.Context(), "request body too large", slog.Any("error", err))
-				problem.Write(w, http.StatusRequestEntityTooLarge)
+				status = http.StatusRequestEntityTooLarge
 			case errors.Is(err, apperr.ErrUnsupportedMedia):
 				slog.InfoContext(r.Context(), "request media type not supported", slog.Any("error", err))
-				problem.Write(w, http.StatusUnsupportedMediaType)
+				status = http.StatusUnsupportedMediaType
 			case errors.Is(err, apperr.ErrUpstream):
 				slog.WarnContext(r.Context(), "upstream dependency failed", slog.Any("error", err))
-				problem.Write(w, http.StatusBadGateway)
+				status = http.StatusBadGateway
 			case errors.Is(err, apperr.ErrInvalid):
 				slog.InfoContext(r.Context(), "request is not processable", slog.Any("error", err))
-				problem.Write(w, http.StatusUnprocessableEntity)
+				status = http.StatusUnprocessableEntity
 			default:
 				slog.ErrorContext(r.Context(), "handle request failed", slog.Any("error", err))
-				problem.Write(w, http.StatusInternalServerError)
 			}
+
+			reason := apperr.ReasonOf(err)
+			if status != http.StatusInternalServerError && reason == "" {
+				slog.ErrorContext(r.Context(), "classified error without a reason", slog.Any("error", err))
+				status = http.StatusInternalServerError
+			}
+			if status == http.StatusInternalServerError {
+				reason = apperr.ReasonInternal
+			}
+			problem.WriteReason(w, status, reason)
 		},
 	})
 
@@ -102,7 +112,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		BaseURL: baseURL,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.InfoContext(r.Context(), "invalid request parameters", slog.Any("error", err))
-			problem.Write(w, http.StatusBadRequest)
+			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 	})
 
@@ -114,12 +124,19 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 			var maxBytesErr *http.MaxBytesError
 			if errors.As(err, &maxBytesErr) {
 				slog.InfoContext(ctx, "request body too large", slog.Any("error", err))
-				problem.Write(w, http.StatusRequestEntityTooLarge)
+				problem.WriteReason(w, http.StatusRequestEntityTooLarge, apperr.ReasonPayloadTooLarge)
 
 				return
 			}
 			slog.InfoContext(ctx, "request validation failed", slog.Any("error", err), slog.Int("status", opts.StatusCode))
-			problem.Write(w, opts.StatusCode)
+			switch opts.StatusCode {
+			case http.StatusBadRequest:
+				problem.WriteReason(w, opts.StatusCode, apperr.ReasonValidationFailed)
+			case http.StatusNotFound:
+				problem.WriteReason(w, opts.StatusCode, apperr.ReasonNotFound)
+			default:
+				problem.Write(w, opts.StatusCode)
+			}
 		},
 	})
 
@@ -177,7 +194,7 @@ func recoverPanics(next http.Handler) http.Handler {
 				slog.String("path", r.URL.Path),
 			)
 			if !tw.wrote {
-				problem.Write(w, http.StatusInternalServerError)
+				problem.WriteReason(w, http.StatusInternalServerError, apperr.ReasonInternal)
 			}
 		}()
 		next.ServeHTTP(tw, r)

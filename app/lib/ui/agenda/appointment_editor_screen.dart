@@ -82,7 +82,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
       await action();
     } on ApiException catch (error) {
       if (mounted) {
-        showFailure(context, error.failure);
+        showFailure(context, error.failure, code: error.code);
       }
     }
   }

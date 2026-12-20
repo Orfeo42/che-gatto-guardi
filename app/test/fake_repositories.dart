@@ -172,13 +172,14 @@ class FakeCustomerRepository implements CustomerRepository {
 class FakeAddressRepository implements AddressRepository {
   List<CustomerAddress> addresses = [defaultAddress, otherAddress];
   ApiFailure? failure;
+  ProblemCode? failureCode;
   final created = <CustomerAddressInput>[];
   final updated = <CustomerAddressInput>[];
   final deleted = <String>[];
 
   void _check() {
     if (failure != null) {
-      throw ApiException(failure!);
+      throw ApiException(failure!, code: failureCode);
     }
   }
 
@@ -426,6 +427,7 @@ class AppointmentListCall {
 class FakeAppointmentRepository implements AppointmentRepository {
   List<Appointment> appointments = [];
   ApiFailure? failure;
+  ProblemCode? failureCode;
   ApiFailure? listFailure;
   final listCalls = <AppointmentListCall>[];
   final created = <AppointmentInput>[];
@@ -438,7 +440,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
 
   void _check() {
     if (failure != null) {
-      throw ApiException(failure!);
+      throw ApiException(failure!, code: failureCode);
     }
   }
 
@@ -622,7 +624,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
   ApiFailure? failure;
   ApiFailure? listFailure;
   ApiFailure? writeFailure;
-  String? failureDetail;
+  ProblemCode? failureCode;
   final listCalls = <InvoiceListCall>[];
   final generated = <InvoiceGenerateInput>[];
   final updated = <InvoiceUpdateInput>[];
@@ -634,13 +636,13 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   void _check() {
     if (failure != null) {
-      throw ApiException(failure!, detail: failureDetail);
+      throw ApiException(failure!, code: failureCode);
     }
   }
 
   void _checkWrite() {
     if (writeFailure != null) {
-      throw ApiException(writeFailure!);
+      throw ApiException(writeFailure!, code: failureCode);
     }
   }
 

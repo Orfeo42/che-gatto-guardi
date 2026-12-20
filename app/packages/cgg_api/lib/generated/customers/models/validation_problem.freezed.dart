@@ -27,20 +27,20 @@ $ValidationProblemCopyWith<ValidationProblem> get copyWith => _$ValidationProble
 @override
 bool operator ==(Object other) {
   final _this = this as ValidationProblem;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ValidationProblem&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&const DeepCollectionEquality().equals(other.errors, _this.errors)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ValidationProblem&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&(identical(other.code, _this.code) || other.code == _this.code)&&const DeepCollectionEquality().equals(other.errors, _this.errors)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ValidationProblem;
-  return Object.hash(runtimeType,_this.type,_this.title,_this.status,_this.detail,const DeepCollectionEquality().hash(_this.errors),const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.type,_this.title,_this.status,_this.detail,_this.code,const DeepCollectionEquality().hash(_this.errors),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as ValidationProblem;
-  return 'ValidationProblem(type: ${_this.type}, title: ${_this.title}, status: ${_this.status}, detail: ${_this.detail}, errors: ${_this.errors}, additionalProperties: ${_this.additionalProperties})';
+  return 'ValidationProblem(type: ${_this.type}, title: ${_this.title}, status: ${_this.status}, detail: ${_this.detail}, code: ${_this.code}, errors: ${_this.errors}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $ValidationProblemCopyWith<$Res>  {
   factory $ValidationProblemCopyWith(ValidationProblem value, $Res Function(ValidationProblem) _then) = _$ValidationProblemCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String type,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true, fromJson: ValidationProblem._read_status, toJson: ValidationProblem._write_status) int status,@JsonKey(disallowNullValue: true, includeIfNull: false) String? detail,@JsonKey(disallowNullValue: true, includeIfNull: false) List<FieldError>? errors,@JsonKey(readValue: ValidationProblem._extras, fromJson: ValidationProblem._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String type,@JsonKey(required: true, disallowNullValue: true) String title,@JsonKey(required: true, disallowNullValue: true, fromJson: ValidationProblem._read_status, toJson: ValidationProblem._write_status) int status,@JsonKey(disallowNullValue: true, includeIfNull: false) String? detail,@JsonKey(disallowNullValue: true, includeIfNull: false, fromJson: ValidationProblem._read_code, toJson: ValidationProblem._write_code) ProblemCode? code,@JsonKey(disallowNullValue: true, includeIfNull: false) List<FieldError>? errors,@JsonKey(readValue: ValidationProblem._extras, fromJson: ValidationProblem._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,13 +68,14 @@ class _$ValidationProblemCopyWithImpl<$Res>
 
 /// Create a copy of ValidationProblem
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? title = null,Object? status = null,Object? detail = freezed,Object? errors = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? title = null,Object? status = null,Object? detail = freezed,Object? code = freezed,Object? errors = freezed,Object? additionalProperties = null,}) {
   return _then(ValidationProblem(
 type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as int,detail: freezed == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
-as String?,errors: freezed == errors ? _self.errors : errors // ignore: cast_nullable_to_non_nullable
+as String?,code: freezed == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
+as ProblemCode?,errors: freezed == errors ? _self.errors : errors // ignore: cast_nullable_to_non_nullable
 as List<FieldError>?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));

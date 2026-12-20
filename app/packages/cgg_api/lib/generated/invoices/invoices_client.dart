@@ -130,7 +130,7 @@ abstract class InvoicesClient {
 
   /// Generate an invoice
   ///
-  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings).
+  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings). Error codes: 404 not_found; 422 invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount.
   @POST('/invoices')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> generateInvoice({
@@ -189,6 +189,8 @@ abstract class InvoicesClient {
   }
 
   /// Get an invoice
+  ///
+  /// Error codes: 404 not_found.
   @GET('/invoices/{invoice_id}')
   Future<Invoice> getInvoice({
     @Extras()
@@ -248,7 +250,7 @@ abstract class InvoicesClient {
 
   /// Delete a draft invoice
   ///
-  /// Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409.
+  /// Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409. Error codes: 404 not_found; 409 invoice_not_draft.
   @DELETE('/invoices/{invoice_id}')
   Future<void> deleteInvoice({
     @Extras()
@@ -317,7 +319,7 @@ abstract class InvoicesClient {
 
   /// Update a draft invoice
   ///
-  /// Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount.
+  /// Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount. Error codes: 404 not_found; 409 invoice_not_draft; 422 currency_mismatch, discount_exceeds_amount, discount_reason_without_discount, invalid.
   @PATCH('/invoices/{invoice_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> updateInvoice({
@@ -381,7 +383,7 @@ abstract class InvoicesClient {
 
   /// Remove a row from a draft invoice
   ///
-  /// Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row.
+  /// Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row; 422 when the remaining subtotal is below the fixed global discount. Error codes: 404 not_found; 409 invoice_not_draft, last_invoice_row; 422 discount_exceeds_amount.
   @DELETE('/invoices/{invoice_id}/rows/{row_id}')
   Future<Invoice> deleteInvoiceRow({
     @Extras()
@@ -445,7 +447,7 @@ abstract class InvoicesClient {
 
   /// Send an invoice
   ///
-  /// Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
+  /// Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted. Error codes: 404 not_found; 409 invoice_not_draft.
   @POST('/invoices/{invoice_id}/send')
   Future<Invoice> sendInvoice({
     @Extras()
@@ -506,7 +508,7 @@ abstract class InvoicesClient {
 
   /// Mark an invoice as paid
   ///
-  /// Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
+  /// Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted. Error codes: 404 not_found; 409 invoice_not_sent.
   @POST('/invoices/{invoice_id}/pay')
   Future<Invoice> payInvoice({
     @Extras()

@@ -140,6 +140,7 @@ func TestCustomerCRUD(t *testing.T) {
 
 	_, err = e.handlers.GetCustomer(t.Context(), api.GetCustomerRequestObject{CustomerId: created.Id})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func TestCustomerNotFound(t *testing.T) {
@@ -148,15 +149,18 @@ func TestCustomerNotFound(t *testing.T) {
 
 	_, err := e.handlers.GetCustomer(t.Context(), api.GetCustomerRequestObject{CustomerId: missing})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.handlers.UpdateCustomer(t.Context(), api.UpdateCustomerRequestObject{
 		CustomerId: missing,
 		Body:       &api.UpdateCustomerJSONRequestBody{Name: uniqueName()},
 	})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 
 	_, err = e.handlers.DeleteCustomer(t.Context(), api.DeleteCustomerRequestObject{CustomerId: missing})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func TestListCustomersSearchAndPaging(t *testing.T) {
@@ -226,6 +230,7 @@ func TestDeleteCustomerWithDogs(t *testing.T) {
 	_, err := e.handlers.DeleteCustomer(t.Context(), api.DeleteCustomerRequestObject{CustomerId: customer.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 	_, err = e.handlers.GetCustomer(t.Context(), api.GetCustomerRequestObject{CustomerId: customer.Id})
 	require.NoError(t, err)
 }

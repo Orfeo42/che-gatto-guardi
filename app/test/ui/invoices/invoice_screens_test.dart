@@ -24,7 +24,6 @@ const _percentBasisPoints = 1000;
 const _rowDiscountInput = '3';
 const _rowDiscountMinor = 300;
 const _reason = 'loyal customer';
-const _problemDetail = 'nothing to bill';
 const _earlyDay = '2';
 const _lateDay = '28';
 const _okLabel = 'OK';
@@ -45,7 +44,9 @@ class _Texts {
     required this.newInvoice,
     required this.chooseCustomer,
     required this.generate,
-    required this.generateInvalid,
+    required this.nothingToBill,
+    required this.priceMissing,
+    required this.discountExceeds,
     required this.send,
     required this.pay,
     required this.deleteDraft,
@@ -83,7 +84,9 @@ class _Texts {
   final String newInvoice;
   final String chooseCustomer;
   final String generate;
-  final String generateInvalid;
+  final String nothingToBill;
+  final String priceMissing;
+  final String discountExceeds;
   final String send;
   final String pay;
   final String deleteDraft;
@@ -122,7 +125,9 @@ const _english = _Texts(
   newInvoice: 'Generate invoice',
   chooseCustomer: 'Choose a customer',
   generate: 'Generate',
-  generateInvalid: 'Nothing to generate: there is nothing to bill in this period, a price is missing or a currency does not match',
+  nothingToBill: 'No completed appointment to bill in the period',
+  priceMissing: 'The dog has no price for this service on that date',
+  discountExceeds: 'The discount is larger than the amount it applies to',
   send: 'Mark as sent',
   pay: 'Mark as paid',
   deleteDraft: 'Delete draft',
@@ -161,7 +166,9 @@ const _italian = _Texts(
   newInvoice: 'Genera fattura',
   chooseCustomer: 'Scegli un cliente',
   generate: 'Genera',
-  generateInvalid: "Impossibile generare: non c'è nulla da fatturare nel periodo, manca un prezzo o una valuta non corrisponde",
+  nothingToBill: 'Nessun appuntamento completato da fatturare nel periodo',
+  priceMissing: 'Manca il prezzo del cane per questo servizio in quella data',
+  discountExceeds: "Lo sconto supera l'importo a cui si applica",
   send: 'Segna come inviata',
   pay: 'Segna come pagata',
   deleteDraft: 'Elimina bozza',
@@ -382,18 +389,53 @@ void main() {
       ) async {
         final fakes = await _pumpApp(tester, variant);
         fakes.invoices.failure = ApiFailure.invalid;
-        fakes.invoices.failureDetail = _problemDetail;
+        fakes.invoices.failureCode = ProblemCode.nothingToBill;
         await _tap(tester, find.byType(FloatingActionButton));
         await _tap(tester, find.text(texts.chooseCustomer));
         await _tap(tester, _inDialog(find.text(customerOne.name)));
 
         await _tap(tester, find.widgetWithText(FilledButton, texts.generate));
 
-        expect(
-          find.text('${texts.generateInvalid}\n$_problemDetail'),
-          findsOneWidget,
-        );
+        expect(find.text(texts.nothingToBill), findsOneWidget);
         expect(find.text(texts.rows), findsNothing);
+      });
+
+      testWidgets('a missing price answer is shown in the dialog', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        fakes.invoices.failure = ApiFailure.invalid;
+        fakes.invoices.failureCode = ProblemCode.priceMissing;
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.chooseCustomer));
+        await _tap(tester, _inDialog(find.text(customerOne.name)));
+
+        await _tap(tester, find.widgetWithText(FilledButton, texts.generate));
+
+        expect(find.text(texts.priceMissing), findsOneWidget);
+        expect(find.text(texts.nothingToBill), findsNothing);
+      });
+
+      testWidgets('a discount above the amount shows its own message', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          invoices: [buildInvoice()],
+        );
+        await _openDetail(tester, customerOne.name);
+        fakes.invoices.writeFailure = ApiFailure.invalid;
+        fakes.invoices.failureCode = ProblemCode.discountExceedsAmount;
+
+        await _tap(tester, find.byTooltip(texts.editRowDiscount).first);
+        await tester.enterText(
+          _inDialog(find.byType(TextFormField)),
+          _rowDiscountInput,
+        );
+        await _tap(tester, _inDialog(find.text(texts.save)));
+
+        expect(find.text(texts.discountExceeds), findsOneWidget);
       });
 
       testWidgets('a draft shows its rows, totals and every action', (
@@ -701,6 +743,7 @@ void main() {
         await _openDetail(tester, customerOne.name);
         fakes.invoices.invoices = [buildInvoice(status: InvoiceStatus.sent)];
         fakes.invoices.writeFailure = ApiFailure.conflict;
+        fakes.invoices.failureCode = ProblemCode.invoiceNotDraft;
 
         await _tap(tester, find.widgetWithText(FilledButton, texts.send));
         await _tap(

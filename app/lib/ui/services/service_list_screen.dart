@@ -51,7 +51,7 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
       await _viewModel.save(service, input);
     } on ApiException catch (error) {
       if (mounted) {
-        showFailure(context, error.failure);
+        showFailure(context, error.failure, code: error.code);
       }
       return;
     }
@@ -73,7 +73,7 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
       await _viewModel.delete(service);
     } on ApiException catch (error) {
       if (mounted) {
-        showFailure(context, error.failure);
+        showFailure(context, error.failure, code: error.code);
       }
       return;
     }

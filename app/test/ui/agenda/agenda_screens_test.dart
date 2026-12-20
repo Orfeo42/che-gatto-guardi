@@ -100,7 +100,7 @@ const _english = _Texts(
   reopen: 'Reopen',
   cancelAppointment: 'Cancel appointment',
   startHint: 'Available once the appointment has started',
-  invoiced: 'This appointment is already invoiced and cannot be reopened',
+  invoiced: 'The appointment is already on an invoice: it cannot be reopened',
   edit: 'Edit',
   editTitle: 'Edit appointment',
   newTitle: 'New appointment',
@@ -132,7 +132,7 @@ const _italian = _Texts(
   reopen: 'Riapri',
   cancelAppointment: 'Annulla appuntamento',
   startHint: "Disponibile dopo l'inizio dell'appuntamento",
-  invoiced: 'Appuntamento già fatturato: non può essere riaperto',
+  invoiced: "L'appuntamento è già in una fattura: non può essere riaperto",
   edit: 'Modifica',
   editTitle: 'Modifica appuntamento',
   newTitle: 'Nuovo appuntamento',
@@ -384,6 +384,7 @@ void main() {
           await _tap(tester, find.text('$_noonRange · Walk'));
           expect(find.text(texts.reopen), findsOneWidget);
           fakes.appointments.failure = ApiFailure.conflict;
+          fakes.appointments.failureCode = ProblemCode.appointmentInvoiced;
 
           await _tap(tester, find.text(texts.reopen));
 

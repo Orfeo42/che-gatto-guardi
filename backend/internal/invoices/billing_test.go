@@ -192,6 +192,7 @@ func TestDiscountAmount(t *testing.T) {
 		_, err := discountAmount(kind, tooLargeAmount, subtotal)
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonDiscountExceedsAmount, apperr.ReasonOf(err))
 	})
 }
 

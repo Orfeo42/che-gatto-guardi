@@ -105,6 +105,7 @@ func TestCreateCustomerAddress(t *testing.T) {
 		})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -142,6 +143,7 @@ func TestListCustomerAddresses(t *testing.T) {
 		})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -216,6 +218,7 @@ func TestUpdateCustomerAddress(t *testing.T) {
 		_, err := e.updateAddress(t, customer.Id, first.Id, labelHome, false)
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonDefaultAddressRequired, apperr.ReasonOf(err))
 		assert.Equal(t, []string{labelHome}, defaultLabels(e.listAddresses(t, customer.Id, pageLimit, 0)))
 	})
 
@@ -227,12 +230,14 @@ func TestUpdateCustomerAddress(t *testing.T) {
 		_, err := e.updateAddress(t, other.Id, address.Id, labelWork, false)
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown customer is not found", func(t *testing.T) {
 		_, err := e.updateAddress(t, uuid.New(), uuid.New(), labelWork, false)
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -247,6 +252,7 @@ func TestDeleteCustomerAddress(t *testing.T) {
 		_, err := e.handlers.DeleteCustomerAddress(t.Context(), api.DeleteCustomerAddressRequestObject{CustomerId: customer.Id, AddressId: first.Id})
 
 		require.ErrorIs(t, err, apperr.ErrConflict)
+		require.Equal(t, apperr.ReasonDefaultAddressInUse, apperr.ReasonOf(err))
 		assert.Equal(t, customerRows-1, e.listAddresses(t, customer.Id, pageLimit, 0).Total)
 	})
 
@@ -280,12 +286,14 @@ func TestDeleteCustomerAddress(t *testing.T) {
 		_, err := e.handlers.DeleteCustomerAddress(t.Context(), api.DeleteCustomerAddressRequestObject{CustomerId: other.Id, AddressId: address.Id})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("unknown customer is not found", func(t *testing.T) {
 		_, err := e.handlers.DeleteCustomerAddress(t.Context(), api.DeleteCustomerAddressRequestObject{CustomerId: uuid.New(), AddressId: uuid.New()})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 
 	t.Run("address referenced by an appointment is a foreign key violation", func(t *testing.T) {
@@ -296,6 +304,7 @@ func TestDeleteCustomerAddress(t *testing.T) {
 		_, err := e.handlers.DeleteCustomerAddress(t.Context(), api.DeleteCustomerAddressRequestObject{CustomerId: customer.Id, AddressId: address.Id})
 
 		require.ErrorIs(t, err, apperr.ErrForeignKey)
+		require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 		assert.Equal(t, 1, e.listAddresses(t, customer.Id, pageLimit, 0).Total)
 	})
 }

@@ -2,6 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../users/models/problem_code.dart';
 import 'field_error.dart';
 
 part 'validation_problem.freezed.dart';
@@ -29,6 +30,15 @@ class const ValidationProblem({
 
   @JsonKey(disallowNullValue: true, includeIfNull: false) final String? detail,
 
+  /// Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. invalid_period: The period ends before it starts. nothing_to_bill: The customer has no billable appointment in the period. price_missing: A billable appointment has no price for its service date. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
+  @JsonKey(
+    disallowNullValue: true,
+    includeIfNull: false,
+    fromJson: ValidationProblem._read_code,
+    toJson: ValidationProblem._write_code,
+  )
+  final ProblemCode? code,
+
   @JsonKey(disallowNullValue: true, includeIfNull: false)
   final List<FieldError>? errors,
 
@@ -44,6 +54,7 @@ class const ValidationProblem({
     "title",
     "status",
     "detail",
+    "code",
     "errors",
   };
 
@@ -52,6 +63,9 @@ class const ValidationProblem({
 
   static int _read_status(Object? value) => value as int;
   static Object? _write_status(int value) => value;
+  static ProblemCode? _read_code(Object? value) =>
+      value == null ? null : ProblemCode.fromJson(value);
+  static Object? _write_code(ProblemCode? value) => value?.toJson();
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

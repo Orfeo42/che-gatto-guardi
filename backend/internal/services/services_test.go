@@ -91,6 +91,7 @@ func TestCreateServiceDuplicateName(t *testing.T) {
 	_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Pricing: api.Daily, BillingStepMinutes: defaultStep}})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
 }
 
 func TestUpdateService(t *testing.T) {
@@ -120,6 +121,7 @@ func TestUpdateServiceDuplicateName(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
 }
 
 func TestUpdateServiceUnknown(t *testing.T) {
@@ -131,6 +133,7 @@ func TestUpdateServiceUnknown(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func TestDeleteService(t *testing.T) {
@@ -149,6 +152,7 @@ func TestDeleteServiceUnknown(t *testing.T) {
 	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: uuid.New()})
 
 	require.ErrorIs(t, err, apperr.ErrNotFound)
+	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 }
 
 func TestDeleteServiceUsedByAppointment(t *testing.T) {
@@ -165,6 +169,7 @@ func TestDeleteServiceUsedByAppointment(t *testing.T) {
 	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: created.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 }
 
 func TestDeleteServiceUsedByPrice(t *testing.T) {
@@ -183,6 +188,7 @@ func TestDeleteServiceUsedByPrice(t *testing.T) {
 	_, err := e.handlers.DeleteService(t.Context(), api.DeleteServiceRequestObject{ServiceId: created.Id})
 
 	require.ErrorIs(t, err, apperr.ErrForeignKey)
+	require.Equal(t, apperr.ReasonStillReferenced, apperr.ReasonOf(err))
 }
 
 func TestListServices(t *testing.T) {
@@ -258,5 +264,29 @@ func TestServiceBillingStep(t *testing.T) {
 			}
 		}
 		assert.Equal(t, []int{updatedStep}, steps)
+	})
+}
+
+func TestServiceBillingStepOutOfRange(t *testing.T) {
+	e := newEnv(t)
+	const outOfRangeStep = 0
+
+	t.Run("creating with a step the database rejects is invalid", func(t *testing.T) {
+		_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Unit, BillingStepMinutes: outOfRangeStep}})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
+	})
+
+	t.Run("updating to a step the database rejects is invalid", func(t *testing.T) {
+		created := e.createService(t, uniqueName(), api.Unit)
+
+		_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
+			ServiceId: created.Id,
+			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Pricing: api.Unit, BillingStepMinutes: outOfRangeStep},
+		})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
 	})
 }

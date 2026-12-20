@@ -62,7 +62,7 @@ func (s *S3) Put(ctx context.Context, key string, body io.Reader, size int64, co
 		ContentType:   aws.String(contentType),
 	})
 	if err != nil {
-		return fmt.Errorf("put object: %w", errors.Join(apperr.ErrUpstream, err))
+		return fmt.Errorf("put object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
 	}
 
 	return nil
@@ -74,7 +74,7 @@ func (s *S3) Delete(ctx context.Context, key string) error {
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		return fmt.Errorf("delete object: %w", errors.Join(apperr.ErrUpstream, err))
+		return fmt.Errorf("delete object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
 	}
 
 	return nil
@@ -86,7 +86,7 @@ func (s *S3) PresignGet(ctx context.Context, key string) (string, error) {
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		return "", fmt.Errorf("presign object: %w", errors.Join(apperr.ErrUpstream, err))
+		return "", fmt.Errorf("presign object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
 	}
 
 	return request.URL, nil

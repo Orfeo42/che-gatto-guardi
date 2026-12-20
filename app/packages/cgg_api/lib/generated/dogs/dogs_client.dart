@@ -83,6 +83,8 @@ abstract class DogsClient {
   }
 
   /// List the dogs of a customer
+  ///
+  /// Error codes: 404 not_found; 502 storage_unavailable.
   @GET('/customers/{customer_id}/dogs')
   Future<DogList> listCustomerDogs({
     @Extras()
@@ -156,6 +158,8 @@ abstract class DogsClient {
   }
 
   /// Create a dog for a customer
+  ///
+  /// Error codes: 404 not_found.
   @POST('/customers/{customer_id}/dogs')
   @Headers({'Content-Type': 'application/json'})
   Future<Dog> createCustomerDog({
@@ -217,6 +221,8 @@ abstract class DogsClient {
   }
 
   /// Get a dog
+  ///
+  /// Error codes: 404 not_found; 502 storage_unavailable.
   @GET('/dogs/{dog_id}')
   Future<Dog> getDog({
     @Extras()
@@ -284,6 +290,8 @@ abstract class DogsClient {
   }
 
   /// Update a dog
+  ///
+  /// Error codes: 404 not_found; 502 storage_unavailable.
   @PUT('/dogs/{dog_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Dog> updateDog({
@@ -344,6 +352,8 @@ abstract class DogsClient {
   }
 
   /// Delete a dog
+  ///
+  /// Error codes: 404 not_found; 409 still_referenced.
   @DELETE('/dogs/{dog_id}')
   Future<void> deleteDog({
     @Extras()
@@ -413,6 +423,8 @@ abstract class DogsClient {
   }
 
   /// Upload the photo of a dog
+  ///
+  /// Error codes: 404 not_found; 413 payload_too_large; 415 unsupported_media_type; 422 invalid_upload; 502 storage_unavailable.
   @PUT('/dogs/{dog_id}/photo')
   @MultiPart()
   Future<Dog> putDogPhoto({
@@ -473,6 +485,8 @@ abstract class DogsClient {
   }
 
   /// Delete the photo of a dog
+  ///
+  /// Error codes: 404 not_found.
   @DELETE('/dogs/{dog_id}/photo')
   Future<void> deleteDogPhoto({
     @Extras()

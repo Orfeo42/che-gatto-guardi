@@ -142,6 +142,8 @@ abstract class ServicesClient {
   }
 
   /// Create a service
+  ///
+  /// Error codes: 409 already_exists; 422 invalid.
   @POST('/services')
   @Headers({'Content-Type': 'application/json'})
   Future<Service> createService({
@@ -208,6 +210,8 @@ abstract class ServicesClient {
   }
 
   /// Update a service
+  ///
+  /// Error codes: 404 not_found; 409 already_exists; 422 invalid.
   @PUT('/services/{service_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Service> updateService({
@@ -268,6 +272,8 @@ abstract class ServicesClient {
   }
 
   /// Delete a service
+  ///
+  /// Error codes: 404 not_found; 409 still_referenced.
   @DELETE('/services/{service_id}')
   Future<void> deleteService({
     @Extras()
