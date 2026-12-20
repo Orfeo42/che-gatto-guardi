@@ -51,7 +51,7 @@ abstract mixin class $CustomerAddressInputCopyWith<$Res>  {
   factory $CustomerAddressInputCopyWith(CustomerAddressInput value, $Res Function(CustomerAddressInput) _then) = _$CustomerAddressInputCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String label,@JsonKey(required: true, disallowNullValue: true) String street,@JsonKey(required: true, disallowNullValue: true) String city,@JsonKey(required: true, disallowNullValue: true) String zip,@JsonKey(includeIfNull: false) String? notes,@JsonKey(name: "is_default", disallowNullValue: true, readValue: CustomerAddressInput._presentValue, fromJson: CustomerAddressInput._read_isDefault, toJson: CustomerAddressInput._write_isDefault) bool isDefault,@JsonKey(readValue: CustomerAddressInput._extras, fromJson: CustomerAddressInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(required: true, disallowNullValue: true) String label,@JsonKey(required: true, disallowNullValue: true) String street,@JsonKey(required: true, disallowNullValue: true) String city,@JsonKey(required: true, disallowNullValue: true) String zip,@JsonKey(includeIfNull: false) String? notes,@JsonKey(name: "is_default", disallowNullValue: true, includeIfNull: false) bool? isDefault,@JsonKey(readValue: CustomerAddressInput._extras, fromJson: CustomerAddressInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
@@ -68,15 +68,15 @@ class _$CustomerAddressInputCopyWithImpl<$Res>
 
 /// Create a copy of CustomerAddressInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? label = null,Object? street = null,Object? city = null,Object? zip = null,Object? notes = freezed,Object? isDefault = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? label = null,Object? street = null,Object? city = null,Object? zip = null,Object? notes = freezed,Object? isDefault = freezed,Object? additionalProperties = null,}) {
   return _then(CustomerAddressInput(
 label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
 as String,street: null == street ? _self.street : street // ignore: cast_nullable_to_non_nullable
 as String,city: null == city ? _self.city : city // ignore: cast_nullable_to_non_nullable
 as String,zip: null == zip ? _self.zip : zip // ignore: cast_nullable_to_non_nullable
 as String,notes: freezed == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
-as String?,isDefault: null == isDefault ? _self.isDefault : isDefault // ignore: cast_nullable_to_non_nullable
-as bool,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as String?,isDefault: freezed == isDefault ? _self.isDefault : isDefault // ignore: cast_nullable_to_non_nullable
+as bool?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }
