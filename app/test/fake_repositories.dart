@@ -71,15 +71,18 @@ const dogWithoutPhoto = Dog(
   notes: null,
   photoUrl: null,
 );
+const defaultBillingStepMinutes = 15;
 const walkService = Service(
   id: serviceId,
   name: 'Walk',
   unit: ServiceUnit.hour,
+  billingStepMinutes: defaultBillingStepMinutes,
 );
 const boardingService = Service(
   id: 'service-2',
   name: 'Boarding',
   unit: ServiceUnit.night,
+  billingStepMinutes: defaultBillingStepMinutes,
 );
 const walkPrice = DogPrice(
   id: priceId,

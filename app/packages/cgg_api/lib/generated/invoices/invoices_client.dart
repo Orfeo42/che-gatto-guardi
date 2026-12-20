@@ -11,6 +11,7 @@ import 'package:retrofit/retrofit.dart'
         CancelRequest,
         POST,
         GET,
+        DELETE,
         PATCH,
         ParseErrorLogger,
         Body,
@@ -128,6 +129,8 @@ abstract class InvoicesClient {
   }
 
   /// Generate an invoice
+  ///
+  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per unit: visit is 1; night is the number of calendar nights between the start and end dates in the business time zone, never below 1; hour is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings).
   @POST('/invoices')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> generateInvoice({
@@ -210,6 +213,66 @@ abstract class InvoicesClient {
     /// Invoice id.
     @Path('invoice_id') required String invoiceId,
   });
+  Future<void> _deleteInvoiceWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String invoiceId,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    await _transport.request<dynamic>(
+      "/invoices/" + invoiceId.toString(),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Delete a draft invoice
+  ///
+  /// Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409.
+  @DELETE('/invoices/{invoice_id}')
+  Future<void> deleteInvoice({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Invoice id.
+    @Path('invoice_id') required String invoiceId,
+  });
   Future<Invoice> _updateInvoiceWithOptions({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -253,6 +316,8 @@ abstract class InvoicesClient {
   }
 
   /// Update a draft invoice
+  ///
+  /// Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount.
   @PATCH('/invoices/{invoice_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> updateInvoice({
@@ -278,6 +343,71 @@ abstract class InvoicesClient {
     /// Invoice id.
     @Path('invoice_id') required String invoiceId,
     @Body() required InvoiceUpdateInput body,
+  });
+  Future<Invoice> _deleteInvoiceRowWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String invoiceId,
+    required String rowId,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/invoices/" + invoiceId.toString() + "/rows/" + rowId.toString(),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return Invoice.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Remove a row from a draft invoice
+  ///
+  /// Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row.
+  @DELETE('/invoices/{invoice_id}/rows/{row_id}')
+  Future<Invoice> deleteInvoiceRow({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Invoice id.
+    @Path('invoice_id') required String invoiceId,
+
+    /// Invoice row id.
+    @Path('row_id') required String rowId,
   });
   Future<Invoice> _sendInvoiceWithOptions({
     Map<String, Object?> extra = const {
@@ -314,6 +444,8 @@ abstract class InvoicesClient {
   }
 
   /// Send an invoice
+  ///
+  /// Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
   @POST('/invoices/{invoice_id}/send')
   Future<Invoice> sendInvoice({
     @Extras()
@@ -373,6 +505,8 @@ abstract class InvoicesClient {
   }
 
   /// Mark an invoice as paid
+  ///
+  /// Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
   @POST('/invoices/{invoice_id}/pay')
   Future<Invoice> payInvoice({
     @Extras()
@@ -475,6 +609,42 @@ class _InvoicesClientWithOptions extends _InvoicesClient {
   }
 
   @override
+  Future<void> deleteInvoice({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String invoiceId,
+  }) {
+    return options == null
+        ? super.deleteInvoice(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            invoiceId: invoiceId,
+          )
+        : _deleteInvoiceWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            invoiceId: invoiceId,
+          );
+  }
+
+  @override
   Future<Invoice> updateInvoice({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -510,6 +680,45 @@ class _InvoicesClientWithOptions extends _InvoicesClient {
             options: options,
             invoiceId: invoiceId,
             body: body,
+          );
+  }
+
+  @override
+  Future<Invoice> deleteInvoiceRow({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String invoiceId,
+    required String rowId,
+  }) {
+    return options == null
+        ? super.deleteInvoiceRow(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            invoiceId: invoiceId,
+            rowId: rowId,
+          )
+        : _deleteInvoiceRowWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            invoiceId: invoiceId,
+            rowId: rowId,
           );
   }
 

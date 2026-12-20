@@ -8,7 +8,7 @@ import 'row_discount_input.dart';
 part 'invoice_update_input.freezed.dart';
 part 'invoice_update_input.g.dart';
 
-/// Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason.
+/// Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason. A non-empty discount_reason with no resulting discount (a zero discount in the same request, or no discount on the invoice) answers 422.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(
   explicitToJson: true,

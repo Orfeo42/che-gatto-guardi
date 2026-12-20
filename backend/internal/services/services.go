@@ -43,8 +43,9 @@ func (h *Handlers) ListServices(ctx context.Context, request api.ListServicesReq
 
 func (h *Handlers) CreateService(ctx context.Context, request api.CreateServiceRequestObject) (api.CreateServiceResponseObject, error) {
 	created, err := h.queries.CreateService(ctx, db.CreateServiceParams{
-		Name: request.Body.Name,
-		Unit: db.ServiceUnit(request.Body.Unit),
+		Name:               request.Body.Name,
+		Unit:               db.ServiceUnit(request.Body.Unit),
+		BillingStepMinutes: int32(request.Body.BillingStepMinutes),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create service: %w", apperr.FromDB(err))
@@ -55,9 +56,10 @@ func (h *Handlers) CreateService(ctx context.Context, request api.CreateServiceR
 
 func (h *Handlers) UpdateService(ctx context.Context, request api.UpdateServiceRequestObject) (api.UpdateServiceResponseObject, error) {
 	updated, err := h.queries.UpdateService(ctx, db.UpdateServiceParams{
-		ID:   request.ServiceId,
-		Name: request.Body.Name,
-		Unit: db.ServiceUnit(request.Body.Unit),
+		ID:                 request.ServiceId,
+		Name:               request.Body.Name,
+		Unit:               db.ServiceUnit(request.Body.Unit),
+		BillingStepMinutes: int32(request.Body.BillingStepMinutes),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update service: %w", apperr.FromDB(err))
@@ -80,8 +82,9 @@ func (h *Handlers) DeleteService(ctx context.Context, request api.DeleteServiceR
 
 func toService(service db.Service) api.Service {
 	return api.Service{
-		Id:   service.ID,
-		Name: service.Name,
-		Unit: api.ServiceUnit(service.Unit),
+		Id:                 service.ID,
+		Name:               service.Name,
+		Unit:               api.ServiceUnit(service.Unit),
+		BillingStepMinutes: int(service.BillingStepMinutes),
 	}
 }

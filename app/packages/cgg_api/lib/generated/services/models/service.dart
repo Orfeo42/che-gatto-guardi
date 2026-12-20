@@ -26,6 +26,16 @@ class const Service({
   )
   required final ServiceUnit unit,
 
+  /// Billing step in minutes for the hour unit; durations round to the nearest step (ties up) and are never billed below one step. Steps that do not divide 60, such as 20, still bill exactly: hourly amounts are computed from the billed minutes, not from qty.
+  @JsonKey(
+    name: "billing_step_minutes",
+    required: true,
+    disallowNullValue: true,
+    fromJson: Service._read_billingStepMinutes,
+    toJson: Service._write_billingStepMinutes,
+  )
+  required final int billingStepMinutes,
+
   @JsonKey(
     readValue: Service._extras,
     fromJson: Service._readExtras,
@@ -33,13 +43,20 @@ class const Service({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Service {
-  static const _knownKeys = <String>{"id", "name", "unit"};
+  static const _knownKeys = <String>{
+    "id",
+    "name",
+    "unit",
+    "billing_step_minutes",
+  };
 
   factory Service.fromJson(Map<String, Object?> json) =>
       _$ServiceFromJson(json);
 
   static ServiceUnit _read_unit(Object? value) => ServiceUnit.fromJson(value);
   static Object? _write_unit(ServiceUnit value) => value.toJson();
+  static int _read_billingStepMinutes(Object? value) => value as int;
+  static Object? _write_billingStepMinutes(int value) => value;
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

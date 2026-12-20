@@ -89,6 +89,14 @@ func (unimplemented) GenerateInvoice(context.Context, api.GenerateInvoiceRequest
 	return nil, errNotImplemented
 }
 
+func (unimplemented) DeleteInvoice(context.Context, api.DeleteInvoiceRequestObject) (api.DeleteInvoiceResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) DeleteInvoiceRow(context.Context, api.DeleteInvoiceRowRequestObject) (api.DeleteInvoiceRowResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 func (unimplemented) GetInvoice(context.Context, api.GetInvoiceRequestObject) (api.GetInvoiceResponseObject, error) {
 	return nil, errNotImplemented
 }
