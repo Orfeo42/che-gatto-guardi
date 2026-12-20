@@ -131,6 +131,7 @@ paths:
     put:
       operationId: updateCustomer
       summary: Update a customer
+      description: 'Error codes: 404 not_found.'
       tags: [Customers]
       requestBody:
         required: true
@@ -152,6 +153,7 @@ paths:
     delete:
       operationId: deleteCustomer
       summary: Delete a customer
+      description: 'Error codes: 404 not_found; 409 still_referenced.'
       tags: [Customers]
       responses:
         '204':
@@ -168,6 +170,7 @@ paths:
     get:
       operationId: listCustomerAddresses
       summary: List the addresses of a customer
+      description: 'Error codes: 404 not_found.'
       tags: [Addresses]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -185,6 +188,7 @@ paths:
     post:
       operationId: createCustomerAddress
       summary: Create an address for a customer
+      description: 'Error codes: 404 not_found.'
       tags: [Addresses]
       requestBody:
         required: true
@@ -210,6 +214,7 @@ paths:
     put:
       operationId: updateCustomerAddress
       summary: Update an address of a customer
+      description: 'Error codes: 404 not_found; 422 default_address_required.'
       tags: [Addresses]
       requestBody:
         required: true
@@ -231,6 +236,7 @@ paths:
     delete:
       operationId: deleteCustomerAddress
       summary: Delete an address of a customer
+      description: 'Error codes: 404 not_found; 409 default_address_in_use, still_referenced.'
       tags: [Addresses]
       responses:
         '204':
@@ -247,6 +253,7 @@ paths:
     get:
       operationId: listCustomerDogs
       summary: List the dogs of a customer
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
       tags: [Dogs]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -264,6 +271,7 @@ paths:
     post:
       operationId: createCustomerDog
       summary: Create a dog for a customer
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
       tags: [Dogs]
       requestBody:
         required: true
@@ -288,6 +296,7 @@ paths:
     get:
       operationId: getDog
       summary: Get a dog
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
       tags: [Dogs]
       responses:
         '200':
@@ -302,6 +311,7 @@ paths:
     put:
       operationId: updateDog
       summary: Update a dog
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
       tags: [Dogs]
       requestBody:
         required: true
@@ -323,6 +333,7 @@ paths:
     delete:
       operationId: deleteDog
       summary: Delete a dog
+      description: 'Error codes: 404 not_found; 409 still_referenced.'
       tags: [Dogs]
       responses:
         '204':
@@ -339,6 +350,7 @@ paths:
     put:
       operationId: putDogPhoto
       summary: Upload the photo of a dog
+      description: 'Error codes: 404 not_found; 413 payload_too_large; 415 unsupported_media_type; 422 invalid_upload; 502 storage_unavailable.'
       tags: [Dogs]
       requestBody:
         required: true
@@ -362,6 +374,7 @@ paths:
     delete:
       operationId: deleteDogPhoto
       summary: Delete the photo of a dog
+      description: 'Error codes: 404 not_found.'
       tags: [Dogs]
       responses:
         '204':
@@ -392,6 +405,7 @@ paths:
     post:
       operationId: createService
       summary: Create a service
+      description: 'Error codes: 409 already_exists; 422 invalid.'
       tags: [Services]
       requestBody:
         required: true
@@ -415,6 +429,7 @@ paths:
     put:
       operationId: updateService
       summary: Update a service
+      description: 'Error codes: 404 not_found; 409 already_exists; 422 invalid.'
       tags: [Services]
       requestBody:
         required: true
@@ -436,6 +451,7 @@ paths:
     delete:
       operationId: deleteService
       summary: Delete a service
+      description: 'Error codes: 404 not_found; 409 still_referenced.'
       tags: [Services]
       responses:
         '204':
@@ -452,6 +468,7 @@ paths:
     get:
       operationId: listDogPrices
       summary: List the prices of a dog
+      description: 'Error codes: 404 not_found.'
       tags: [Prices]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -469,6 +486,7 @@ paths:
     post:
       operationId: createDogPrice
       summary: Create a price for a dog
+      description: 'Error codes: 404 not_found; 409 already_exists; 422 currency_mismatch, invalid.'
       tags: [Prices]
       requestBody:
         required: true
@@ -494,6 +512,7 @@ paths:
     delete:
       operationId: deleteDogPrice
       summary: Delete a price of a dog
+      description: 'Error codes: 404 not_found.'
       tags: [Prices]
       responses:
         '204':
@@ -529,6 +548,7 @@ paths:
     post:
       operationId: createAppointment
       summary: Create an appointment
+      description: 'Error codes: 404 not_found; 422 duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid.'
       tags: [Appointments]
       requestBody:
         required: true
@@ -552,6 +572,7 @@ paths:
     get:
       operationId: getAppointment
       summary: Get an appointment
+      description: 'Error codes: 404 not_found.'
       tags: [Appointments]
       responses:
         '200':
@@ -566,6 +587,7 @@ paths:
     put:
       operationId: updateAppointment
       summary: Update an appointment
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled; 422 duplicate_dog, duplicate_stop_order, currency_mismatch, address_ambiguous, address_not_of_customer, no_default_address, invalid.'
       tags: [Appointments]
       requestBody:
         required: true
@@ -590,6 +612,7 @@ paths:
     post:
       operationId: cancelAppointment
       summary: Cancel an appointment
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled.'
       tags: [Appointments]
       responses:
         '200':
@@ -609,6 +632,7 @@ paths:
     post:
       operationId: markAppointmentDone
       summary: Mark an appointment as done
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled, appointment_not_started.'
       tags: [Appointments]
       responses:
         '200':
@@ -628,6 +652,7 @@ paths:
     post:
       operationId: reopenAppointment
       summary: Reopen a done, cancelled or no-show appointment
+      description: 'Error codes: 404 not_found; 409 appointment_already_scheduled, appointment_invoiced.'
       tags: [Appointments]
       responses:
         '200':
@@ -647,6 +672,7 @@ paths:
     post:
       operationId: markAppointmentNoShow
       summary: Mark an appointment as no-show
+      description: 'Error codes: 404 not_found; 409 appointment_not_scheduled, appointment_not_started.'
       tags: [Appointments]
       responses:
         '200':
@@ -682,7 +708,7 @@ paths:
     post:
       operationId: generateInvoice
       summary: Generate an invoice
-      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server''s default currency (see getSettings).'
+      description: 'Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step of the service (ties up), never below one step. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, when a dog has no price for its service date, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server''s default currency (see getSettings). Error codes: 404 not_found; 409 already_exists; 422 invalid_period, nothing_to_bill, price_missing, currency_mismatch, discount_exceeds_amount.'
       tags: [Invoices]
       requestBody:
         required: true
@@ -706,6 +732,7 @@ paths:
     get:
       operationId: getInvoice
       summary: Get an invoice
+      description: 'Error codes: 404 not_found.'
       tags: [Invoices]
       responses:
         '200':
@@ -720,7 +747,7 @@ paths:
     patch:
       operationId: updateInvoice
       summary: Update a draft invoice
-      description: Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount.
+      description: 'Only drafts can be updated; any other status answers 409. Answers 422 when a row discount exceeds its row amount, when the global discount exceeds the subtotal, and when a discount reason is sent without a resulting discount. Error codes: 404 not_found; 409 invoice_not_draft; 422 currency_mismatch, discount_exceeds_amount, discount_reason_without_discount, invalid.'
       tags: [Invoices]
       requestBody:
         required: true
@@ -742,7 +769,7 @@ paths:
     delete:
       operationId: deleteInvoice
       summary: Delete a draft invoice
-      description: Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409.
+      description: 'Deletes a draft and frees its rows, so the appointments become billable again. Any other status answers 409. Error codes: 404 not_found; 409 invoice_not_draft.'
       tags: [Invoices]
       responses:
         '204':
@@ -760,7 +787,7 @@ paths:
     delete:
       operationId: deleteInvoiceRow
       summary: Remove a row from a draft invoice
-      description: Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row.
+      description: 'Removes one row from a draft, frees its appointment dog for billing again and recomputes the totals. Answers 409 when the invoice is not a draft and when the row is the last one (delete the draft instead); 404 for an unknown invoice or row. Error codes: 404 not_found; 409 invoice_not_draft, last_invoice_row.'
       tags: [Invoices]
       responses:
         '200':
@@ -780,7 +807,7 @@ paths:
     post:
       operationId: sendInvoice
       summary: Send an invoice
-      description: Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
+      description: 'Moves a draft to sent; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted. Error codes: 404 not_found; 409 invoice_not_draft.'
       tags: [Invoices]
       responses:
         '200':
@@ -800,7 +827,7 @@ paths:
     post:
       operationId: payInvoice
       summary: Mark an invoice as paid
-      description: Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted.
+      description: 'Moves a sent invoice to paid; any other status answers 409. The status only moves forward (draft, sent, paid) and cannot be reverted. Error codes: 404 not_found; 409 invoice_not_sent.'
       tags: [Invoices]
       responses:
         '200':

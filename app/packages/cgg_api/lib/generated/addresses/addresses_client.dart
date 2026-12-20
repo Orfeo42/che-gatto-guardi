@@ -74,6 +74,8 @@ abstract class AddressesClient {
   }
 
   /// List the addresses of a customer
+  ///
+  /// Error codes: 404 not_found.
   @GET('/customers/{customer_id}/addresses')
   Future<CustomerAddressList> listCustomerAddresses({
     @Extras()
@@ -147,6 +149,8 @@ abstract class AddressesClient {
   }
 
   /// Create an address for a customer
+  ///
+  /// Error codes: 404 not_found.
   @POST('/customers/{customer_id}/addresses')
   @Headers({'Content-Type': 'application/json'})
   Future<CustomerAddress> createCustomerAddress({
@@ -220,6 +224,8 @@ abstract class AddressesClient {
   }
 
   /// Update an address of a customer
+  ///
+  /// Error codes: 404 not_found; 422 default_address_required.
   @PUT('/customers/{customer_id}/addresses/{address_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<CustomerAddress> updateCustomerAddress({
@@ -287,6 +293,8 @@ abstract class AddressesClient {
   }
 
   /// Delete an address of a customer
+  ///
+  /// Error codes: 404 not_found; 409 default_address_in_use, still_referenced.
   @DELETE('/customers/{customer_id}/addresses/{address_id}')
   Future<void> deleteCustomerAddress({
     @Extras()

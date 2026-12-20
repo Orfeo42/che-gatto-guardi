@@ -272,6 +272,8 @@ abstract class CustomersClient {
   }
 
   /// Update a customer
+  ///
+  /// Error codes: 404 not_found.
   @PUT('/customers/{customer_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Customer> updateCustomer({
@@ -332,6 +334,8 @@ abstract class CustomersClient {
   }
 
   /// Delete a customer
+  ///
+  /// Error codes: 404 not_found; 409 still_referenced.
   @DELETE('/customers/{customer_id}')
   Future<void> deleteCustomer({
     @Extras()

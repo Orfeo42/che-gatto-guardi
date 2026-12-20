@@ -6,7 +6,11 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -242,5 +246,131 @@ func TestReasonsMatchSpec(t *testing.T) {
 
 	t.Run("the parsed constants are not empty", func(t *testing.T) {
 		assert.NotEmpty(t, goCodes)
+	})
+}
+
+func TestSentinelsAreTagged(t *testing.T) {
+	const (
+		apperrPackage   = "apperr"
+		withFunc        = "With"
+		errorsPackage   = "errors"
+		joinFunc        = "Join"
+		isFunc          = "Is"
+		generatedMarker = "Code generated"
+		goSuffix        = ".go"
+		testSuffix      = "_test.go"
+		apperrDir       = "apperr"
+	)
+	sentinelNames := map[string]struct{}{
+		"ErrNotFound":         {},
+		"ErrConflict":         {},
+		"ErrInvalid":          {},
+		"ErrForeignKey":       {},
+		"ErrTooLarge":         {},
+		"ErrUnsupportedMedia": {},
+		"ErrUpstream":         {},
+	}
+	roots := []string{"..", filepath.Join("..", "..", "cmd")}
+
+	isPackageCall := func(call *ast.CallExpr, pkg, name string) bool {
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || selector.Sel.Name != name {
+			return false
+		}
+		ident, ok := selector.X.(*ast.Ident)
+		return ok && ident.Name == pkg
+	}
+	asSentinel := func(expr ast.Expr) *ast.SelectorExpr {
+		selector, ok := expr.(*ast.SelectorExpr)
+		if !ok {
+			return nil
+		}
+		ident, ok := selector.X.(*ast.Ident)
+		if !ok || ident.Name != apperrPackage {
+			return nil
+		}
+		if _, known := sentinelNames[selector.Sel.Name]; !known {
+			return nil
+		}
+		return selector
+	}
+
+	var violations []string
+	fset := token.NewFileSet()
+	for _, root := range roots {
+		walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == apperrDir {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, goSuffix) || strings.HasSuffix(path, testSuffix) {
+				return nil
+			}
+			source, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return readErr
+			}
+			if strings.Contains(string(source), generatedMarker) {
+				return nil
+			}
+			file, parseErr := parser.ParseFile(fset, path, source, 0)
+			if parseErr != nil {
+				return parseErr
+			}
+
+			allowed := make(map[*ast.SelectorExpr]struct{})
+			ast.Inspect(file, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				switch {
+				case isPackageCall(call, apperrPackage, withFunc):
+					for _, arg := range call.Args {
+						if selector := asSentinel(arg); selector != nil {
+							allowed[selector] = struct{}{}
+						}
+						joined, isCall := arg.(*ast.CallExpr)
+						if !isCall || !isPackageCall(joined, errorsPackage, joinFunc) {
+							continue
+						}
+						for _, joinArg := range joined.Args {
+							if selector := asSentinel(joinArg); selector != nil {
+								allowed[selector] = struct{}{}
+							}
+						}
+					}
+				case isPackageCall(call, errorsPackage, isFunc):
+					for _, arg := range call.Args {
+						if selector := asSentinel(arg); selector != nil {
+							allowed[selector] = struct{}{}
+						}
+					}
+				}
+				return true
+			})
+
+			ast.Inspect(file, func(node ast.Node) bool {
+				selector, ok := node.(*ast.SelectorExpr)
+				if !ok || asSentinel(selector) == nil {
+					return true
+				}
+				if _, isAllowed := allowed[selector]; !isAllowed {
+					violations = append(violations, fset.Position(selector.Pos()).String())
+				}
+				return true
+			})
+			return nil
+		})
+		require.NoError(t, walkErr)
+	}
+
+	t.Run("every sentinel is wrapped with a reason", func(t *testing.T) {
+		assert.Empty(t, violations)
 	})
 }
