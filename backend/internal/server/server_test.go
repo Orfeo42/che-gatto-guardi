@@ -18,6 +18,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
@@ -158,6 +159,9 @@ func TestServerErrorMapping(t *testing.T) {
 		{name: "conflict", err: apperr.ErrConflict, status: http.StatusConflict},
 		{name: "foreign key", err: apperr.ErrForeignKey, status: http.StatusConflict},
 		{name: "invalid", err: apperr.ErrInvalid, status: http.StatusUnprocessableEntity},
+		{name: "too large", err: apperr.ErrTooLarge, status: http.StatusRequestEntityTooLarge},
+		{name: "unsupported media", err: apperr.ErrUnsupportedMedia, status: http.StatusUnsupportedMediaType},
+		{name: "upstream", err: fmt.Errorf("put object: %w", errors.Join(apperr.ErrUpstream, errUnclassified)), status: http.StatusBadGateway},
 		{name: "wrapped classified error", err: fmt.Errorf("get user: %w", apperr.ErrNotFound), status: http.StatusNotFound},
 		{name: "unclassified error", err: errUnclassified, status: http.StatusInternalServerError},
 	}
@@ -182,6 +186,7 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 	)
 	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
 	negativePrice := `{"service_id":"` + uuid.NewString() + `","price":{"amount_minor":-1,"currency":"EUR"},"valid_from":"2026-01-01"}`
+	dogsPath := customersPath + "/" + uuid.NewString() + "/dogs"
 	paddedAddress := `{"label":"Home","street":" Via Roma 1","city":"Roma","zip":"00100"}`
 
 	tests := []struct {
@@ -196,12 +201,14 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 		{name: "trailing space customer name", method: http.MethodPost, target: customersPath, body: `{"name":"Rossi "}`},
 		{name: "padded address street", method: http.MethodPost, target: addressesPath, body: paddedAddress},
 		{name: "negative price amount", method: http.MethodPost, target: "/api/v1/dogs/" + uuid.NewString() + "/prices", body: negativePrice},
+		{name: "blank dog name", method: http.MethodPost, target: dogsPath, body: `{"name":"   "}`},
+		{name: "padded dog name", method: http.MethodPost, target: dogsPath, body: `{"name":"Rex "}`},
 		{name: "offset above int32", method: http.MethodGet, target: customersPath + "?offset=" + offsetTooBig},
 		{name: "negative offset", method: http.MethodGet, target: customersPath + "?offset=" + offsetNeg},
 	}
 
 	handler, err := server.New(
-		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
 		fixedResolver{id: uuid.New()},
 		webOrigin,
 	)

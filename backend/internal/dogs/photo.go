@@ -1,0 +1,98 @@
+package dogs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+
+	"github.com/google/uuid"
+
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+)
+
+const (
+	MaxPhotoBytes = 5 * 1024 * 1024
+
+	photoField   = "photo"
+	keyPrefix    = "dogs"
+	contentJPEG  = "image/jpeg"
+	contentPNG   = "image/png"
+	contentWebP  = "image/webp"
+	oneExtraByte = 1
+)
+
+var allowedPhotoTypes = map[string]struct{}{
+	contentJPEG: {},
+	contentPNG:  {},
+	contentWebP: {},
+}
+
+func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoRequestObject) (api.PutDogPhotoResponseObject, error) {
+	var data []byte
+	for {
+		part, err := request.Body.NextPart()
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("read photo: %w", apperr.ErrInvalid)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read multipart: %w", errors.Join(apperr.ErrInvalid, err))
+		}
+		if part.FormName() != photoField {
+			continue
+		}
+		data, err = io.ReadAll(io.LimitReader(part, MaxPhotoBytes+oneExtraByte))
+		if err != nil {
+			return nil, fmt.Errorf("read photo: %w", errors.Join(apperr.ErrInvalid, err))
+		}
+
+		break
+	}
+	if len(data) > MaxPhotoBytes {
+		return nil, fmt.Errorf("photo over size limit: %w", apperr.ErrTooLarge)
+	}
+
+	contentType := http.DetectContentType(data)
+	if _, ok := allowedPhotoTypes[contentType]; !ok {
+		return nil, fmt.Errorf("photo content type not allowed: %w", apperr.ErrUnsupportedMedia)
+	}
+
+	key := path.Join(keyPrefix, request.DogId.String(), uuid.NewString())
+	if err := h.store.Put(ctx, key, bytes.NewReader(data), int64(len(data)), contentType); err != nil {
+		return nil, fmt.Errorf("store photo: %w", err)
+	}
+
+	previous, err := h.queries.SetDogPhotoKey(ctx, db.SetDogPhotoKeyParams{ID: request.DogId, PhotoKey: db.TextFromPtr(&key)})
+	if err != nil {
+		h.deleteObject(ctx, key, true)
+
+		return nil, fmt.Errorf("set dog photo key: %w", apperr.FromDB(err))
+	}
+	h.deleteObject(ctx, previous.String, previous.Valid)
+
+	row, err := h.queries.GetDog(ctx, request.DogId)
+	if err != nil {
+		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
+	}
+	dog, err := h.toDog(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+
+	return api.PutDogPhoto200JSONResponse(dog), nil
+}
+
+func (h *Handlers) DeleteDogPhoto(ctx context.Context, request api.DeleteDogPhotoRequestObject) (api.DeleteDogPhotoResponseObject, error) {
+	previous, err := h.queries.ClearDogPhotoKey(ctx, request.DogId)
+	if err != nil {
+		return nil, fmt.Errorf("clear dog photo key: %w", apperr.FromDB(err))
+	}
+	h.deleteObject(ctx, previous.String, previous.Valid)
+
+	return api.DeleteDogPhoto204Response{}, nil
+}

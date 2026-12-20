@@ -21,6 +21,9 @@ const (
 	validEmail        = "local@example.com"
 	postgresPassword  = "s3cret-password"
 	validPostgresPort = "5432"
+	s3Port            = 3900
+	validS3Port       = "3900"
+	s3SecretKey       = "s3-secret-key"
 )
 
 func setValidEnv(t *testing.T) {
@@ -33,6 +36,12 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("POSTGRES_USER", "gatto")
 	t.Setenv("POSTGRES_PASSWORD", postgresPassword)
 	t.Setenv("POSTGRES_DB", "gatto")
+	t.Setenv("S3_HOST", "localhost")
+	t.Setenv("S3_PORT", validS3Port)
+	t.Setenv("S3_REGION", "garage")
+	t.Setenv("S3_ACCESS_KEY_ID", "key-id")
+	t.Setenv("S3_SECRET_ACCESS_KEY", s3SecretKey)
+	t.Setenv("S3_BUCKET", "dog-photos")
 	t.Setenv("LOCAL_USER_NAME", "Local user")
 	t.Setenv("LOCAL_USER_EMAIL", validEmail)
 	t.Setenv("DEFAULT_CURRENCY", "")
@@ -118,6 +127,14 @@ func TestValidateNewVariables(t *testing.T) {
 			Password: postgresPassword,
 			Database: "gatto",
 		}, cfg.Postgres())
+		assert.Equal(t, config.S3{
+			Host:            "localhost",
+			Port:            s3Port,
+			Region:          "garage",
+			AccessKeyID:     "key-id",
+			SecretAccessKey: s3SecretKey,
+			Bucket:          "dog-photos",
+		}, cfg.S3())
 		assert.Equal(t, config.LocalUser{Name: "Local user", Email: validEmail}, cfg.LocalUser())
 	})
 
@@ -159,6 +176,15 @@ func TestValidateNewVariables(t *testing.T) {
 		{name: "postgres user missing", variable: "POSTGRES_USER", value: "", wantErr: config.ErrMissingValue},
 		{name: "postgres password missing", variable: "POSTGRES_PASSWORD", value: "", wantErr: config.ErrMissingValue},
 		{name: "postgres db missing", variable: "POSTGRES_DB", value: "", wantErr: config.ErrMissingValue},
+		{name: "s3 host missing", variable: "S3_HOST", value: "", wantErr: config.ErrMissingValue},
+		{name: "s3 port missing", variable: "S3_PORT", value: "", wantErr: config.ErrMissingValue},
+		{name: "s3 port not numeric", variable: "S3_PORT", value: "abc", wantErr: config.ErrInvalidPort, wantValue: "abc"},
+		{name: "s3 port below range", variable: "S3_PORT", value: "0", wantErr: config.ErrPortOutOfRange, wantValue: "0"},
+		{name: "s3 port above range", variable: "S3_PORT", value: "65536", wantErr: config.ErrPortOutOfRange, wantValue: "65536"},
+		{name: "s3 region missing", variable: "S3_REGION", value: "", wantErr: config.ErrMissingValue},
+		{name: "s3 access key id missing", variable: "S3_ACCESS_KEY_ID", value: "", wantErr: config.ErrMissingValue},
+		{name: "s3 secret access key missing", variable: "S3_SECRET_ACCESS_KEY", value: "", wantErr: config.ErrMissingValue},
+		{name: "s3 bucket missing", variable: "S3_BUCKET", value: "", wantErr: config.ErrMissingValue},
 		{name: "local user name missing", variable: "LOCAL_USER_NAME", value: "", wantErr: config.ErrMissingValue},
 		{name: "local user email missing", variable: "LOCAL_USER_EMAIL", value: "", wantErr: config.ErrMissingValue},
 		{name: "local user email unparsable", variable: "LOCAL_USER_EMAIL", value: "not-an-email", wantErr: config.ErrInvalidEmail, wantValue: "not-an-email"},
@@ -189,6 +215,29 @@ func TestValidateNewVariables(t *testing.T) {
 		var valueErr *config.ValueError
 		require.ErrorAs(t, err, &valueErr)
 		assert.False(t, strings.Contains(valueErr.Value, postgresPassword))
+	})
+
+	t.Run("s3 secret never in error value", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("S3_PORT", "abc")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.False(t, strings.Contains(valueErr.Value, s3SecretKey))
+	})
+
+	t.Run("s3 error wins over local user", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("S3_BUCKET", "")
+		t.Setenv("LOCAL_USER_NAME", "")
+
+		cfg := config.Load()
+		err := cfg.Validate()
+		var valueErr *config.ValueError
+		require.ErrorAs(t, err, &valueErr)
+		assert.Equal(t, "S3_BUCKET", valueErr.Variable)
 	})
 
 	t.Run("health port error wins over later errors", func(t *testing.T) {
@@ -331,5 +380,26 @@ func TestDefaultCurrency(t *testing.T) {
 		require.ErrorAs(t, err, &valueErr)
 		assert.Equal(t, variable, valueErr.Variable)
 		assert.Equal(t, " EUR", valueErr.Value)
+	})
+}
+
+func TestLoadS3(t *testing.T) {
+	t.Run("valid values", func(t *testing.T) {
+		setValidEnv(t)
+
+		s3, err := config.LoadS3()
+
+		require.NoError(t, err)
+		assert.Equal(t, uint16(s3Port), s3.Port)
+		assert.Equal(t, s3SecretKey, s3.SecretAccessKey)
+	})
+
+	t.Run("missing value", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("S3_BUCKET", "")
+
+		_, err := config.LoadS3()
+
+		require.ErrorIs(t, err, config.ErrMissingValue)
 	})
 }

@@ -81,27 +81,6 @@ jobs:
 
   migrations:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18.7
-        env:
-          POSTGRES_USER: gatto
-          POSTGRES_PASSWORD: gatto-ci-password
-          POSTGRES_DB: gatto
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U gatto -d gatto"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      PGHOST: localhost
-      PGPORT: 5432
-      PGUSER: gatto
-      PGPASSWORD: gatto-ci-password
-      PGDATABASE: gatto
-      PGSSLMODE: disable
     defaults:
       run:
         working-directory: backend
@@ -110,8 +89,21 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: backend/go.mod
-      - run: |
-          go tool goose -dir migrations postgres "" up
-          go tool goose -dir migrations postgres "" down-to 0
-          go tool goose -dir migrations postgres "" up
-      - run: go test ./...
+      - uses: extractions/setup-just@v4
+      - run: cp .env.example .env
+        working-directory: .
+      - run: just up
+        working-directory: .
+      - run: just migrate
+        working-directory: .
+      - run: just migrate-down
+        working-directory: .
+      - run: just migrate
+        working-directory: .
+      - name: Run tests against Postgres and S3
+        run: |
+          set -a
+          source ../.env.example
+          set +a
+          export PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable
+          go test ./...

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
@@ -24,6 +25,7 @@ type (
 	customersHandlers = customers.Handlers
 	servicesHandlers  = services.Handlers
 	pricesHandlers    = prices.Handlers
+	dogsHandlers      = dogs.Handlers
 )
 
 type handlers struct {
@@ -31,6 +33,7 @@ type handlers struct {
 	*customersHandlers
 	*servicesHandlers
 	*pricesHandlers
+	*dogsHandlers
 	fallback
 }
 
@@ -97,34 +100,6 @@ func (unimplemented) DeleteCustomerAddress(context.Context, api.DeleteCustomerAd
 }
 
 func (unimplemented) UpdateCustomerAddress(context.Context, api.UpdateCustomerAddressRequestObject) (api.UpdateCustomerAddressResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) ListCustomerDogs(context.Context, api.ListCustomerDogsRequestObject) (api.ListCustomerDogsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) CreateCustomerDog(context.Context, api.CreateCustomerDogRequestObject) (api.CreateCustomerDogResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) DeleteDog(context.Context, api.DeleteDogRequestObject) (api.DeleteDogResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) GetDog(context.Context, api.GetDogRequestObject) (api.GetDogResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) UpdateDog(context.Context, api.UpdateDogRequestObject) (api.UpdateDogResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) DeleteDogPhoto(context.Context, api.DeleteDogPhotoRequestObject) (api.DeleteDogPhotoResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (unimplemented) PutDogPhoto(context.Context, api.PutDogPhotoRequestObject) (api.PutDogPhotoResponseObject, error) {
 	return nil, errNotImplemented
 }
 

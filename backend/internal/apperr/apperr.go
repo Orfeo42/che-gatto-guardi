@@ -19,6 +19,10 @@ var (
 	ErrConflict   = errors.New("conflict")
 	ErrInvalid    = errors.New("invalid")
 	ErrForeignKey = errors.New("foreign key violation")
+
+	ErrTooLarge         = errors.New("payload too large")
+	ErrUnsupportedMedia = errors.New("unsupported media type")
+	ErrUpstream         = errors.New("upstream failure")
 )
 
 var sentinels = []error{ErrNotFound, ErrConflict, ErrInvalid, ErrForeignKey}

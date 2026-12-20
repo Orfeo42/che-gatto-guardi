@@ -14,6 +14,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
@@ -28,6 +29,7 @@ type Handlers struct {
 	Customers *customers.Handlers
 	Services  *services.Handlers
 	Prices    *prices.Handlers
+	Dogs      *dogs.Handlers
 }
 
 func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Handler, error) {
@@ -39,6 +41,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	strict := api.NewStrictHandlerWithOptions(handlers{
 		usersHandlers:     domain.Users,
 		customersHandlers: domain.Customers,
+		dogsHandlers:      domain.Dogs,
 		servicesHandlers:  domain.Services,
 		pricesHandlers:    domain.Prices,
 	}, nil, api.StrictHTTPServerOptions{
@@ -56,6 +59,15 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 			case errors.Is(err, apperr.ErrConflict), errors.Is(err, apperr.ErrForeignKey):
 				slog.InfoContext(r.Context(), "request conflicts with current state", slog.Any("error", err))
 				problem.Write(w, http.StatusConflict)
+			case errors.Is(err, apperr.ErrTooLarge):
+				slog.InfoContext(r.Context(), "request body too large", slog.Any("error", err))
+				problem.Write(w, http.StatusRequestEntityTooLarge)
+			case errors.Is(err, apperr.ErrUnsupportedMedia):
+				slog.InfoContext(r.Context(), "request media type not supported", slog.Any("error", err))
+				problem.Write(w, http.StatusUnsupportedMediaType)
+			case errors.Is(err, apperr.ErrUpstream):
+				slog.WarnContext(r.Context(), "upstream dependency failed", slog.Any("error", err))
+				problem.Write(w, http.StatusBadGateway)
 			case errors.Is(err, apperr.ErrInvalid):
 				slog.InfoContext(r.Context(), "request is not processable", slog.Any("error", err))
 				problem.Write(w, http.StatusUnprocessableEntity)
