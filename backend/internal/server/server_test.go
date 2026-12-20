@@ -245,7 +245,7 @@ func TestServerRejectsTooLongText(t *testing.T) {
 	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
 
 	handler, err := server.New(
-		server.Handlers{Users: users.NewHandlers(&fakeStore{})},
+		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
 		fixedResolver{id: uuid.New()},
 		webOrigin,
 	)
@@ -269,12 +269,7 @@ func TestServerRejectsTooLongText(t *testing.T) {
 	})
 
 	t.Run("text at the limit passes validation", func(t *testing.T) {
-		body := `{"start_at":"2026-01-01T10:00:00Z","end_at":"2026-01-01T11:00:00Z","service_id":"` + uuid.NewString() +
-			`","user_id":"` + uuid.NewString() + `","dogs":[{"dog_id":"` + uuid.NewString() +
-			`","stop_order":0,"new_address":{"label":"` + strings.Repeat(paddingChar, nameMaxLength) +
-			`","street":"Via Roma 1","city":"Roma","zip":"` + strings.Repeat("1", zipMaxLength) + `"}}]}`
-
-		rec := post(t, "/api/v1/appointments", body)
+		rec := post(t, customersPath, `{"name":"`+strings.Repeat(paddingChar, nameMaxLength)+`"}`)
 
 		assert.NotEqual(t, http.StatusBadRequest, rec.Code)
 	})
@@ -284,6 +279,68 @@ func TestServerRejectsTooLongText(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+}
+
+type panicStore struct {
+	fakeStore
+	value error
+}
+
+func (p *panicStore) GetUser(context.Context, uuid.UUID) (db.User, error) {
+	panic(p.value)
+}
+
+func TestServerRecoversPanics(t *testing.T) {
+	const (
+		customersPath = "/api/v1/customers"
+		mePath        = "/api/v1/me"
+		panicMessage  = "boom"
+	)
+
+	t.Run("a panicking handler yields a problem+json 500", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, customersPath, strings.NewReader(`{"name":"Ada"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+
+		require.NotPanics(t, func() { handler.ServeHTTP(rec, req) })
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+		assert.NotContains(t, rec.Body.String(), panicMessage)
+	})
+
+	t.Run("a panic with a value yields a problem+json 500", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&panicStore{value: errors.New(panicMessage)})},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+
+		var rec *httptest.ResponseRecorder
+		require.NotPanics(t, func() { rec = do(t, handler, http.MethodGet, mePath, nil) })
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+		assert.NotContains(t, rec.Body.String(), panicMessage)
+	})
+
+	t.Run("http.ErrAbortHandler is re-panicked", func(t *testing.T) {
+		handler, err := server.New(
+			server.Handlers{Users: users.NewHandlers(&panicStore{value: http.ErrAbortHandler})},
+			fixedResolver{id: uuid.New()},
+			webOrigin,
+		)
+		require.NoError(t, err)
+
+		assert.PanicsWithValue(t, http.ErrAbortHandler, func() { do(t, handler, http.MethodGet, mePath, nil) })
 	})
 }
 
