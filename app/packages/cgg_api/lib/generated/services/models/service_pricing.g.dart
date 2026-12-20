@@ -1,13 +1,13 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-part of 'service_unit.dart';
+part of 'service_pricing.dart';
 
 // **************************************************************************
 // JsonSerializableGenerator
 // **************************************************************************
 
-const _$ServiceUnitEnumMap = {
-  ServiceUnit.visit: 'visit',
-  ServiceUnit.hour: 'hour',
-  ServiceUnit.night: 'night',
+const _$ServicePricingEnumMap = {
+  ServicePricing.unit: 'unit',
+  ServicePricing.hourly: 'hourly',
+  ServicePricing.daily: 'daily',
 };

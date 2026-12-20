@@ -38,7 +38,7 @@ class _Texts {
     required this.newCustomer,
     required this.save,
     required this.removePhoto,
-    required this.unitHour,
+    required this.pricingHourly,
   });
 
   final String customers;
@@ -54,7 +54,7 @@ class _Texts {
   final String newCustomer;
   final String save;
   final String removePhoto;
-  final String unitHour;
+  final String pricingHourly;
 }
 
 const _english = _Texts(
@@ -71,7 +71,7 @@ const _english = _Texts(
   newCustomer: 'New customer',
   save: 'Save',
   removePhoto: 'Remove photo',
-  unitHour: 'Hour',
+  pricingHourly: 'Hourly price',
 );
 
 const _italian = _Texts(
@@ -88,7 +88,7 @@ const _italian = _Texts(
   newCustomer: 'Nuovo cliente',
   save: 'Salva',
   removePhoto: 'Rimuovi foto',
-  unitHour: 'Ora',
+  pricingHourly: 'Prezzo orario',
 );
 
 const _variants = [
@@ -170,12 +170,12 @@ void main() {
         expect(find.textContaining('Walk'), findsNWidgets(2));
       });
 
-      testWidgets('services list shows name and unit', (tester) async {
+      testWidgets('services list shows name and pricing', (tester) async {
         await _pumpApp(tester, variant);
         await _openTab(tester, texts.services);
 
         expect(find.text('Walk'), findsOneWidget);
-        expect(find.text(texts.unitHour), findsOneWidget);
+        expect(find.text(texts.pricingHourly), findsOneWidget);
         expect(find.text('Boarding'), findsOneWidget);
       });
 

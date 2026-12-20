@@ -60,7 +60,7 @@ class _Texts {
     required this.cancel,
     required this.delete,
     required this.rows,
-    required this.unitHour,
+    required this.pricingHourly,
     required this.listPrice,
     required this.fixedPrice,
     required this.quantity,
@@ -99,7 +99,7 @@ class _Texts {
   final String cancel;
   final String delete;
   final String rows;
-  final String unitHour;
+  final String pricingHourly;
   final String listPrice;
   final String fixedPrice;
   final String quantity;
@@ -139,7 +139,7 @@ const _english = _Texts(
   cancel: 'Cancel',
   delete: 'Delete',
   rows: 'Rows',
-  unitHour: 'Hour',
+  pricingHourly: 'Hourly price',
   listPrice: 'Price list',
   fixedPrice: 'Fixed price',
   quantity: '1.25',
@@ -179,7 +179,7 @@ const _italian = _Texts(
   cancel: 'Annulla',
   delete: 'Elimina',
   rows: 'Righe',
-  unitHour: 'Ora',
+  pricingHourly: 'Prezzo orario',
   listPrice: 'Listino',
   fixedPrice: 'Prezzo fisso',
   quantity: '1,25',
@@ -426,7 +426,7 @@ void main() {
         expect(find.textContaining(dogOne.name), findsOneWidget);
         expect(find.textContaining(dogWithoutPhoto.name), findsOneWidget);
         expect(find.textContaining(texts.quantity), findsNWidgets(2));
-        expect(find.textContaining(texts.unitHour), findsNWidgets(2));
+        expect(find.textContaining(texts.pricingHourly), findsNWidgets(2));
         expect(find.text(texts.fixedPrice), findsOneWidget);
         expect(find.text(texts.listPrice), findsOneWidget);
         expect(

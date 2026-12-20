@@ -33,7 +33,7 @@ const (
 	percentName  = "100%"
 	plainName    = "100x"
 	dogName      = "Rex"
-	unitValue    = "hour"
+	pricingValue = "hourly"
 	roleValue    = "sitter"
 	currencyEUR  = "EUR"
 	firstStop    = 1

@@ -23,24 +23,24 @@ func (q *Queries) CountServices(ctx context.Context) (int64, error) {
 }
 
 const createService = `-- name: CreateService :one
-INSERT INTO services (name, unit, billing_step_minutes)
+INSERT INTO services (name, pricing, billing_step_minutes)
 VALUES ($1, $2, $3)
-RETURNING id, name, unit, created_at, billing_step_minutes
+RETURNING id, name, pricing, created_at, billing_step_minutes
 `
 
 type CreateServiceParams struct {
 	Name               string
-	Unit               ServiceUnit
+	Pricing            ServicePricing
 	BillingStepMinutes int32
 }
 
 func (q *Queries) CreateService(ctx context.Context, arg CreateServiceParams) (Service, error) {
-	row := q.db.QueryRow(ctx, createService, arg.Name, arg.Unit, arg.BillingStepMinutes)
+	row := q.db.QueryRow(ctx, createService, arg.Name, arg.Pricing, arg.BillingStepMinutes)
 	var i Service
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Unit,
+		&i.Pricing,
 		&i.CreatedAt,
 		&i.BillingStepMinutes,
 	)
@@ -60,7 +60,7 @@ func (q *Queries) DeleteService(ctx context.Context, id uuid.UUID) (int64, error
 }
 
 const listServices = `-- name: ListServices :many
-SELECT id, name, unit, created_at, billing_step_minutes FROM services
+SELECT id, name, pricing, created_at, billing_step_minutes FROM services
 ORDER BY name, id
 LIMIT $2 OFFSET $1
 `
@@ -82,7 +82,7 @@ func (q *Queries) ListServices(ctx context.Context, arg ListServicesParams) ([]S
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.Unit,
+			&i.Pricing,
 			&i.CreatedAt,
 			&i.BillingStepMinutes,
 		); err != nil {
@@ -98,14 +98,14 @@ func (q *Queries) ListServices(ctx context.Context, arg ListServicesParams) ([]S
 
 const updateService = `-- name: UpdateService :one
 UPDATE services
-SET name = $1, unit = $2, billing_step_minutes = $3
+SET name = $1, pricing = $2, billing_step_minutes = $3
 WHERE id = $4
-RETURNING id, name, unit, created_at, billing_step_minutes
+RETURNING id, name, pricing, created_at, billing_step_minutes
 `
 
 type UpdateServiceParams struct {
 	Name               string
-	Unit               ServiceUnit
+	Pricing            ServicePricing
 	BillingStepMinutes int32
 	ID                 uuid.UUID
 }
@@ -113,7 +113,7 @@ type UpdateServiceParams struct {
 func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (Service, error) {
 	row := q.db.QueryRow(ctx, updateService,
 		arg.Name,
-		arg.Unit,
+		arg.Pricing,
 		arg.BillingStepMinutes,
 		arg.ID,
 	)
@@ -121,7 +121,7 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Unit,
+		&i.Pricing,
 		&i.CreatedAt,
 		&i.BillingStepMinutes,
 	)

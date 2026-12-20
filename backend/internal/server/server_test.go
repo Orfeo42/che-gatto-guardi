@@ -305,19 +305,19 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 	})
 
 	t.Run("billing step below the minimum", func(t *testing.T) {
-		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour","billing_step_minutes":0}`)
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","billing_step_minutes":0}`)
 	})
 
 	t.Run("billing step missing", func(t *testing.T) {
-		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour"}`)
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly"}`)
 	})
 
 	t.Run("billing step missing on update", func(t *testing.T) {
-		assertRejected(t, http.MethodPut, servicesPath+"/"+uuid.NewString(), `{"name":"Walk","unit":"hour"}`)
+		assertRejected(t, http.MethodPut, servicesPath+"/"+uuid.NewString(), `{"name":"Walk","pricing":"hourly"}`)
 	})
 
 	t.Run("billing step above the maximum", func(t *testing.T) {
-		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","unit":"hour","billing_step_minutes":1441}`)
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","billing_step_minutes":1441}`)
 	})
 
 	t.Run("offset above int32", func(t *testing.T) {

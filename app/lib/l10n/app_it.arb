@@ -66,10 +66,21 @@
   "priceNoServices": "Nessun servizio: crea prima un servizio nella sezione Servizi",
   "serviceNew": "Nuovo servizio",
   "serviceEdit": "Modifica servizio",
-  "serviceUnit": "Unità",
-  "unitVisit": "Visita",
-  "unitHour": "Ora",
-  "unitNight": "Notte",
+  "servicePricing": "Prezzo",
+  "pricingUnit": "Prezzo unitario",
+  "pricingHourly": "Prezzo orario",
+  "pricingDaily": "Prezzo giornaliero",
+  "pricingUnitInfo": "Prezzo unitario: il prezzo si applica una volta per appuntamento, quantità 1",
+  "pricingHourlyInfo": "Prezzo orario: la durata viene arrotondata allo scatto del servizio ({step} min), mai meno di uno scatto",
+  "@pricingHourlyInfo": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "pricingHourlyInfoNoStep": "Prezzo orario: la durata viene arrotondata allo scatto del servizio, mai meno di uno scatto",
+  "pricingDailyInfo": "Prezzo giornaliero: i giorni sono la data di fine meno la data di inizio, mai meno di 1",
   "@deleteConfirm": {
     "placeholders": {
       "name": {

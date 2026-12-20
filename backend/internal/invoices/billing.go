@@ -15,7 +15,7 @@ const (
 	minutesPerHour   int64 = 60
 	basisPointsScale int64 = 10000
 	minUnits         int64 = 1
-	nightLength            = 24 * time.Hour
+	dayLength              = 24 * time.Hour
 )
 
 func roundHalfUp(numerator, denominator int64) int64 {
@@ -32,22 +32,22 @@ func calendarDays(from, to time.Time) int64 {
 	fromDate := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
 	toDate := time.Date(to.Year(), to.Month(), to.Day(), 0, 0, 0, 0, time.UTC)
 
-	return int64(toDate.Sub(fromDate) / nightLength)
+	return int64(toDate.Sub(fromDate) / dayLength)
 }
 
-func billedLine(unit db.ServiceUnit, start, end time.Time, stepMinutes int32, unitPrice int64, location *time.Location) (int64, int64) {
-	switch unit {
-	case db.ServiceUnitNight:
-		nights := max(calendarDays(start.In(location), end.In(location)), minUnits)
+func billedLine(pricing db.ServicePricing, start, end time.Time, stepMinutes int32, unitPrice int64, location *time.Location) (int64, int64) {
+	switch pricing {
+	case db.ServicePricingDaily:
+		days := max(calendarDays(start.In(location), end.In(location)), minUnits)
 
-		return nights * hundredths, nights * unitPrice
-	case db.ServiceUnitHour:
+		return days * hundredths, days * unitPrice
+	case db.ServicePricingHourly:
 		step := time.Duration(stepMinutes) * time.Minute
 		steps := max(roundHalfUp(int64(end.Sub(start)), int64(step)), minUnits)
 		billedMinutes := steps * int64(stepMinutes)
 
 		return roundHalfUp(billedMinutes*hundredths, minutesPerHour), roundHalfUp(billedMinutes*unitPrice, minutesPerHour)
-	case db.ServiceUnitVisit:
+	case db.ServicePricingUnit:
 		return hundredths, unitPrice
 	}
 

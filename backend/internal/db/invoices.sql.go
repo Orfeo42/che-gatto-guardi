@@ -75,7 +75,7 @@ func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (I
 }
 
 const createInvoiceRow = `-- name: CreateInvoiceRow :exec
-INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, discount, amount, currency)
+INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, discount, amount, currency)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
@@ -86,7 +86,7 @@ type CreateInvoiceRowParams struct {
 	DogID         uuid.UUID
 	ServiceDate   pgtype.Date
 	ServiceName   string
-	Unit          ServiceUnit
+	Pricing       ServicePricing
 	Qty           pgtype.Numeric
 	UnitPrice     int64
 	PriceSource   PriceSource
@@ -103,7 +103,7 @@ func (q *Queries) CreateInvoiceRow(ctx context.Context, arg CreateInvoiceRowPara
 		arg.DogID,
 		arg.ServiceDate,
 		arg.ServiceName,
-		arg.Unit,
+		arg.Pricing,
 		arg.Qty,
 		arg.UnitPrice,
 		arg.PriceSource,
@@ -194,7 +194,7 @@ func (q *Queries) GetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error)
 const listBillableRows = `-- name: ListBillableRows :many
 SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at, appointments.service_id,
   appointment_dogs.dog_id, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency,
-  services.name AS service_name, services.unit, services.billing_step_minutes
+  services.name AS service_name, services.pricing, services.billing_step_minutes
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
 JOIN services ON services.id = appointments.service_id
@@ -225,7 +225,7 @@ type ListBillableRowsRow struct {
 	Discount           int64
 	Currency           string
 	ServiceName        string
-	Unit               ServiceUnit
+	Pricing            ServicePricing
 	BillingStepMinutes int32
 }
 
@@ -248,7 +248,7 @@ func (q *Queries) ListBillableRows(ctx context.Context, arg ListBillableRowsPara
 			&i.Discount,
 			&i.Currency,
 			&i.ServiceName,
-			&i.Unit,
+			&i.Pricing,
 			&i.BillingStepMinutes,
 		); err != nil {
 			return nil, err
@@ -262,7 +262,7 @@ func (q *Queries) ListBillableRows(ctx context.Context, arg ListBillableRowsPara
 }
 
 const listInvoiceRows = `-- name: ListInvoiceRows :many
-SELECT id, invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, unit,
+SELECT id, invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing,
   qty::text AS qty, unit_price, price_source, discount, amount, currency
 FROM invoice_rows
 WHERE invoice_id = ANY($1::uuid[])
@@ -277,7 +277,7 @@ type ListInvoiceRowsRow struct {
 	DogID         uuid.UUID
 	ServiceDate   pgtype.Date
 	ServiceName   string
-	Unit          ServiceUnit
+	Pricing       ServicePricing
 	Qty           string
 	UnitPrice     int64
 	PriceSource   PriceSource
@@ -303,7 +303,7 @@ func (q *Queries) ListInvoiceRows(ctx context.Context, invoiceIds []uuid.UUID) (
 			&i.DogID,
 			&i.ServiceDate,
 			&i.ServiceName,
-			&i.Unit,
+			&i.Pricing,
 			&i.Qty,
 			&i.UnitPrice,
 			&i.PriceSource,

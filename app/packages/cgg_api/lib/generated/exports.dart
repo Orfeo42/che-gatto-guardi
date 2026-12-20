@@ -49,7 +49,7 @@ export 'prices/prices_client.dart';
 export 'services/models/service.dart';
 export 'services/models/service_input.dart';
 export 'services/models/service_list.dart';
-export 'services/models/service_unit.dart';
+export 'services/models/service_pricing.dart';
 export 'services/services_client.dart';
 export 'settings/models/settings.dart';
 export 'settings/settings_client.dart';

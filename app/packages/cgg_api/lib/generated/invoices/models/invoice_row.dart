@@ -3,7 +3,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../prices/models/money.dart';
-import '../../services/models/service_unit.dart';
+import '../../services/models/service_pricing.dart';
 import 'invoice_row_discount.dart';
 import 'price_source.dart';
 import 'quantity.dart';
@@ -32,15 +32,16 @@ class const InvoiceRow({
   @JsonKey(name: "service_name", required: true, disallowNullValue: true)
   required final String serviceName,
 
+  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the service billing step; daily is one day, counted as end date minus start date in the business time zone.
   @JsonKey(
     required: true,
     disallowNullValue: true,
-    fromJson: InvoiceRow._read_unit,
-    toJson: InvoiceRow._write_unit,
+    fromJson: InvoiceRow._read_pricing,
+    toJson: InvoiceRow._write_pricing,
   )
-  required final ServiceUnit unit,
+  required final ServicePricing pricing,
 
-  /// Display only: billed_minutes / 60 rounded half-up to 2 decimals for the hour unit, the plain quantity for the other units. Never multiplied to get the amount.
+  /// Display only: billed_minutes / 60 rounded half-up to 2 decimals for the hourly pricing, the plain quantity for the other pricings. Never multiplied to get the amount.
   @JsonKey(
     required: true,
     fromJson: InvoiceRow._read_qty,
@@ -62,7 +63,7 @@ class const InvoiceRow({
 
   @JsonKey(required: true) required final InvoiceRowDiscount? discount,
 
-  /// For the hour unit round_half_up(billed_minutes × unit_price / 60) minus the row discount; for the other units round_half_up(qty × unit_price) minus the row discount.
+  /// For the hourly pricing round_half_up(billed_minutes × unit_price / 60) minus the row discount; for the other pricings round_half_up(qty × unit_price) minus the row discount.
   @JsonKey(required: true, disallowNullValue: true) required final Money amount,
 
   @JsonKey(
@@ -78,7 +79,7 @@ class const InvoiceRow({
     "dog_id",
     "service_date",
     "service_name",
-    "unit",
+    "pricing",
     "qty",
     "unit_price",
     "price_source",
@@ -89,8 +90,9 @@ class const InvoiceRow({
   factory InvoiceRow.fromJson(Map<String, Object?> json) =>
       _$InvoiceRowFromJson(json);
 
-  static ServiceUnit _read_unit(Object? value) => ServiceUnit.fromJson(value);
-  static Object? _write_unit(ServiceUnit value) => value.toJson();
+  static ServicePricing _read_pricing(Object? value) =>
+      ServicePricing.fromJson(value);
+  static Object? _write_pricing(ServicePricing value) => value.toJson();
   static Quantity _read_qty(Object? value) => Quantity.fromJson(value);
   static Object? _write_qty(Quantity value) => value.toJson();
   static PriceSource _read_priceSource(Object? value) =>

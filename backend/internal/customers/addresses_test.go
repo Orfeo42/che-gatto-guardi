@@ -304,8 +304,8 @@ func (e env) createAppointmentAt(t *testing.T, customerID, addressID uuid.UUID) 
 	t.Helper()
 	serviceID, userID, dogID, appointmentID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 
-	e.exec(t, "INSERT INTO services (id, name, unit) VALUES (@id, @name, @unit)",
-		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "unit": unitValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
+		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "pricing": pricingValue})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": serviceID}) })
 
 	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",

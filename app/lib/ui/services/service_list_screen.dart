@@ -8,11 +8,13 @@ import '../../data/service_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/confirm_dialog.dart';
 import '../core/failure_message.dart';
+import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
+import 'pricing_info_icon.dart';
 import 'service_form_dialog.dart';
 import 'service_list_view_model.dart';
-import 'service_unit_label.dart';
+import 'service_pricing_label.dart';
 
 class ServiceListScreen extends StatefulWidget {
   const ServiceListScreen({super.key, required this.repository});
@@ -102,7 +104,17 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
             for (final service in _viewModel.services)
               ListTile(
                 title: Text(service.name),
-                subtitle: Text(service.unit.label(l10n)),
+                subtitle: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: gap,
+                  children: [
+                    Text(service.pricing.label(l10n)),
+                    PricingInfoIcon(
+                      pricing: service.pricing,
+                      stepMinutes: service.billingStepMinutes,
+                    ),
+                  ],
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

@@ -145,7 +145,7 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 			source = db.PriceSourceList
 		}
 
-		quantity, gross := billedLine(item.Unit, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, unitPrice, h.location)
+		quantity, gross := billedLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, unitPrice, h.location)
 		if item.Discount > gross {
 			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.ErrInvalid)
 		}
@@ -158,7 +158,7 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 			DogID:         item.DogID,
 			ServiceDate:   serviceDate,
 			ServiceName:   item.ServiceName,
-			Unit:          item.Unit,
+			Pricing:       item.Pricing,
 			Qty:           pgtype.Numeric{Int: big.NewInt(quantity), Exp: quantityExponent, Valid: true},
 			UnitPrice:     unitPrice,
 			PriceSource:   source,
@@ -480,7 +480,7 @@ func toInvoice(invoice db.Invoice, rows []db.ListInvoiceRowsRow) (api.Invoice, e
 			DogId:         row.DogID,
 			ServiceDate:   openapi_types.Date{Time: row.ServiceDate.Time},
 			ServiceName:   row.ServiceName,
-			Unit:          api.ServiceUnit(row.Unit),
+			Pricing:       api.ServicePricing(row.Pricing),
 			Qty:           row.Qty,
 			UnitPrice:     api.Money{AmountMinor: row.UnitPrice, Currency: row.Currency},
 			PriceSource:   api.PriceSource(row.PriceSource),

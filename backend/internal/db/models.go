@@ -314,64 +314,64 @@ func AllPriceSourceValues() []PriceSource {
 	}
 }
 
-type ServiceUnit string
+type ServicePricing string
 
 const (
-	ServiceUnitVisit ServiceUnit = "visit"
-	ServiceUnitHour  ServiceUnit = "hour"
-	ServiceUnitNight ServiceUnit = "night"
+	ServicePricingUnit   ServicePricing = "unit"
+	ServicePricingHourly ServicePricing = "hourly"
+	ServicePricingDaily  ServicePricing = "daily"
 )
 
-func (e *ServiceUnit) Scan(src interface{}) error {
+func (e *ServicePricing) Scan(src interface{}) error {
 	switch s := src.(type) {
 	case []byte:
-		*e = ServiceUnit(s)
+		*e = ServicePricing(s)
 	case string:
-		*e = ServiceUnit(s)
+		*e = ServicePricing(s)
 	default:
-		return fmt.Errorf("unsupported scan type for ServiceUnit: %T", src)
+		return fmt.Errorf("unsupported scan type for ServicePricing: %T", src)
 	}
 	return nil
 }
 
-type NullServiceUnit struct {
-	ServiceUnit ServiceUnit
-	Valid       bool // Valid is true if ServiceUnit is not NULL
+type NullServicePricing struct {
+	ServicePricing ServicePricing
+	Valid          bool // Valid is true if ServicePricing is not NULL
 }
 
 // Scan implements the Scanner interface.
-func (ns *NullServiceUnit) Scan(value interface{}) error {
+func (ns *NullServicePricing) Scan(value interface{}) error {
 	if value == nil {
-		ns.ServiceUnit, ns.Valid = "", false
+		ns.ServicePricing, ns.Valid = "", false
 		return nil
 	}
 	ns.Valid = true
-	return ns.ServiceUnit.Scan(value)
+	return ns.ServicePricing.Scan(value)
 }
 
 // Value implements the driver Valuer interface.
-func (ns NullServiceUnit) Value() (driver.Value, error) {
+func (ns NullServicePricing) Value() (driver.Value, error) {
 	if !ns.Valid {
 		return nil, nil
 	}
-	return string(ns.ServiceUnit), nil
+	return string(ns.ServicePricing), nil
 }
 
-func (e ServiceUnit) Valid() bool {
+func (e ServicePricing) Valid() bool {
 	switch e {
-	case ServiceUnitVisit,
-		ServiceUnitHour,
-		ServiceUnitNight:
+	case ServicePricingUnit,
+		ServicePricingHourly,
+		ServicePricingDaily:
 		return true
 	}
 	return false
 }
 
-func AllServiceUnitValues() []ServiceUnit {
-	return []ServiceUnit{
-		ServiceUnitVisit,
-		ServiceUnitHour,
-		ServiceUnitNight,
+func AllServicePricingValues() []ServicePricing {
+	return []ServicePricing{
+		ServicePricingUnit,
+		ServicePricingHourly,
+		ServicePricingDaily,
 	}
 }
 
@@ -529,7 +529,7 @@ type InvoiceRow struct {
 	DogID         uuid.UUID
 	ServiceDate   pgtype.Date
 	ServiceName   string
-	Unit          ServiceUnit
+	Pricing       ServicePricing
 	Qty           pgtype.Numeric
 	UnitPrice     int64
 	PriceSource   PriceSource
@@ -541,7 +541,7 @@ type InvoiceRow struct {
 type Service struct {
 	ID                 uuid.UUID
 	Name               string
-	Unit               ServiceUnit
+	Pricing            ServicePricing
 	CreatedAt          pgtype.Timestamptz
 	BillingStepMinutes int32
 }
