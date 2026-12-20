@@ -106,3 +106,9 @@ migrate-down: check-env
 [working-directory: 'backend']
 migrate-status: check-env
     @PGHOST="${POSTGRES_HOST}" PGPORT="${POSTGRES_PORT}" PGUSER="${POSTGRES_USER}" PGPASSWORD="${POSTGRES_PASSWORD}" PGDATABASE="${POSTGRES_DB}" PGSSLMODE=disable go tool goose -dir migrations postgres "" status
+
+sqlc_version := "1.31.1"
+
+[working-directory: 'backend']
+generate-sql:
+    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src sqlc/sqlc:{{sqlc_version}} generate
