@@ -1,0 +1,1199 @@
+openapi: 3.0.3
+info:
+  title: Che gatto guardi API
+  version: 1.0.0
+  description: Scheduling and billing for a dog-sitting business.
+  license:
+    name: Proprietary
+    url: https://github.com/Orfeo42/che-gatto-guardi
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Users
+    description: Authenticated user and user list.
+  - name: Customers
+    description: Customers.
+  - name: Addresses
+    description: Customer addresses.
+  - name: Dogs
+    description: Dogs and their photos.
+  - name: Services
+    description: Services.
+  - name: Prices
+    description: Per-dog service prices.
+  - name: Appointments
+    description: Appointments and their state changes.
+  - name: Invoices
+    description: Invoices and their lifecycle.
+paths:
+  /me:
+    get:
+      operationId: getMe
+      summary: Get the authenticated user
+      tags: [Users]
+      responses:
+        '200':
+          description: Get the authenticated user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /users:
+    get:
+      operationId: listUsers
+      summary: List users
+      tags: [Users]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: List users.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /customers:
+    get:
+      operationId: listCustomers
+      summary: List customers
+      tags: [Customers]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/CustomerNameQuery'
+      responses:
+        '200':
+          description: List customers.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: createCustomer
+      summary: Create a customer
+      tags: [Customers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerInput'}
+      responses:
+        '201':
+          description: Create a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /customers/{customer_id}:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      operationId: getCustomer
+      summary: Get a customer
+      tags: [Customers]
+      responses:
+        '200':
+          description: Get a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: updateCustomer
+      summary: Update a customer
+      tags: [Customers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerInput'}
+      responses:
+        '200':
+          description: Update a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      operationId: deleteCustomer
+      summary: Delete a customer
+      tags: [Customers]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /customers/{customer_id}/addresses:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      operationId: listCustomerAddresses
+      summary: List the addresses of a customer
+      tags: [Addresses]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: List the addresses of a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerAddressList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createCustomerAddress
+      summary: Create an address for a customer
+      tags: [Addresses]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerAddressInput'}
+      responses:
+        '201':
+          description: Create an address for a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerAddress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /customers/{customer_id}/addresses/{address_id}:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+      - $ref: '#/components/parameters/AddressId'
+    put:
+      operationId: updateCustomerAddress
+      summary: Update an address of a customer
+      tags: [Addresses]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerAddressInput'}
+      responses:
+        '200':
+          description: Update an address of a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerAddress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      operationId: deleteCustomerAddress
+      summary: Delete an address of a customer
+      tags: [Addresses]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /customers/{customer_id}/dogs:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      operationId: listCustomerDogs
+      summary: List the dogs of a customer
+      tags: [Dogs]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: List the dogs of a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DogList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createCustomerDog
+      summary: Create a dog for a customer
+      tags: [Dogs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DogInput'}
+      responses:
+        '201':
+          description: Create a dog for a customer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /dogs/{dog_id}:
+    parameters:
+      - $ref: '#/components/parameters/DogId'
+    get:
+      operationId: getDog
+      summary: Get a dog
+      tags: [Dogs]
+      responses:
+        '200':
+          description: Get a dog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: updateDog
+      summary: Update a dog
+      tags: [Dogs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DogInput'}
+      responses:
+        '200':
+          description: Update a dog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      operationId: deleteDog
+      summary: Delete a dog
+      tags: [Dogs]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /dogs/{dog_id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/DogId'
+    put:
+      operationId: putDogPhoto
+      summary: Upload the photo of a dog
+      tags: [Dogs]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/DogPhotoInput'}
+      responses:
+        '200':
+          description: Upload the photo of a dog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dog'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      operationId: deleteDogPhoto
+      summary: Delete the photo of a dog
+      tags: [Dogs]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /services:
+    get:
+      operationId: listServices
+      summary: List services
+      tags: [Services]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: List services.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: createService
+      summary: Create a service
+      tags: [Services]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ServiceInput'}
+      responses:
+        '201':
+          description: Create a service.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /services/{service_id}:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+    put:
+      operationId: updateService
+      summary: Update a service
+      tags: [Services]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ServiceInput'}
+      responses:
+        '200':
+          description: Update a service.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      operationId: deleteService
+      summary: Delete a service
+      tags: [Services]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /dogs/{dog_id}/prices:
+    parameters:
+      - $ref: '#/components/parameters/DogId'
+    get:
+      operationId: listDogPrices
+      summary: List the prices of a dog
+      tags: [Prices]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: List the prices of a dog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DogPriceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createDogPrice
+      summary: Create a price for a dog
+      tags: [Prices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DogPriceInput'}
+      responses:
+        '201':
+          description: Create a price for a dog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DogPrice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /dogs/{dog_id}/prices/{price_id}:
+    parameters:
+      - $ref: '#/components/parameters/DogId'
+      - $ref: '#/components/parameters/PriceId'
+    delete:
+      operationId: deleteDogPrice
+      summary: Delete a price of a dog
+      tags: [Prices]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /appointments:
+    get:
+      operationId: listAppointments
+      summary: List appointments
+      tags: [Appointments]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/AppointmentFrom'
+        - $ref: '#/components/parameters/AppointmentTo'
+        - $ref: '#/components/parameters/AppointmentUserId'
+        - $ref: '#/components/parameters/AppointmentStatusQuery'
+        - $ref: '#/components/parameters/AppointmentCustomerId'
+      responses:
+        '200':
+          description: List appointments.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: createAppointment
+      summary: Create an appointment
+      tags: [Appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppointmentInput'}
+      responses:
+        '201':
+          description: Create an appointment.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /appointments/{appointment_id}:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    get:
+      operationId: getAppointment
+      summary: Get an appointment
+      tags: [Appointments]
+      responses:
+        '200':
+          description: Get an appointment.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: updateAppointment
+      summary: Update an appointment
+      tags: [Appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppointmentInput'}
+      responses:
+        '200':
+          description: Update an appointment.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /appointments/{appointment_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    post:
+      operationId: cancelAppointment
+      summary: Cancel an appointment
+      tags: [Appointments]
+      responses:
+        '200':
+          description: Cancel an appointment.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /appointments/{appointment_id}/done:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    post:
+      operationId: markAppointmentDone
+      summary: Mark an appointment as done
+      tags: [Appointments]
+      responses:
+        '200':
+          description: Mark an appointment as done.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /appointments/{appointment_id}/no-show:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    post:
+      operationId: markAppointmentNoShow
+      summary: Mark an appointment as no-show
+      tags: [Appointments]
+      responses:
+        '200':
+          description: Mark an appointment as no-show.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /invoices:
+    get:
+      operationId: listInvoices
+      summary: List invoices
+      tags: [Invoices]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/InvoiceCustomerId'
+        - $ref: '#/components/parameters/InvoiceStatusQuery'
+      responses:
+        '200':
+          description: List invoices.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InvoiceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: generateInvoice
+      summary: Generate an invoice
+      tags: [Invoices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InvoiceGenerateInput'}
+      responses:
+        '201':
+          description: Generate an invoice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /invoices/{invoice_id}:
+    parameters:
+      - $ref: '#/components/parameters/InvoiceId'
+    get:
+      operationId: getInvoice
+      summary: Get an invoice
+      tags: [Invoices]
+      responses:
+        '200':
+          description: Get an invoice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateInvoice
+      summary: Update a draft invoice
+      tags: [Invoices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InvoiceUpdateInput'}
+      responses:
+        '200':
+          description: Update a draft invoice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /invoices/{invoice_id}/send:
+    parameters:
+      - $ref: '#/components/parameters/InvoiceId'
+    post:
+      operationId: sendInvoice
+      summary: Send an invoice
+      tags: [Invoices]
+      responses:
+        '200':
+          description: Send an invoice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /invoices/{invoice_id}/pay:
+    parameters:
+      - $ref: '#/components/parameters/InvoiceId'
+    post:
+      operationId: payInvoice
+      summary: Mark an invoice as paid
+      tags: [Invoices]
+      responses:
+        '200':
+          description: Mark an invoice as paid.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CustomerId:
+      name: customer_id
+      in: path
+      required: true
+      description: Customer id.
+      schema: {type: string, format: uuid}
+    AddressId:
+      name: address_id
+      in: path
+      required: true
+      description: Address id.
+      schema: {type: string, format: uuid}
+    DogId:
+      name: dog_id
+      in: path
+      required: true
+      description: Dog id.
+      schema: {type: string, format: uuid}
+    ServiceId:
+      name: service_id
+      in: path
+      required: true
+      description: Service id.
+      schema: {type: string, format: uuid}
+    PriceId:
+      name: price_id
+      in: path
+      required: true
+      description: Price id.
+      schema: {type: string, format: uuid}
+    AppointmentId:
+      name: appointment_id
+      in: path
+      required: true
+      description: Appointment id.
+      schema: {type: string, format: uuid}
+    InvoiceId:
+      name: invoice_id
+      in: path
+      required: true
+      description: Invoice id.
+      schema: {type: string, format: uuid}
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema: {type: integer, default: 50, minimum: 1, maximum: 200}
+    Offset:
+      name: offset
+      in: query
+      description: Number of items to skip.
+      schema: {type: integer, default: 0, minimum: 0}
+    CustomerNameQuery:
+      name: q
+      in: query
+      description: Customer name search.
+      schema: {type: string}
+    AppointmentFrom:
+      name: from
+      in: query
+      description: Appointments ending at or after this time.
+      schema: {type: string, format: date-time}
+    AppointmentTo:
+      name: to
+      in: query
+      description: Appointments starting at or before this time.
+      schema: {type: string, format: date-time}
+    AppointmentUserId:
+      name: user_id
+      in: query
+      description: Only appointments of this user.
+      schema: {type: string, format: uuid}
+    AppointmentStatusQuery:
+      name: status
+      in: query
+      description: Only appointments with this status.
+      schema: {$ref: '#/components/schemas/AppointmentStatus'}
+    AppointmentCustomerId:
+      name: customer_id
+      in: query
+      description: Only appointments of this customer.
+      schema: {type: string, format: uuid}
+    InvoiceCustomerId:
+      name: customer_id
+      in: query
+      description: Only invoices of this customer.
+      schema: {type: string, format: uuid}
+    InvoiceStatusQuery:
+      name: status
+      in: query
+      description: Only invoices with this status.
+      schema: {$ref: '#/components/schemas/InvoiceStatus'}
+  responses:
+    BadRequest:
+      description: The request is malformed or a parameter is invalid.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: The authenticated user is not allowed to perform this operation.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: The request conflicts with the current state of the resource.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UnprocessableEntity:
+      description: The request body failed validation.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ValidationProblem'}
+  schemas:
+    UserRole:
+      type: string
+      enum: [admin, sitter, customer]
+    ServiceUnit:
+      type: string
+      enum: [visit, hour, night]
+    AppointmentStatus:
+      type: string
+      enum: [scheduled, done, cancelled, no_show]
+    CalendarSyncStatus:
+      type: string
+      enum: [pending, synced, error]
+    InvoiceStatus:
+      type: string
+      enum: [draft, sent, paid]
+    PriceSource:
+      type: string
+      enum: [override, list]
+    Money:
+      type: object
+      required: [amount_minor, currency]
+      properties:
+        amount_minor: {type: integer, format: int64}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+    Quantity:
+      type: string
+      pattern: '^\d{1,6}(\.\d{1,2})?$'
+      example: '1.50'
+    PercentDiscount:
+      type: object
+      required: [kind, basis_points]
+      properties:
+        kind: {type: string, enum: [percent]}
+        basis_points: {type: integer, minimum: 0, maximum: 10000}
+    AmountDiscount:
+      type: object
+      required: [kind, amount]
+      properties:
+        kind: {type: string, enum: [amount]}
+        amount: {$ref: '#/components/schemas/Money'}
+    Discount:
+      oneOf:
+        - $ref: '#/components/schemas/PercentDiscount'
+        - $ref: '#/components/schemas/AmountDiscount'
+      discriminator:
+        propertyName: kind
+        mapping:
+          percent: '#/components/schemas/PercentDiscount'
+          amount: '#/components/schemas/AmountDiscount'
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field: {type: string}
+        message: {type: string}
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: array
+              items: {$ref: '#/components/schemas/FieldError'}
+    User:
+      type: object
+      required: [id, oidc_subject, name, email, role, calendar_id]
+      properties:
+        id: {type: string, format: uuid}
+        oidc_subject: {type: string}
+        name: {type: string}
+        email: {type: string}
+        role: {$ref: '#/components/schemas/UserRole'}
+        calendar_id: {type: string, nullable: true}
+    Customer:
+      type: object
+      required: [id, name, phone, email, notes]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        phone: {type: string, nullable: true}
+        email: {type: string, nullable: true}
+        notes: {type: string, nullable: true}
+    CustomerInput:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        phone: {type: string, nullable: true}
+        email: {type: string, nullable: true}
+        notes: {type: string, nullable: true}
+    CustomerAddress:
+      type: object
+      required: [id, customer_id, label, street, city, zip, notes, is_default]
+      properties:
+        id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        label: {type: string}
+        street: {type: string}
+        city: {type: string}
+        zip: {type: string}
+        notes: {type: string, nullable: true}
+        is_default: {type: boolean}
+    CustomerAddressInput:
+      type: object
+      required: [label, street, city, zip]
+      properties:
+        label: {type: string}
+        street: {type: string}
+        city: {type: string}
+        zip: {type: string}
+        notes: {type: string, nullable: true}
+        is_default: {type: boolean, default: false}
+    Dog:
+      type: object
+      required: [id, customer_id, name, breed, notes, photo_url]
+      properties:
+        id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        name: {type: string}
+        breed: {type: string, nullable: true}
+        notes: {type: string, nullable: true}
+        photo_url: {type: string, format: uri, nullable: true, description: Short-lived URL computed by the server.}
+    DogInput:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        breed: {type: string, nullable: true}
+        notes: {type: string, nullable: true}
+    DogPhotoInput:
+      type: object
+      required: [photo]
+      properties:
+        photo: {type: string, format: binary}
+    Service:
+      type: object
+      required: [id, name, unit]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        unit: {$ref: '#/components/schemas/ServiceUnit'}
+    ServiceInput:
+      type: object
+      required: [name, unit]
+      properties:
+        name: {type: string}
+        unit: {$ref: '#/components/schemas/ServiceUnit'}
+    DogPrice:
+      type: object
+      required: [id, dog_id, service_id, price, valid_from]
+      properties:
+        id: {type: string, format: uuid}
+        dog_id: {type: string, format: uuid}
+        service_id: {type: string, format: uuid}
+        price: {$ref: '#/components/schemas/Money'}
+        valid_from: {type: string, format: date}
+    DogPriceInput:
+      type: object
+      required: [service_id, price, valid_from]
+      properties:
+        service_id: {type: string, format: uuid}
+        price: {$ref: '#/components/schemas/Money'}
+        valid_from: {type: string, format: date}
+    AppointmentDog:
+      type: object
+      required: [dog_id, address, stop_order, price_override, discount]
+      properties:
+        dog_id: {type: string, format: uuid}
+        address: {$ref: '#/components/schemas/CustomerAddress'}
+        stop_order: {type: integer, minimum: 0}
+        price_override:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Money'
+        discount:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Money'
+    Appointment:
+      type: object
+      required: [id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_sync_status, dogs, route_url]
+      properties:
+        id: {type: string, format: uuid}
+        start_at: {type: string, format: date-time}
+        end_at: {type: string, format: date-time}
+        service_id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/AppointmentStatus'}
+        done_at: {type: string, format: date-time, nullable: true}
+        done_by: {type: string, format: uuid, nullable: true}
+        calendar_sync_status: {$ref: '#/components/schemas/CalendarSyncStatus'}
+        dogs: {type: array, items: {$ref: '#/components/schemas/AppointmentDog'}}
+        route_url: {type: string, format: uri, description: Google Maps route link computed by the server.}
+    NewAddress:
+      type: object
+      required: [label, street, city, zip]
+      properties:
+        label: {type: string}
+        street: {type: string}
+        city: {type: string}
+        zip: {type: string}
+        notes: {type: string, nullable: true}
+    AppointmentDogInput:
+      type: object
+      description: At most one of address_id and new_address; with neither, the default address of the customer is used.
+      required: [dog_id, stop_order]
+      properties:
+        dog_id: {type: string, format: uuid}
+        stop_order: {type: integer, minimum: 0}
+        address_id: {type: string, format: uuid, nullable: true}
+        new_address:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/NewAddress'
+        price_override:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Money'
+        discount:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Money'
+    AppointmentInput:
+      type: object
+      required: [start_at, end_at, service_id, user_id, dogs]
+      properties:
+        start_at: {type: string, format: date-time}
+        end_at: {type: string, format: date-time}
+        service_id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        dogs: {type: array, items: {$ref: '#/components/schemas/AppointmentDogInput'}}
+    InvoiceRow:
+      type: object
+      required: [id, appointment_id, dog_id, service_date, service_name, unit, qty, unit_price, price_source, discount, amount]
+      properties:
+        id: {type: string, format: uuid}
+        appointment_id: {type: string, format: uuid}
+        dog_id: {type: string, format: uuid}
+        service_date: {type: string, format: date}
+        service_name: {type: string}
+        unit: {$ref: '#/components/schemas/ServiceUnit'}
+        qty: {$ref: '#/components/schemas/Quantity'}
+        unit_price: {$ref: '#/components/schemas/Money'}
+        price_source: {$ref: '#/components/schemas/PriceSource'}
+        discount:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Money'
+        amount: {$ref: '#/components/schemas/Money'}
+    Invoice:
+      type: object
+      description: The discount property is absent when the invoice has no global discount.
+      required: [id, customer_id, period_from, period_to, subtotal, discount_reason, total, status, created_at, sent_at, paid_at, rows]
+      properties:
+        id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        period_from: {type: string, format: date}
+        period_to: {type: string, format: date}
+        subtotal: {$ref: '#/components/schemas/Money'}
+        discount: {$ref: '#/components/schemas/Discount'}
+        discount_reason: {type: string, nullable: true}
+        total: {$ref: '#/components/schemas/Money'}
+        status: {$ref: '#/components/schemas/InvoiceStatus'}
+        created_at: {type: string, format: date-time}
+        sent_at: {type: string, format: date-time, nullable: true}
+        paid_at: {type: string, format: date-time, nullable: true}
+        rows: {type: array, items: {$ref: '#/components/schemas/InvoiceRow'}}
+    InvoiceGenerateInput:
+      type: object
+      required: [customer_id, period_from, period_to]
+      properties:
+        customer_id: {type: string, format: uuid}
+        period_from: {type: string, format: date}
+        period_to: {type: string, format: date}
+    RowDiscountInput:
+      type: object
+      description: A discount amount of 0 removes the discount of the row.
+      required: [row_id, discount]
+      properties:
+        row_id: {type: string, format: uuid}
+        discount: {$ref: '#/components/schemas/Money'}
+    InvoiceUpdateInput:
+      type: object
+      description: Only draft invoices can be updated. An absent property leaves the value unchanged. To remove the global discount, send a discount with a zero value (percent with basis_points 0, or amount with amount_minor 0); the server then stores no discount and clears the discount reason. An empty discount_reason also clears the reason.
+      properties:
+        discount: {$ref: '#/components/schemas/Discount'}
+        discount_reason: {type: string}
+        row_discounts: {type: array, items: {$ref: '#/components/schemas/RowDiscountInput'}}
+    UserList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/User'}}
+        total: {type: integer, minimum: 0}
+    CustomerList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Customer'}}
+        total: {type: integer, minimum: 0}
+    CustomerAddressList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CustomerAddress'}}
+        total: {type: integer, minimum: 0}
+    DogList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Dog'}}
+        total: {type: integer, minimum: 0}
+    ServiceList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Service'}}
+        total: {type: integer, minimum: 0}
+    DogPriceList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DogPrice'}}
+        total: {type: integer, minimum: 0}
+    AppointmentList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Appointment'}}
+        total: {type: integer, minimum: 0}
+    InvoiceList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Invoice'}}
+        total: {type: integer, minimum: 0}

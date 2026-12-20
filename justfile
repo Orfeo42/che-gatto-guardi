@@ -77,3 +77,20 @@ lint-backend pkgs="./...":
 [working-directory: 'app']
 lint-app:
     fvm flutter analyze
+
+redocly_version := "2.97.0"
+
+lint-api:
+    npx --yes @redocly/cli@{{redocly_version}} lint api/openapi.yaml --config api/redocly.yaml
+
+generate-api: generate-api-go generate-api-dart
+
+[working-directory: 'backend']
+generate-api-go:
+    go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../api/openapi.yaml
+
+[working-directory: 'app/packages/cgg_api']
+generate-api-dart:
+    fvm dart pub get
+    fvm dart run swagger_parser
+    fvm dart run build_runner build
