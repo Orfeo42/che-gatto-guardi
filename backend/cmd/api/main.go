@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/calendar"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
@@ -93,11 +95,12 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("init local identity: %w", err)
 	}
 	domain := server.Handlers{
-		Users:     users.NewHandlers(queries),
-		Customers: customers.NewHandlers(pool),
-		Services:  services.NewHandlers(pool),
-		Prices:    prices.NewHandlers(pool, cfg.DefaultCurrency()),
-		Dogs:      dogs.NewHandlers(pool, storage.NewS3(cfg.S3())),
+		Users:        users.NewHandlers(queries),
+		Customers:    customers.NewHandlers(pool),
+		Services:     services.NewHandlers(pool),
+		Prices:       prices.NewHandlers(pool, cfg.DefaultCurrency()),
+		Dogs:         dogs.NewHandlers(pool, storage.NewS3(cfg.S3())),
+		Appointments: appointments.NewHandlers(pool, calendar.Noop{}, cfg.DefaultCurrency()),
 	}
 	apiServer.Handler, err = server.New(domain, local, cfg.WebOrigin())
 	if err != nil {

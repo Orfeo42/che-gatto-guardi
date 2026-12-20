@@ -10,7 +10,7 @@ AppointmentDogInput _$AppointmentDogInputFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const ['dog_id', 'stop_order'],
-    disallowNullValues: const ['dog_id', 'stop_order'],
+    disallowNullValues: const ['dog_id', 'stop_order', 'discount'],
   );
   return AppointmentDogInput(
     dogId: json['dog_id'] as String,
@@ -28,9 +28,7 @@ AppointmentDogInput _$AppointmentDogInputFromJson(Map<String, dynamic> json) {
           ),
     discount: json['discount'] == null
         ? null
-        : AppointmentDogInputDiscount.fromJson(
-            json['discount'] as Map<String, dynamic>,
-          ),
+        : Money.fromJson(json['discount'] as Map<String, dynamic>),
     additionalProperties:
         AppointmentDogInput._extras(json, 'additionalProperties') == null
         ? const {}

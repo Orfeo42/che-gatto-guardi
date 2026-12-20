@@ -51,11 +51,11 @@ abstract mixin class $AppointmentDogCopyWith<$Res>  {
   factory $AppointmentDogCopyWith(AppointmentDog value, $Res Function(AppointmentDog) _then) = _$AppointmentDogCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "dog_id", required: true, disallowNullValue: true) String dogId,@JsonKey(required: true, disallowNullValue: true) CustomerAddress address,@JsonKey(name: "stop_order", required: true, disallowNullValue: true, fromJson: AppointmentDog._read_stopOrder, toJson: AppointmentDog._write_stopOrder) int stopOrder,@JsonKey(name: "price_override", required: true) AppointmentDogPriceOverride? priceOverride,@JsonKey(required: true) AppointmentDogDiscount? discount,@JsonKey(readValue: AppointmentDog._extras, fromJson: AppointmentDog._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "dog_id", required: true, disallowNullValue: true) String dogId,@JsonKey(required: true, disallowNullValue: true) CustomerAddress address,@JsonKey(name: "stop_order", required: true, disallowNullValue: true, fromJson: AppointmentDog._read_stopOrder, toJson: AppointmentDog._write_stopOrder) int stopOrder,@JsonKey(name: "price_override", required: true) AppointmentDogPriceOverride? priceOverride,@JsonKey(required: true, disallowNullValue: true) Money discount,@JsonKey(readValue: AppointmentDog._extras, fromJson: AppointmentDog._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
-$CustomerAddressCopyWith<$Res> get address;$AppointmentDogPriceOverrideCopyWith<$Res>? get priceOverride;$AppointmentDogDiscountCopyWith<$Res>? get discount;
+$CustomerAddressCopyWith<$Res> get address;$AppointmentDogPriceOverrideCopyWith<$Res>? get priceOverride;$MoneyCopyWith<$Res> get discount;
 
 }
 /// @nodoc
@@ -68,14 +68,14 @@ class _$AppointmentDogCopyWithImpl<$Res>
 
 /// Create a copy of AppointmentDog
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? dogId = null,Object? address = null,Object? stopOrder = null,Object? priceOverride = freezed,Object? discount = freezed,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? dogId = null,Object? address = null,Object? stopOrder = null,Object? priceOverride = freezed,Object? discount = null,Object? additionalProperties = null,}) {
   return _then(AppointmentDog(
 dogId: null == dogId ? _self.dogId : dogId // ignore: cast_nullable_to_non_nullable
 as String,address: null == address ? _self.address : address // ignore: cast_nullable_to_non_nullable
 as CustomerAddress,stopOrder: null == stopOrder ? _self.stopOrder : stopOrder // ignore: cast_nullable_to_non_nullable
 as int,priceOverride: freezed == priceOverride ? _self.priceOverride : priceOverride // ignore: cast_nullable_to_non_nullable
-as AppointmentDogPriceOverride?,discount: freezed == discount ? _self.discount : discount // ignore: cast_nullable_to_non_nullable
-as AppointmentDogDiscount?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as AppointmentDogPriceOverride?,discount: null == discount ? _self.discount : discount // ignore: cast_nullable_to_non_nullable
+as Money,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }
@@ -104,12 +104,9 @@ $AppointmentDogPriceOverrideCopyWith<$Res>? get priceOverride {
 /// with the given fields replaced by the non-null parameter values.
 @override
 @pragma('vm:prefer-inline')
-$AppointmentDogDiscountCopyWith<$Res>? get discount {
-    if (_self.discount == null) {
-    return null;
-  }
-
-  return $AppointmentDogDiscountCopyWith<$Res>(_self.discount!, (value) {
+$MoneyCopyWith<$Res> get discount {
+  
+  return $MoneyCopyWith<$Res>(_self.discount, (value) {
     return _then(_self.copyWith(discount: value));
   });
 }

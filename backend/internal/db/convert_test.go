@@ -2,7 +2,9 @@ package db_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -10,7 +12,10 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 )
 
-const convertValue = "value"
+const (
+	convertValue = "value"
+	convertUnix  = 1766224800
+)
 
 func TestTextFromPtr(t *testing.T) {
 	value := convertValue
@@ -25,4 +30,18 @@ func TestPtrFromText(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, convertValue, *got)
 	assert.Nil(t, db.PtrFromText(pgtype.Text{}))
+}
+
+func TestTimestamptzFromPtr(t *testing.T) {
+	moment := time.Unix(convertUnix, 0).UTC()
+
+	assert.Equal(t, pgtype.Timestamptz{Time: moment, Valid: true}, db.TimestamptzFromPtr(&moment))
+	assert.Equal(t, pgtype.Timestamptz{}, db.TimestamptzFromPtr(nil))
+}
+
+func TestNullUUIDFromPtr(t *testing.T) {
+	id := uuid.New()
+
+	assert.Equal(t, uuid.NullUUID{UUID: id, Valid: true}, db.NullUUIDFromPtr(&id))
+	assert.Equal(t, uuid.NullUUID{}, db.NullUUIDFromPtr(nil))
 }
