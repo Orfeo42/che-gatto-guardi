@@ -16,6 +16,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,7 +24,10 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbmock"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity/identitymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
@@ -46,41 +50,33 @@ var boundExemptFormats = []string{"uuid", "date", "date-time", "binary"}
 
 var errUnclassified = errors.New("unclassified failure")
 
-type fakeStore struct {
-	user      db.User
-	gotParams db.ListUsersParams
-	getErr    error
+func fixedResolver(id uuid.UUID) *identitymock.MockResolver {
+	return &identitymock.MockResolver{
+		ResolveFunc: func(*http.Request) (uuid.UUID, error) { return id, nil },
+	}
 }
 
-func (f *fakeStore) GetUser(context.Context, uuid.UUID) (db.User, error) {
-	return f.user, f.getErr
-}
-
-func (f *fakeStore) ListUsers(_ context.Context, arg db.ListUsersParams) ([]db.User, error) {
-	f.gotParams = arg
-
-	return []db.User{f.user}, nil
-}
-
-func (f *fakeStore) CountUsers(context.Context) (int64, error) {
-	return userCount, nil
-}
-
-type fixedResolver struct {
-	id uuid.UUID
-}
-
-func (f fixedResolver) Resolve(*http.Request) (uuid.UUID, error) {
-	return f.id, nil
-}
-
-func newHandler(t *testing.T, store *fakeStore) http.Handler {
+func newHandler(t *testing.T, queries *db.Queries, userID uuid.UUID) http.Handler {
 	t.Helper()
 
-	handler, err := server.New(server.Handlers{Users: users.NewHandlers(store)}, fixedResolver{id: store.user.ID}, webOrigin)
+	handler, err := server.New(server.Handlers{Users: users.NewHandlers(queries)}, fixedResolver(userID), webOrigin)
 	require.NoError(t, err)
 
 	return handler
+}
+
+func newFailingDB(failure error) *db.Queries {
+	return db.New(&dbmock.MockDBTX{
+		QueryRowFunc: func(context.Context, string, ...any) pgx.Row {
+			return &dbmock.MockRow{ScanFunc: func(...any) error { return failure }}
+		},
+	})
+}
+
+func newPanickingDB(value error) *db.Queries {
+	return db.New(&dbmock.MockDBTX{
+		QueryRowFunc: func(context.Context, string, ...any) pgx.Row { panic(value) },
+	})
 }
 
 func do(t *testing.T, handler http.Handler, method, target string, headers map[string]string) *httptest.ResponseRecorder {
@@ -96,46 +92,77 @@ func do(t *testing.T, handler http.Handler, method, target string, headers map[s
 	return rec
 }
 
+func assertProblemStatus(t *testing.T, handler http.Handler, target string, status int) {
+	t.Helper()
+
+	rec := do(t, handler, http.MethodGet, target, nil)
+
+	assert.Equal(t, status, rec.Code)
+	assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+}
+
 func TestServer(t *testing.T) {
-	store := &fakeStore{user: db.User{ID: uuid.New(), Name: userName, Email: userEmail, Role: db.UserRoleAdmin}}
-	handler := newHandler(t, store)
+	handler := newHandler(t, nil, uuid.New())
 
 	t.Run("GET /me returns the resolved user", func(t *testing.T) {
-		rec := do(t, handler, http.MethodGet, "/api/v1/me", nil)
+		queries := db.New(dbtest.NewTx(t))
+		user, err := queries.UpsertUser(t.Context(), db.UpsertUserParams{
+			OidcSubject: "subject-" + uuid.NewString(),
+			Name:        userName,
+			Email:       userEmail,
+			Role:        db.UserRoleAdmin,
+		})
+		require.NoError(t, err)
+
+		rec := do(t, newHandler(t, queries, user.ID), http.MethodGet, "/api/v1/me", nil)
 
 		require.Equal(t, http.StatusOK, rec.Code)
 		var got api.User
 		require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
-		assert.Equal(t, store.user.ID, got.Id)
+		assert.Equal(t, user.ID, got.Id)
 		assert.Equal(t, userName, got.Name)
 	})
 
 	t.Run("GET /users applies the spec defaults", func(t *testing.T) {
-		rec := do(t, handler, http.MethodGet, "/api/v1/users", nil)
+		dbtx := &dbmock.MockDBTX{
+			QueryFunc: func(context.Context, string, ...any) (pgx.Rows, error) {
+				return &dbmock.MockRows{
+					NextFunc:  func() bool { return false },
+					ErrFunc:   func() error { return nil },
+					CloseFunc: func() {},
+				}, nil
+			},
+			QueryRowFunc: func(context.Context, string, ...any) pgx.Row {
+				return &dbmock.MockRow{ScanFunc: func(dest ...any) error {
+					*dest[0].(*int64) = userCount
+
+					return nil
+				}}
+			},
+		}
+
+		rec := do(t, newHandler(t, db.New(dbtx), uuid.New()), http.MethodGet, "/api/v1/users", nil)
 
 		require.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, db.ListUsersParams{PageLimit: defaultPage, PageOffset: 0}, store.gotParams)
+		require.Len(t, dbtx.QueryCalls(), 1)
+		assert.Equal(t, []any{int32(0), int32(defaultPage)}, dbtx.QueryCalls()[0].IfaceVals)
 	})
 
-	problems := []struct {
-		name   string
-		method string
-		target string
-		status int
-	}{
-		{name: "limit out of range", method: http.MethodGet, target: "/api/v1/users?limit=0", status: http.StatusBadRequest},
-		{name: "malformed path id", method: http.MethodGet, target: "/api/v1/customers/not-a-uuid", status: http.StatusBadRequest},
-		{name: "unimplemented operation", method: http.MethodGet, target: "/api/v1/invoices", status: http.StatusNotImplemented},
-		{name: "unknown route", method: http.MethodGet, target: "/api/v1/unknown", status: http.StatusNotFound},
-	}
-	for _, tt := range problems {
-		t.Run(tt.name+" returns problem", func(t *testing.T) {
-			rec := do(t, handler, tt.method, tt.target, nil)
+	t.Run("limit out of range returns problem", func(t *testing.T) {
+		assertProblemStatus(t, handler, "/api/v1/users?limit=0", http.StatusBadRequest)
+	})
 
-			assert.Equal(t, tt.status, rec.Code)
-			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
-		})
-	}
+	t.Run("malformed path id returns problem", func(t *testing.T) {
+		assertProblemStatus(t, handler, "/api/v1/customers/not-a-uuid", http.StatusBadRequest)
+	})
+
+	t.Run("unimplemented operation returns problem", func(t *testing.T) {
+		assertProblemStatus(t, handler, "/api/v1/invoices", http.StatusNotImplemented)
+	})
+
+	t.Run("unknown route returns problem", func(t *testing.T) {
+		assertProblemStatus(t, handler, "/api/v1/unknown", http.StatusNotFound)
+	})
 
 	t.Run("preflight from the web origin is allowed", func(t *testing.T) {
 		rec := do(t, handler, http.MethodOptions, "/api/v1/users", map[string]string{
@@ -156,33 +183,52 @@ func TestServer(t *testing.T) {
 	})
 }
 
+func assertErrorMapped(t *testing.T, failure error, status int) {
+	t.Helper()
+
+	rec := do(t, newHandler(t, newFailingDB(failure), uuid.New()), http.MethodGet, "/api/v1/me", nil)
+
+	assert.Equal(t, status, rec.Code)
+	assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	assert.NotContains(t, rec.Body.String(), failure.Error())
+}
+
 func TestServerErrorMapping(t *testing.T) {
-	tests := []struct {
-		name   string
-		err    error
-		status int
-	}{
-		{name: "not found", err: apperr.ErrNotFound, status: http.StatusNotFound},
-		{name: "conflict", err: apperr.ErrConflict, status: http.StatusConflict},
-		{name: "foreign key", err: apperr.ErrForeignKey, status: http.StatusConflict},
-		{name: "invalid", err: apperr.ErrInvalid, status: http.StatusUnprocessableEntity},
-		{name: "too large", err: apperr.ErrTooLarge, status: http.StatusRequestEntityTooLarge},
-		{name: "unsupported media", err: apperr.ErrUnsupportedMedia, status: http.StatusUnsupportedMediaType},
-		{name: "upstream", err: fmt.Errorf("put object: %w", errors.Join(apperr.ErrUpstream, errUnclassified)), status: http.StatusBadGateway},
-		{name: "wrapped classified error", err: fmt.Errorf("get user: %w", apperr.ErrNotFound), status: http.StatusNotFound},
-		{name: "unclassified error", err: errUnclassified, status: http.StatusInternalServerError},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			store := &fakeStore{user: db.User{ID: uuid.New()}, getErr: tt.err}
+	t.Run("not found", func(t *testing.T) {
+		assertErrorMapped(t, apperr.ErrNotFound, http.StatusNotFound)
+	})
 
-			rec := do(t, newHandler(t, store), http.MethodGet, "/api/v1/me", nil)
+	t.Run("conflict", func(t *testing.T) {
+		assertErrorMapped(t, apperr.ErrConflict, http.StatusConflict)
+	})
 
-			assert.Equal(t, tt.status, rec.Code)
-			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
-			assert.NotContains(t, rec.Body.String(), tt.err.Error())
-		})
-	}
+	t.Run("foreign key", func(t *testing.T) {
+		assertErrorMapped(t, apperr.ErrForeignKey, http.StatusConflict)
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		assertErrorMapped(t, apperr.ErrInvalid, http.StatusUnprocessableEntity)
+	})
+
+	t.Run("too large", func(t *testing.T) {
+		assertErrorMapped(t, apperr.ErrTooLarge, http.StatusRequestEntityTooLarge)
+	})
+
+	t.Run("unsupported media", func(t *testing.T) {
+		assertErrorMapped(t, apperr.ErrUnsupportedMedia, http.StatusUnsupportedMediaType)
+	})
+
+	t.Run("upstream", func(t *testing.T) {
+		assertErrorMapped(t, fmt.Errorf("put object: %w", errors.Join(apperr.ErrUpstream, errUnclassified)), http.StatusBadGateway)
+	})
+
+	t.Run("wrapped classified error", func(t *testing.T) {
+		assertErrorMapped(t, fmt.Errorf("get user: %w", apperr.ErrNotFound), http.StatusNotFound)
+	})
+
+	t.Run("unclassified error", func(t *testing.T) {
+		assertErrorMapped(t, errUnclassified, http.StatusInternalServerError)
+	})
 }
 
 func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
@@ -196,43 +242,64 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 	dogsPath := customersPath + "/" + uuid.NewString() + "/dogs"
 	paddedAddress := `{"label":"Home","street":" Via Roma 1","city":"Roma","zip":"00100"}`
 
-	tests := []struct {
-		name   string
-		method string
-		target string
-		body   string
-	}{
-		{name: "empty customer name", method: http.MethodPost, target: customersPath, body: `{"name":""}`},
-		{name: "blank customer name", method: http.MethodPost, target: customersPath, body: `{"name":"   "}`},
-		{name: "leading space customer name", method: http.MethodPost, target: customersPath, body: `{"name":" Rossi"}`},
-		{name: "trailing space customer name", method: http.MethodPost, target: customersPath, body: `{"name":"Rossi "}`},
-		{name: "padded address street", method: http.MethodPost, target: addressesPath, body: paddedAddress},
-		{name: "negative price amount", method: http.MethodPost, target: "/api/v1/dogs/" + uuid.NewString() + "/prices", body: negativePrice},
-		{name: "blank dog name", method: http.MethodPost, target: dogsPath, body: `{"name":"   "}`},
-		{name: "padded dog name", method: http.MethodPost, target: dogsPath, body: `{"name":"Rex "}`},
-		{name: "offset above int32", method: http.MethodGet, target: customersPath + "?offset=" + offsetTooBig},
-		{name: "negative offset", method: http.MethodGet, target: customersPath + "?offset=" + offsetNeg},
-	}
-
 	handler, err := server.New(
-		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
-		fixedResolver{id: uuid.New()},
+		server.Handlers{Users: users.NewHandlers(nil), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
+		fixedResolver(uuid.New()),
 		webOrigin,
 	)
 	require.NoError(t, err)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), tt.method, tt.target, strings.NewReader(tt.body))
-			req.Header.Set("Content-Type", "application/json")
-			rec := httptest.NewRecorder()
+	assertRejected := func(t *testing.T, method, target, body string) {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
 
-			handler.ServeHTTP(rec, req)
+		handler.ServeHTTP(rec, req)
 
-			assert.Equal(t, http.StatusBadRequest, rec.Code)
-			assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
-		})
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
 	}
+
+	t.Run("empty customer name", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, customersPath, `{"name":""}`)
+	})
+
+	t.Run("blank customer name", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, customersPath, `{"name":"   "}`)
+	})
+
+	t.Run("leading space customer name", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, customersPath, `{"name":" Rossi"}`)
+	})
+
+	t.Run("trailing space customer name", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, customersPath, `{"name":"Rossi "}`)
+	})
+
+	t.Run("padded address street", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, addressesPath, paddedAddress)
+	})
+
+	t.Run("negative price amount", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, "/api/v1/dogs/"+uuid.NewString()+"/prices", negativePrice)
+	})
+
+	t.Run("blank dog name", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, dogsPath, `{"name":"   "}`)
+	})
+
+	t.Run("padded dog name", func(t *testing.T) {
+		assertRejected(t, http.MethodPost, dogsPath, `{"name":"Rex "}`)
+	})
+
+	t.Run("offset above int32", func(t *testing.T) {
+		assertRejected(t, http.MethodGet, customersPath+"?offset="+offsetTooBig, "")
+	})
+
+	t.Run("negative offset", func(t *testing.T) {
+		assertRejected(t, http.MethodGet, customersPath+"?offset="+offsetNeg, "")
+	})
 }
 
 func TestServerRejectsTooLongText(t *testing.T) {
@@ -246,8 +313,8 @@ func TestServerRejectsTooLongText(t *testing.T) {
 	addressesPath := customersPath + "/" + uuid.NewString() + "/addresses"
 
 	handler, err := server.New(
-		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
-		fixedResolver{id: uuid.New()},
+		server.Handlers{Users: users.NewHandlers(nil), Customers: customers.NewHandlers(nil)},
+		fixedResolver(uuid.New()),
 		webOrigin,
 	)
 	require.NoError(t, err)
@@ -302,15 +369,6 @@ func TestServerRejectsTooLongText(t *testing.T) {
 	})
 }
 
-type panicStore struct {
-	fakeStore
-	value error
-}
-
-func (p *panicStore) GetUser(context.Context, uuid.UUID) (db.User, error) {
-	panic(p.value)
-}
-
 func TestServerRecoversPanics(t *testing.T) {
 	const (
 		customersPath = "/api/v1/customers"
@@ -320,8 +378,8 @@ func TestServerRecoversPanics(t *testing.T) {
 
 	t.Run("a panicking handler yields a problem+json 500", func(t *testing.T) {
 		handler, err := server.New(
-			server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
-			fixedResolver{id: uuid.New()},
+			server.Handlers{Users: users.NewHandlers(nil), Customers: customers.NewHandlers(nil)},
+			fixedResolver(uuid.New()),
 			webOrigin,
 		)
 		require.NoError(t, err)
@@ -338,8 +396,8 @@ func TestServerRecoversPanics(t *testing.T) {
 
 	t.Run("a recovered panic keeps the CORS header", func(t *testing.T) {
 		handler, err := server.New(
-			server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil)},
-			fixedResolver{id: uuid.New()},
+			server.Handlers{Users: users.NewHandlers(nil), Customers: customers.NewHandlers(nil)},
+			fixedResolver(uuid.New()),
 			webOrigin,
 		)
 		require.NoError(t, err)
@@ -356,8 +414,8 @@ func TestServerRecoversPanics(t *testing.T) {
 
 	t.Run("a panic with a value yields a problem+json 500", func(t *testing.T) {
 		handler, err := server.New(
-			server.Handlers{Users: users.NewHandlers(&panicStore{value: errors.New(panicMessage)})},
-			fixedResolver{id: uuid.New()},
+			server.Handlers{Users: users.NewHandlers(newPanickingDB(errors.New(panicMessage)))},
+			fixedResolver(uuid.New()),
 			webOrigin,
 		)
 		require.NoError(t, err)
@@ -372,8 +430,8 @@ func TestServerRecoversPanics(t *testing.T) {
 
 	t.Run("http.ErrAbortHandler is re-panicked", func(t *testing.T) {
 		handler, err := server.New(
-			server.Handlers{Users: users.NewHandlers(&panicStore{value: http.ErrAbortHandler})},
-			fixedResolver{id: uuid.New()},
+			server.Handlers{Users: users.NewHandlers(newPanickingDB(http.ErrAbortHandler))},
+			fixedResolver(uuid.New()),
 			webOrigin,
 		)
 		require.NoError(t, err)
@@ -481,8 +539,8 @@ func TestServerBodyLimit(t *testing.T) {
 	)
 
 	handler, err := server.New(
-		server.Handlers{Users: users.NewHandlers(&fakeStore{}), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
-		fixedResolver{id: uuid.New()},
+		server.Handlers{Users: users.NewHandlers(nil), Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
+		fixedResolver(uuid.New()),
 		webOrigin,
 	)
 	require.NoError(t, err)

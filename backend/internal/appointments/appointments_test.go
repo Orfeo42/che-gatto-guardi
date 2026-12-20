@@ -18,7 +18,9 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/calendar"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/calendar/calendarmock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity/identitymock"
 )
 
 const (
@@ -52,38 +54,22 @@ const (
 	dogName       = "Rex"
 )
 
-type fixedResolver struct {
-	id uuid.UUID
+func fixedResolver(id uuid.UUID) *identitymock.MockResolver {
+	return &identitymock.MockResolver{
+		ResolveFunc: func(*http.Request) (uuid.UUID, error) { return id, nil },
+	}
 }
 
-func (r fixedResolver) Resolve(*http.Request) (uuid.UUID, error) {
-	return r.id, nil
-}
-
-type recordingSync struct {
-	upsertErr error
-	deleteErr error
-	upserts   int
-	events    []calendar.Event
-	deletes   []string
-}
-
-func (s *recordingSync) Upsert(_ context.Context, event calendar.Event) (string, error) {
-	s.upserts++
-	s.events = append(s.events, event)
-
-	return eventID, s.upsertErr
-}
-
-func (s *recordingSync) Delete(_ context.Context, id string) error {
-	s.deletes = append(s.deletes, id)
-
-	return s.deleteErr
+func newMockSync(upsertErr, deleteErr error) *calendarmock.MockSync {
+	return &calendarmock.MockSync{
+		UpsertFunc: func(context.Context, calendar.Event) (string, error) { return eventID, upsertErr },
+		DeleteFunc: func(context.Context, string) error { return deleteErr },
+	}
 }
 
 type env struct {
 	pool      *pgxpool.Pool
-	sync      *recordingSync
+	sync      *calendarmock.MockSync
 	handlers  *appointments.Handlers
 	userID    uuid.UUID
 	serviceID uuid.UUID
@@ -99,7 +85,7 @@ func newEnv(t *testing.T) env {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	sync := &recordingSync{}
+	sync := newMockSync(nil, nil)
 	e := env{pool: pool, sync: sync, handlers: appointments.NewHandlers(pool, sync, currencyEUR)}
 	e.userID = e.createUser(t)
 	e.serviceID = e.createService(t)
@@ -179,7 +165,7 @@ func (e env) actingContext(t *testing.T) context.Context {
 	var acting context.Context
 	capture := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { acting = r.Context() })
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-	identity.Middleware(fixedResolver{id: e.userID})(capture).ServeHTTP(httptest.NewRecorder(), request)
+	identity.Middleware(fixedResolver(e.userID))(capture).ServeHTTP(httptest.NewRecorder(), request)
 	require.NotNil(t, acting)
 
 	return acting
@@ -393,7 +379,7 @@ func TestCreateAppointment(t *testing.T) {
 	})
 
 	t.Run("calendar failure is recorded and the request still succeeds", func(t *testing.T) {
-		failing := &recordingSync{upsertErr: errors.New("calendar down")}
+		failing := newMockSync(errors.New("calendar down"), nil)
 		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
 		fixture := e.createCustomerWithDog(t)
 
@@ -553,12 +539,12 @@ func TestUpdateAppointment(t *testing.T) {
 	t.Run("passes the stored calendar event id to the sync", func(t *testing.T) {
 		fixture := e.createCustomerWithDog(t)
 		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
-		require.Empty(t, e.sync.events[len(e.sync.events)-1].EventID)
+		require.Empty(t, e.sync.UpsertCalls()[len(e.sync.UpsertCalls())-1].Appointment.EventID)
 
 		_, err := e.update(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 
 		require.NoError(t, err)
-		assert.Equal(t, eventID, e.sync.events[len(e.sync.events)-1].EventID)
+		assert.Equal(t, eventID, e.sync.UpsertCalls()[len(e.sync.UpsertCalls())-1].Appointment.EventID)
 	})
 
 	t.Run("a done appointment conflicts", func(t *testing.T) {
@@ -619,14 +605,18 @@ func TestCancelAppointment(t *testing.T) {
 		cancelled, ok := resp.(api.CancelAppointment200JSONResponse)
 		require.True(t, ok)
 		assert.Equal(t, api.Cancelled, cancelled.Status)
-		assert.Contains(t, e.sync.deletes, eventID)
+		var deleted []string
+		for _, call := range e.sync.DeleteCalls() {
+			deleted = append(deleted, call.EventID)
+		}
+		assert.Contains(t, deleted, eventID)
 		var stored *string
 		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT calendar_event_id FROM appointments WHERE id = @id", pgx.NamedArgs{"id": created.Id}).Scan(&stored))
 		assert.Nil(t, stored)
 	})
 
 	t.Run("a failing calendar delete is recorded and the request still succeeds", func(t *testing.T) {
-		failing := &recordingSync{deleteErr: errors.New("calendar down")}
+		failing := newMockSync(nil, errors.New("calendar down"))
 		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
 		fixture := e.createCustomerWithDog(t)
 		created := failingEnv.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
@@ -640,7 +630,7 @@ func TestCancelAppointment(t *testing.T) {
 	})
 
 	t.Run("an appointment without a stored event id ends synced", func(t *testing.T) {
-		failing := &recordingSync{upsertErr: errors.New("calendar down")}
+		failing := newMockSync(errors.New("calendar down"), nil)
 		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
 		fixture := e.createCustomerWithDog(t)
 		created := failingEnv.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
@@ -652,7 +642,7 @@ func TestCancelAppointment(t *testing.T) {
 		cancelled, ok := resp.(api.CancelAppointment200JSONResponse)
 		require.True(t, ok)
 		assert.Equal(t, api.Synced, cancelled.CalendarSyncStatus)
-		assert.Empty(t, failing.deletes)
+		assert.Empty(t, failing.DeleteCalls())
 	})
 
 	t.Run("a cancelled appointment conflicts", func(t *testing.T) {
@@ -803,13 +793,13 @@ func TestReopenAppointment(t *testing.T) {
 		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 		_, err := e.cancel(t, created.Id)
 		require.NoError(t, err)
-		upsertsBefore := e.sync.upserts
+		upsertsBefore := len(e.sync.UpsertCalls())
 
 		_, err = e.reopen(t, created.Id)
 
 		require.NoError(t, err)
 		assert.Equal(t, string(api.Scheduled), e.status(t, created.Id))
-		assert.Greater(t, e.sync.upserts, upsertsBefore)
+		assert.Greater(t, len(e.sync.UpsertCalls()), upsertsBefore)
 	})
 
 	t.Run("reopens a no-show appointment", func(t *testing.T) {

@@ -48,6 +48,21 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("DEFAULT_CURRENCY", "")
 }
 
+func requireValueError(t *testing.T, variable, value string, wantErr error, wantValue string) {
+	t.Helper()
+
+	setValidEnv(t)
+	t.Setenv(variable, value)
+
+	cfg := config.Load()
+	err := cfg.Validate()
+	require.ErrorIs(t, err, wantErr)
+	var valueErr *config.ValueError
+	require.ErrorAs(t, err, &valueErr)
+	assert.Equal(t, variable, valueErr.Variable)
+	assert.Equal(t, wantValue, valueErr.Value)
+}
+
 func TestValidate(t *testing.T) {
 	t.Run("default port when unset", func(t *testing.T) {
 		setValidEnv(t)
@@ -150,62 +165,137 @@ func TestValidateNewVariables(t *testing.T) {
 		assert.Equal(t, "https://app.example.com:8443", cfg.WebOrigin())
 	})
 
-	tests := []struct {
-		name      string
-		variable  string
-		value     string
-		wantErr   error
-		wantValue string
-	}{
-		{name: "api port not numeric", variable: "API_PORT", value: "abc", wantErr: config.ErrInvalidPort, wantValue: "abc"},
-		{name: "api port below range", variable: "API_PORT", value: "0", wantErr: config.ErrPortOutOfRange, wantValue: "0"},
-		{name: "api port above range", variable: "API_PORT", value: "65536", wantErr: config.ErrPortOutOfRange, wantValue: "65536"},
-		{name: "api port equals health port", variable: "API_PORT", value: "8081", wantErr: config.ErrPortConflict, wantValue: "8081"},
-		{name: "origin not absolute", variable: "WEB_ORIGIN", value: "localhost:8090", wantErr: config.ErrInvalidOrigin, wantValue: "localhost:8090"},
-		{name: "origin bad scheme", variable: "WEB_ORIGIN", value: "ftp://localhost", wantErr: config.ErrInvalidOrigin, wantValue: "ftp://localhost"},
-		{name: "origin without host", variable: "WEB_ORIGIN", value: "http://", wantErr: config.ErrInvalidOrigin, wantValue: "http://"},
-		{name: "origin with path", variable: "WEB_ORIGIN", value: "http://localhost/app", wantErr: config.ErrInvalidOrigin, wantValue: "http://localhost/app"},
-		{name: "origin with trailing slash", variable: "WEB_ORIGIN", value: "http://localhost/", wantErr: config.ErrInvalidOrigin, wantValue: "http://localhost/"},
-		{name: "origin with query", variable: "WEB_ORIGIN", value: "http://localhost?a=b", wantErr: config.ErrInvalidOrigin, wantValue: "http://localhost?a=b"},
-		{name: "origin with fragment", variable: "WEB_ORIGIN", value: "http://localhost#top", wantErr: config.ErrInvalidOrigin, wantValue: "http://localhost#top"},
-		{name: "origin unparsable", variable: "WEB_ORIGIN", value: "http://[::1", wantErr: config.ErrInvalidOrigin, wantValue: "http://[::1"},
-		{name: "postgres host missing", variable: "POSTGRES_HOST", value: "", wantErr: config.ErrMissingValue},
-		{name: "postgres port missing", variable: "POSTGRES_PORT", value: "", wantErr: config.ErrMissingValue},
-		{name: "postgres port not numeric", variable: "POSTGRES_PORT", value: "abc", wantErr: config.ErrInvalidPort, wantValue: "abc"},
-		{name: "postgres port below range", variable: "POSTGRES_PORT", value: "0", wantErr: config.ErrPortOutOfRange, wantValue: "0"},
-		{name: "postgres port above range", variable: "POSTGRES_PORT", value: "65536", wantErr: config.ErrPortOutOfRange, wantValue: "65536"},
-		{name: "postgres user missing", variable: "POSTGRES_USER", value: "", wantErr: config.ErrMissingValue},
-		{name: "postgres password missing", variable: "POSTGRES_PASSWORD", value: "", wantErr: config.ErrMissingValue},
-		{name: "postgres db missing", variable: "POSTGRES_DB", value: "", wantErr: config.ErrMissingValue},
-		{name: "s3 host missing", variable: "S3_HOST", value: "", wantErr: config.ErrMissingValue},
-		{name: "s3 port missing", variable: "S3_PORT", value: "", wantErr: config.ErrMissingValue},
-		{name: "s3 port not numeric", variable: "S3_PORT", value: "abc", wantErr: config.ErrInvalidPort, wantValue: "abc"},
-		{name: "s3 port below range", variable: "S3_PORT", value: "0", wantErr: config.ErrPortOutOfRange, wantValue: "0"},
-		{name: "s3 port above range", variable: "S3_PORT", value: "65536", wantErr: config.ErrPortOutOfRange, wantValue: "65536"},
-		{name: "s3 region missing", variable: "S3_REGION", value: "", wantErr: config.ErrMissingValue},
-		{name: "s3 access key id missing", variable: "S3_ACCESS_KEY_ID", value: "", wantErr: config.ErrMissingValue},
-		{name: "s3 secret access key missing", variable: "S3_SECRET_ACCESS_KEY", value: "", wantErr: config.ErrMissingValue},
-		{name: "s3 bucket missing", variable: "S3_BUCKET", value: "", wantErr: config.ErrMissingValue},
-		{name: "local user name missing", variable: "LOCAL_USER_NAME", value: "", wantErr: config.ErrMissingValue},
-		{name: "local user email missing", variable: "LOCAL_USER_EMAIL", value: "", wantErr: config.ErrMissingValue},
-		{name: "local user email unparsable", variable: "LOCAL_USER_EMAIL", value: "not-an-email", wantErr: config.ErrInvalidEmail, wantValue: "not-an-email"},
-		{name: "local user email with display name", variable: "LOCAL_USER_EMAIL", value: "Local <local@example.com>", wantErr: config.ErrInvalidEmail, wantValue: "Local <local@example.com>"},
-	}
+	t.Run("api port not numeric", func(t *testing.T) {
+		requireValueError(t, "API_PORT", "abc", config.ErrInvalidPort, "abc")
+	})
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			setValidEnv(t)
-			t.Setenv(tt.variable, tt.value)
+	t.Run("api port below range", func(t *testing.T) {
+		requireValueError(t, "API_PORT", "0", config.ErrPortOutOfRange, "0")
+	})
 
-			cfg := config.Load()
-			err := cfg.Validate()
-			require.ErrorIs(t, err, tt.wantErr)
-			var valueErr *config.ValueError
-			require.ErrorAs(t, err, &valueErr)
-			assert.Equal(t, tt.variable, valueErr.Variable)
-			assert.Equal(t, tt.wantValue, valueErr.Value)
-		})
-	}
+	t.Run("api port above range", func(t *testing.T) {
+		requireValueError(t, "API_PORT", "65536", config.ErrPortOutOfRange, "65536")
+	})
+
+	t.Run("api port equals health port", func(t *testing.T) {
+		requireValueError(t, "API_PORT", "8081", config.ErrPortConflict, "8081")
+	})
+
+	t.Run("origin not absolute", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "localhost:8090", config.ErrInvalidOrigin, "localhost:8090")
+	})
+
+	t.Run("origin bad scheme", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "ftp://localhost", config.ErrInvalidOrigin, "ftp://localhost")
+	})
+
+	t.Run("origin without host", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "http://", config.ErrInvalidOrigin, "http://")
+	})
+
+	t.Run("origin with path", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "http://localhost/app", config.ErrInvalidOrigin, "http://localhost/app")
+	})
+
+	t.Run("origin with trailing slash", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "http://localhost/", config.ErrInvalidOrigin, "http://localhost/")
+	})
+
+	t.Run("origin with query", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "http://localhost?a=b", config.ErrInvalidOrigin, "http://localhost?a=b")
+	})
+
+	t.Run("origin with fragment", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "http://localhost#top", config.ErrInvalidOrigin, "http://localhost#top")
+	})
+
+	t.Run("origin unparsable", func(t *testing.T) {
+		requireValueError(t, "WEB_ORIGIN", "http://[::1", config.ErrInvalidOrigin, "http://[::1")
+	})
+
+	t.Run("postgres host missing", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_HOST", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("postgres port missing", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_PORT", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("postgres port not numeric", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_PORT", "abc", config.ErrInvalidPort, "abc")
+	})
+
+	t.Run("postgres port below range", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_PORT", "0", config.ErrPortOutOfRange, "0")
+	})
+
+	t.Run("postgres port above range", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_PORT", "65536", config.ErrPortOutOfRange, "65536")
+	})
+
+	t.Run("postgres user missing", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_USER", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("postgres password missing", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_PASSWORD", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("postgres db missing", func(t *testing.T) {
+		requireValueError(t, "POSTGRES_DB", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("s3 host missing", func(t *testing.T) {
+		requireValueError(t, "S3_HOST", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("s3 port missing", func(t *testing.T) {
+		requireValueError(t, "S3_PORT", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("s3 port not numeric", func(t *testing.T) {
+		requireValueError(t, "S3_PORT", "abc", config.ErrInvalidPort, "abc")
+	})
+
+	t.Run("s3 port below range", func(t *testing.T) {
+		requireValueError(t, "S3_PORT", "0", config.ErrPortOutOfRange, "0")
+	})
+
+	t.Run("s3 port above range", func(t *testing.T) {
+		requireValueError(t, "S3_PORT", "65536", config.ErrPortOutOfRange, "65536")
+	})
+
+	t.Run("s3 region missing", func(t *testing.T) {
+		requireValueError(t, "S3_REGION", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("s3 access key id missing", func(t *testing.T) {
+		requireValueError(t, "S3_ACCESS_KEY_ID", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("s3 secret access key missing", func(t *testing.T) {
+		requireValueError(t, "S3_SECRET_ACCESS_KEY", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("s3 bucket missing", func(t *testing.T) {
+		requireValueError(t, "S3_BUCKET", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("local user name missing", func(t *testing.T) {
+		requireValueError(t, "LOCAL_USER_NAME", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("local user email missing", func(t *testing.T) {
+		requireValueError(t, "LOCAL_USER_EMAIL", "", config.ErrMissingValue, "")
+	})
+
+	t.Run("local user email unparsable", func(t *testing.T) {
+		requireValueError(t, "LOCAL_USER_EMAIL", "not-an-email", config.ErrInvalidEmail, "not-an-email")
+	})
+
+	t.Run("local user email with display name", func(t *testing.T) {
+		requireValueError(t, "LOCAL_USER_EMAIL", "Local <local@example.com>", config.ErrInvalidEmail, "Local <local@example.com>")
+	})
 
 	t.Run("password never in error value", func(t *testing.T) {
 		setValidEnv(t)

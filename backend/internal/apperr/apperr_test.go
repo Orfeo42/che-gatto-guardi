@@ -24,27 +24,68 @@ const (
 var errPlain = errors.New("plain failure")
 
 func TestFromDB(t *testing.T) {
-	tests := []struct {
-		name string
-		in   error
-		want error
-	}{
-		{name: "no rows", in: pgx.ErrNoRows, want: apperr.ErrNotFound},
-		{name: "wrapped no rows", in: fmt.Errorf("get: %w", pgx.ErrNoRows), want: apperr.ErrNotFound},
-		{name: "unique violation", in: &pgconn.PgError{Code: codeUnique}, want: apperr.ErrConflict},
-		{name: "foreign key violation", in: &pgconn.PgError{Code: codeForeignKey}, want: apperr.ErrForeignKey},
-		{name: "restrict violation", in: &pgconn.PgError{Code: codeRestrict}, want: apperr.ErrForeignKey},
-		{name: "check violation", in: &pgconn.PgError{Code: codeCheck}, want: apperr.ErrInvalid},
-		{name: "wrapped unique violation", in: fmt.Errorf("insert: %w", &pgconn.PgError{Code: codeUnique}), want: apperr.ErrConflict},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := apperr.FromDB(tt.in)
+	t.Run("no rows", func(t *testing.T) {
+		in := pgx.ErrNoRows
 
-			require.ErrorIs(t, got, tt.want)
-			require.ErrorIs(t, got, tt.in)
-		})
-	}
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrNotFound)
+		require.ErrorIs(t, got, in)
+	})
+
+	t.Run("wrapped no rows", func(t *testing.T) {
+		in := fmt.Errorf("get: %w", pgx.ErrNoRows)
+
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrNotFound)
+		require.ErrorIs(t, got, in)
+	})
+
+	t.Run("unique violation", func(t *testing.T) {
+		in := &pgconn.PgError{Code: codeUnique}
+
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrConflict)
+		require.ErrorIs(t, got, in)
+	})
+
+	t.Run("foreign key violation", func(t *testing.T) {
+		in := &pgconn.PgError{Code: codeForeignKey}
+
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrForeignKey)
+		require.ErrorIs(t, got, in)
+	})
+
+	t.Run("restrict violation", func(t *testing.T) {
+		in := &pgconn.PgError{Code: codeRestrict}
+
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrForeignKey)
+		require.ErrorIs(t, got, in)
+	})
+
+	t.Run("check violation", func(t *testing.T) {
+		in := &pgconn.PgError{Code: codeCheck}
+
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrInvalid)
+		require.ErrorIs(t, got, in)
+	})
+
+	t.Run("wrapped unique violation", func(t *testing.T) {
+		in := fmt.Errorf("insert: %w", &pgconn.PgError{Code: codeUnique})
+
+		got := apperr.FromDB(in)
+
+		require.ErrorIs(t, got, apperr.ErrConflict)
+		require.ErrorIs(t, got, in)
+	})
 
 	t.Run("nil stays nil", func(t *testing.T) {
 		assert.NoError(t, apperr.FromDB(nil))

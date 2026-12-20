@@ -27,6 +27,8 @@ jobs:
       - uses: extractions/setup-just@v4
       - run: just generate-sql
         working-directory: .
+      - run: just generate-mocks
+        working-directory: .
       - run: git diff --exit-code
         working-directory: .
       - run: test -z "$(git status --porcelain)"

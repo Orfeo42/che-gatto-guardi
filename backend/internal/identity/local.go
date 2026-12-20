@@ -13,15 +13,11 @@ import (
 
 const localSubject = "local"
 
-type localUserStore interface {
-	UpsertUser(ctx context.Context, arg db.UpsertUserParams) (db.User, error)
-}
-
 type Local struct {
 	id uuid.UUID
 }
 
-func NewLocal(ctx context.Context, store localUserStore, user config.LocalUser) (Local, error) {
+func NewLocal(ctx context.Context, store *db.Queries, user config.LocalUser) (Local, error) {
 	stored, err := store.UpsertUser(ctx, db.UpsertUserParams{
 		OidcSubject: localSubject,
 		Name:        user.Name,

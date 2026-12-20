@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
@@ -14,17 +12,11 @@ import (
 
 var ErrNoIdentity = errors.New("no identity in request context")
 
-type Store interface {
-	GetUser(ctx context.Context, id uuid.UUID) (db.User, error)
-	ListUsers(ctx context.Context, arg db.ListUsersParams) ([]db.User, error)
-	CountUsers(ctx context.Context) (int64, error)
-}
-
 type Handlers struct {
-	store Store
+	store *db.Queries
 }
 
-func NewHandlers(store Store) *Handlers {
+func NewHandlers(store *db.Queries) *Handlers {
 	return &Handlers{store: store}
 }
 

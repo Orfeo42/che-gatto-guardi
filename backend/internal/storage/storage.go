@@ -23,6 +23,7 @@ const (
 	portBase       = 10
 )
 
+//go:generate go tool moq -rm -out storagemock/storage_mock.go -pkg storagemock . Storage:MockStorage
 type Storage interface {
 	Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error
 	Delete(ctx context.Context, key string) error

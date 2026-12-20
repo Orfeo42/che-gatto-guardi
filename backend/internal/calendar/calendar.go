@@ -16,6 +16,7 @@ type Event struct {
 	Location      string
 }
 
+//go:generate go tool moq -rm -out calendarmock/sync_mock.go -pkg calendarmock . Sync:MockSync
 type Sync interface {
 	Upsert(ctx context.Context, appointment Event) (string, error)
 	Delete(ctx context.Context, eventID string) error
