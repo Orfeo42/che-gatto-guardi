@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 )
 
 const (
@@ -40,6 +42,7 @@ const (
 	binaryName     = "api"
 	failureCode    = 1
 	invalidPort    = "abc"
+	serviceAccount = `{"type":"service_account","private_key":"key","client_email":"push@example.com","token_uri":"https://token.example.com"}`
 	insertCustomer = "INSERT INTO customers (name) VALUES ('Existing customer')"
 )
 
@@ -183,6 +186,35 @@ func TestRun(t *testing.T) {
 	})
 }
 
+func TestNewNotifier(t *testing.T) {
+	newConfig := func(t *testing.T) config.Config {
+		t.Helper()
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+
+		return cfg
+	}
+
+	t.Run("logs when firebase is not configured", func(t *testing.T) {
+		setDummyEnv(t)
+
+		assert.IsType(t, &notify.Log{}, newNotifier(t.Context(), newConfig(t), nil))
+	})
+
+	t.Run("sends through firebase when it is configured", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv("FIREBASE_SERVICE_ACCOUNT", serviceAccount)
+		t.Setenv("FIREBASE_PROJECT_ID", dummyValue)
+		t.Setenv("FIREBASE_API_KEY", dummyValue)
+		t.Setenv("FIREBASE_SENDER_ID", "123")
+		t.Setenv("FIREBASE_WEB_APP_ID", dummyValue)
+		t.Setenv("FIREBASE_WEB_VAPID_KEY", dummyValue)
+		t.Setenv("FIREBASE_ANDROID_APP_ID", dummyValue)
+
+		assert.IsType(t, &notify.Firebase{}, newNotifier(t.Context(), newConfig(t), nil))
+	})
+}
+
 func TestDispatch(t *testing.T) {
 	t.Run("no arguments serves", func(t *testing.T) {
 		setDummyEnv(t)
@@ -262,6 +294,7 @@ type failureLine struct {
 	Error         string   `json:"error"`
 	Variable      string   `json:"variable"`
 	Value         string   `json:"value"`
+	Reason        string   `json:"reason"`
 	Arguments     []string `json:"arguments"`
 	ValidCommands []string `json:"valid_commands"`
 }
@@ -321,6 +354,22 @@ func TestMainFunction(t *testing.T) {
 		assert.Equal(t, "migrate failed", line.Msg)
 		assert.Equal(t, "POSTGRES_PORT", line.Variable)
 		assert.Equal(t, invalidPort, line.Value)
+	})
+
+	t.Run("a wrong service account key reports the reason and not the key", func(t *testing.T) {
+		setDummyEnv(t)
+		for _, name := range []string{"PROJECT_ID", "API_KEY", "WEB_APP_ID", "WEB_VAPID_KEY", "ANDROID_APP_ID"} {
+			t.Setenv("FIREBASE_"+name, dummyValue)
+		}
+		t.Setenv("FIREBASE_SENDER_ID", "123")
+		t.Setenv("FIREBASE_SERVICE_ACCOUNT", "not a key")
+
+		line := runFailing(t, binary, os.Environ())
+
+		assert.Equal(t, "api stopped with error", line.Msg)
+		assert.Equal(t, "FIREBASE_SERVICE_ACCOUNT", line.Variable)
+		assert.Equal(t, config.ErrInvalidServiceAccount.Error(), line.Reason)
+		assert.Empty(t, line.Value)
 	})
 
 	t.Run("seed on a database with customers reports the refusal", func(t *testing.T) {

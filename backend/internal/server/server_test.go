@@ -32,6 +32,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbmock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/devices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity/identitymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
@@ -144,12 +145,13 @@ func TestServer(t *testing.T) {
 	})
 
 	t.Run("GET /settings returns the configured currency", func(t *testing.T) {
-		settingsHandler, err := server.New(server.Handlers{Settings: settings.NewHandlers(currency)}, fixedResolver(uuid.New()), webOrigin)
+		settingsHandler, err := server.New(server.Handlers{Settings: settings.NewHandlers(currency, nil)}, fixedResolver(uuid.New()), webOrigin)
 		require.NoError(t, err)
 
 		rec := do(t, settingsHandler, http.MethodGet, "/api/v1/settings", nil)
 
 		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "push")
 		var got api.Settings
 		require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 		assert.Equal(t, currency, got.DefaultCurrency)
@@ -1303,4 +1305,31 @@ func TestServerLogsErrorContext(t *testing.T) {
 		assert.Contains(t, logs, `level=INFO msg="resource not found"`)
 		assert.Contains(t, logs, "subject=the-subject")
 	})
+}
+
+func TestServerNeverLogsRejectedDeviceTokens(t *testing.T) {
+	const token = "secret-device-token"
+	handler, err := server.New(server.Handlers{Devices: devices.NewHandlers(nil)}, fixedResolver(uuid.New()), webOrigin)
+	require.NoError(t, err)
+
+	bodies := map[string]string{
+		"missing locale":      `{"token":"` + token + `","platform":"web"}`,
+		"unknown platform":    `{"token":"` + token + `","platform":"ios","locale":"it"}`,
+		"token with a space":  `{"token":"` + token + ` ","platform":"web","locale":"it"}`,
+		"token that is empty": `{"token":"","platform":"web","locale":"it"}`,
+	}
+	for name, body := range bodies {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/devices", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Contains(t, logs.String(), "request validation failed")
+			assert.NotContains(t, logs.String(), token)
+		})
+	}
 }

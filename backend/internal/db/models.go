@@ -137,6 +137,122 @@ func AllCalendarSyncStatusValues() []CalendarSyncStatus {
 	}
 }
 
+type DeviceLocale string
+
+const (
+	DeviceLocaleIt DeviceLocale = "it"
+	DeviceLocaleEn DeviceLocale = "en"
+)
+
+func (e *DeviceLocale) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DeviceLocale(s)
+	case string:
+		*e = DeviceLocale(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DeviceLocale: %T", src)
+	}
+	return nil
+}
+
+type NullDeviceLocale struct {
+	DeviceLocale DeviceLocale
+	Valid        bool // Valid is true if DeviceLocale is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDeviceLocale) Scan(value interface{}) error {
+	if value == nil {
+		ns.DeviceLocale, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DeviceLocale.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDeviceLocale) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DeviceLocale), nil
+}
+
+func (e DeviceLocale) Valid() bool {
+	switch e {
+	case DeviceLocaleIt,
+		DeviceLocaleEn:
+		return true
+	}
+	return false
+}
+
+func AllDeviceLocaleValues() []DeviceLocale {
+	return []DeviceLocale{
+		DeviceLocaleIt,
+		DeviceLocaleEn,
+	}
+}
+
+type DevicePlatform string
+
+const (
+	DevicePlatformWeb     DevicePlatform = "web"
+	DevicePlatformAndroid DevicePlatform = "android"
+)
+
+func (e *DevicePlatform) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DevicePlatform(s)
+	case string:
+		*e = DevicePlatform(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DevicePlatform: %T", src)
+	}
+	return nil
+}
+
+type NullDevicePlatform struct {
+	DevicePlatform DevicePlatform
+	Valid          bool // Valid is true if DevicePlatform is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDevicePlatform) Scan(value interface{}) error {
+	if value == nil {
+		ns.DevicePlatform, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DevicePlatform.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDevicePlatform) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DevicePlatform), nil
+}
+
+func (e DevicePlatform) Valid() bool {
+	switch e {
+	case DevicePlatformWeb,
+		DevicePlatformAndroid:
+		return true
+	}
+	return false
+}
+
+func AllDevicePlatformValues() []DevicePlatform {
+	return []DevicePlatform{
+		DevicePlatformWeb,
+		DevicePlatformAndroid,
+	}
+}
+
 type DiscountKind string
 
 const (
@@ -453,6 +569,7 @@ type Appointment struct {
 	CalendarSyncStatus CalendarSyncStatus
 	OverdueNotifiedAt  pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
+	OverdueRemindedAt  pgtype.Timestamptz
 }
 
 type AppointmentDog struct {
@@ -488,6 +605,16 @@ type CustomerAddress struct {
 	Notes      pgtype.Text
 	IsDefault  bool
 	CreatedAt  pgtype.Timestamptz
+}
+
+type Device struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Token     string
+	Platform  DevicePlatform
+	Locale    DeviceLocale
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type Dog struct {

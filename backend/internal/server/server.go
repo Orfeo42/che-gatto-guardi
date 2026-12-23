@@ -7,8 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 	"github.com/rs/cors"
@@ -17,6 +19,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/devices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
@@ -39,6 +42,7 @@ const (
 type Handlers struct {
 	Users        *users.Handlers
 	Settings     *settings.Handlers
+	Devices      *devices.Handlers
 	Customers    *customers.Handlers
 	Services     *services.Handlers
 	Prices       *prices.Handlers
@@ -56,6 +60,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	strict := api.NewStrictHandlerWithOptions(handlers{
 		usersHandlers:        domain.Users,
 		settingsHandlers:     domain.Settings,
+		devicesHandlers:      domain.Devices,
 		customersHandlers:    domain.Customers,
 		dogsHandlers:         domain.Dogs,
 		servicesHandlers:     domain.Services,
@@ -137,8 +142,10 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		},
 	})
 
+	filterOptions := openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc}
+	filterOptions.WithCustomSchemaErrorFunc(describeSchemaError)
 	validator := nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
-		Options:              openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
+		Options:              filterOptions,
 		Prefix:               api.BasePath,
 		DoNotValidateServers: true,
 		ErrorHandlerWithOpts: func(ctx context.Context, err error, w http.ResponseWriter, _ *http.Request, opts nethttpmiddleware.ErrorHandlerOpts) {
@@ -196,6 +203,11 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	}
 
 	return corsMiddleware.Handler(recoverPanics(limitUploads(limitBody(validator(identity.Middleware(resolver)(router)))))), nil
+}
+
+// describeSchemaError leaves out the rejected value, which can hold a device token.
+func describeSchemaError(err *openapi3.SchemaError) string {
+	return fmt.Sprintf("error at \"/%s\": %s", strings.Join(err.JSONPointer(), "/"), err.Reason)
 }
 
 type trackingWriter struct {

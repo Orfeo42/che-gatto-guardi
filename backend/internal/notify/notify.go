@@ -9,7 +9,10 @@ import (
 
 type Kind string
 
-const KindAppointmentOverdue Kind = "appointment_overdue"
+const (
+	KindAppointmentOverdue  Kind = "appointment_overdue"
+	KindAppointmentReminder Kind = "appointment_reminder"
+)
 
 type Notification struct {
 	Kind          Kind
