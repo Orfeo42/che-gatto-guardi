@@ -75,6 +75,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
   String? _serviceId;
   String? _savedServiceId;
   Map<String, AppointmentDog> _savedDogs = const {};
+  Map<String, ServicePricing> _savedPricings = const {};
   String? _userId;
   DateTime _date;
   DateTime _endDate;
@@ -105,6 +106,13 @@ class AppointmentEditorViewModel extends ChangeNotifier
 
   AppointmentDog? savedDog(String dogId) =>
       _serviceId == _savedServiceId ? _savedDogs[dogId] : null;
+
+  ServicePricing? amountPricing(String dogId) =>
+      (_serviceId == _savedServiceId ? _savedPricings[dogId] : null) ??
+      _serviceList
+          .where((service) => service.id == _serviceId)
+          .firstOrNull
+          ?.pricing;
 
   DateTime? _combine(DateTime date, Duration? time) {
     if (time == null) {
@@ -169,6 +177,9 @@ class AppointmentEditorViewModel extends ChangeNotifier
         final endAt = existing.endAt.toLocal();
         _serviceId = existing.serviceId;
         _savedServiceId = existing.serviceId;
+        _savedPricings = {
+          for (final dog in existing.dogs) dog.dogId: dog.pricing,
+        };
         _savedDogs = {
           for (final dog in existing.dogs)
             if (dog.priceSource != PriceSource.override) dog.dogId: dog,

@@ -376,6 +376,10 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
               formatMoney(locale, saved.price),
             ),
           );
+    final pricing = _viewModel.amountPricing(dog.dogId);
+    final unitHelper = pricing == null
+        ? null
+        : l10n.pricePerUnit(pricing.name, widget.currency);
     return Card(
       key: ValueKey(dog.dogId),
       child: Padding(
@@ -452,7 +456,9 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                     key: ValueKey(
                       'price-${dog.dogId}-${dog.priceOverrideRevision}',
                     ),
-                    helper: dog.priceOverrideText.isEmpty ? priceHelper : null,
+                    helper: dog.priceOverrideText.isEmpty
+                        ? priceHelper
+                        : unitHelper,
                   ),
                 ),
                 const SizedBox(width: gap),

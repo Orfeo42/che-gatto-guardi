@@ -452,6 +452,43 @@ void main() {
       expect(viewModel.savedDog(secondStop.dogId), isNull);
     });
 
+    test(
+      'an amount uses the saved pricing while the service is unchanged',
+      () async {
+        appointments.appointments = [
+          buildAppointment(
+            id: 'existing',
+            startAt: startAt,
+            dogs: [secondStop.copyWith(pricing: ServicePricing.daily)],
+          ),
+        ];
+        final viewModel = editing('existing');
+        await viewModel.load();
+
+        expect(viewModel.amountPricing(secondStop.dogId), ServicePricing.daily);
+
+        viewModel.setService(boardingService.id);
+        expect(
+          viewModel.amountPricing(secondStop.dogId),
+          boardingService.pricing,
+        );
+
+        viewModel.setService(serviceId);
+        expect(viewModel.amountPricing(secondStop.dogId), ServicePricing.daily);
+      },
+    );
+
+    test('an added dog uses the pricing of the selected service', () async {
+      final viewModel = creating();
+      await viewModel.load();
+      await viewModel.addDog(customerOne, dogOne);
+
+      expect(viewModel.amountPricing(dogId), isNull);
+
+      viewModel.setService(serviceId);
+      expect(viewModel.amountPricing(dogId), walkService.pricing);
+    });
+
     test('changing the service clears loaded custom prices', () async {
       final viewModel = editing('existing');
       await viewModel.load();

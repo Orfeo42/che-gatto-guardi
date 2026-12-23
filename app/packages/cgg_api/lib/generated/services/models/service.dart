@@ -19,7 +19,7 @@ class const Service({
 
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
-  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the service billing step; daily is one day, counted as end date minus start date in the business time zone.
+  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the billing step; daily is one day, counted as end date minus start date in the business time zone.
   @JsonKey(
     required: true,
     disallowNullValue: true,

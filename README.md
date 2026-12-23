@@ -122,7 +122,7 @@ Routing contract: the API is served at `/api/v1` on the host root, `/api` (API) 
 
 Migrations run in the `migrate` initContainer of the API pod every time it starts; a Postgres advisory lock makes concurrent starts safe.
 
-Migration 8 assumes `EUR` and `Europe/Rome` (the default `DEFAULT_CURRENCY` and `APP_TIMEZONE`), so an installation with other values has to save each service's default price again after upgrading from 0.1.0.
+Migration 8 assumes `EUR` and `Europe/Rome` (the default `DEFAULT_CURRENCY` and `APP_TIMEZONE`), so an installation with other values has to save each service's default price again after upgrading from 0.1.0, and check the price saved on every appointment that is not on an invoice yet.
 
 To rotate `db-password`, change the Secret, run `ALTER ROLE gatto PASSWORD '<new password>'` with `psql -U gatto -d gatto` through `kubectl exec` into the postgres pod, and restart the API Deployment: the postgres image reads the password file only when it initializes an empty data directory.
 
