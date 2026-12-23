@@ -62,10 +62,15 @@ const (
 	staleVersion   = "replaced"
 	newPhotoKey    = "dogs/test/newer"
 	newVersion     = "newer"
-	immutableCache = "private, max-age=31536000, immutable"
-	revalidate     = "no-cache"
-	photoPathStart = "/api/v1/dogs/"
-	photoPathEnd   = "/photo?v="
+	thirdPhotoKey  = "dogs/test/newest"
+	thirdVersion   = "newest"
+	changingPrefix = "dogs/test/"
+
+	photoReadAttempts = 3
+	immutableCache    = "private, max-age=31536000, immutable"
+	revalidate        = "no-cache"
+	photoPathStart    = "/api/v1/dogs/"
+	photoPathEnd      = "/photo?v="
 )
 
 var errStorageDown = errors.New("storage down")
@@ -652,6 +657,51 @@ func TestGetDogPhoto(t *testing.T) {
 		require.NotErrorIs(t, err, apperr.ErrNotFound)
 		assert.Empty(t, apperr.ReasonOf(err))
 		assert.Len(t, store.GetCalls(), 2)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo replaced twice during the read serves the latest one", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		replacements := map[string]string{storedPhotoKey: newPhotoKey, newPhotoKey: thirdPhotoKey}
+		store := &storagemock.MockStorage{GetFunc: func(_ context.Context, requested string) (storage.Object, error) {
+			if replacement, replaced := replacements[requested]; replaced {
+				e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": replacement, "id": dog.Id})
+
+				return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+			}
+
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+		version := thirdVersion
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id, Params: api.GetDogPhotoParams{V: &version}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, storedBytes, rec.Body.String())
+		assert.Equal(t, immutableCache, rec.Header().Get("Cache-Control"))
+		require.Len(t, store.GetCalls(), photoReadAttempts)
+		assert.Equal(t, thirdPhotoKey, store.GetCalls()[photoReadAttempts-1].Key)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo that keeps changing past the attempts is not found", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": changingPrefix + uuid.NewString(), "id": dog.Id})
+
+			return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+		}}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		var missing *dogs.MissingPhotoObjectError
+		assert.NotErrorAs(t, err, &missing)
+		assert.Len(t, store.GetCalls(), photoReadAttempts)
 		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
 	})
 

@@ -15,6 +15,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 )
 
 const (
@@ -26,6 +27,8 @@ const (
 	contentPNG   = "image/png"
 	contentWebP  = "image/webp"
 	oneExtraByte = 1
+
+	maxPhotoReadAttempts = 3
 
 	photoCacheImmutable  = "private, max-age=31536000, immutable"
 	photoCacheRevalidate = "no-cache"
@@ -121,24 +124,29 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 	}
 
 	key := row.PhotoKey.String
-	object, err := h.store.Get(ctx, key)
-	if errors.Is(err, apperr.ErrNotFound) {
+	var object storage.Object
+	for attempt := 1; ; attempt++ {
+		object, err = h.store.Get(ctx, key)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, apperr.ErrNotFound) {
+			return nil, fmt.Errorf("get dog photo: %w", err)
+		}
 		current, currentErr := h.queries.GetDog(ctx, request.DogId)
 		if currentErr != nil {
 			return nil, fmt.Errorf("get dog: %w", apperr.FromDB(currentErr))
 		}
-		if current.PhotoKey.Valid {
-			if current.PhotoKey.String != key {
-				key = current.PhotoKey.String
-				object, err = h.store.Get(ctx, key)
-			}
-			if errors.Is(err, apperr.ErrNotFound) {
-				return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
-			}
+		if !current.PhotoKey.Valid {
+			return nil, fmt.Errorf("dog has no photo: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get dog photo: %w", err)
+		if current.PhotoKey.String == key {
+			return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
+		}
+		if attempt == maxPhotoReadAttempts {
+			return nil, fmt.Errorf("get dog photo: %w", err)
+		}
+		key = current.PhotoKey.String
 	}
 	cacheControl := photoCacheRevalidate
 	if request.Params.V != nil && *request.Params.V == photoVersion(key) {
