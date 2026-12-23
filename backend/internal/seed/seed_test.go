@@ -31,6 +31,8 @@ const (
 	firstDay  = 1
 	noon      = 12
 
+	lastDayOfPreviousMonth = 0
+
 	wantUsers           = 1
 	wantCustomers       = 4
 	wantAddresses       = 5
@@ -41,6 +43,7 @@ const (
 	wantAppointmentDogs = 31
 	wantDone            = 20
 	wantDoneDogs        = 21
+	wantLastMonthDogs   = 14
 	wantNoShow          = 1
 	wantCancelled       = 1
 	wantScheduled       = 7
@@ -62,6 +65,8 @@ const (
 	selectBillableCustomers = `SELECT DISTINCT appointment_dogs.customer_id FROM appointment_dogs
 JOIN appointments ON appointments.id = appointment_dogs.appointment_id WHERE appointments.status = 'done'`
 	countInvoiceRows = "SELECT count(*) FROM invoice_rows"
+	countInvoices    = "SELECT count(*) FROM invoices"
+	selectLatestDone = "SELECT max(start_at) FROM appointments WHERE status = 'done'"
 )
 
 type rowCounts struct {
@@ -120,7 +125,7 @@ func counts(t *testing.T, pool *pgxpool.Pool) rowCounts {
 	return c
 }
 
-func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params) int {
+func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params, periodTo time.Time) int {
 	t.Helper()
 	ctx := context.Background()
 	found, err := pool.Query(ctx, selectBillableCustomers)
@@ -133,7 +138,7 @@ func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params) int {
 		response, generateErr := handlers.GenerateInvoice(ctx, api.GenerateInvoiceRequestObject{Body: &api.GenerateInvoiceJSONRequestBody{
 			CustomerId: customerID,
 			PeriodFrom: openapi_types.Date{Time: time.Date(seedYear, seedMonth-1, firstDay, 0, 0, 0, 0, time.UTC)},
-			PeriodTo:   openapi_types.Date{Time: time.Date(seedYear, seedMonth, p.Now.Day(), 0, 0, 0, 0, time.UTC)},
+			PeriodTo:   openapi_types.Date{Time: time.Date(periodTo.Year(), periodTo.Month(), periodTo.Day(), 0, 0, 0, 0, time.UTC)},
 		}})
 		require.NoError(t, generateErr)
 		require.IsType(t, api.GenerateInvoice201JSONResponse{}, response)
@@ -158,16 +163,35 @@ func TestRun(t *testing.T) {
 
 		require.ErrorIs(t, err, seed.ErrNotEmpty)
 		assert.Equal(t, wantCounts, counts(t, pool))
-		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p))
+		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p, p.Now))
+	})
+
+	t.Run("bills the previous month alone for every customer with done work", func(t *testing.T) {
+		pool := newDatabase(t)
+		p := params(t, midDay)
+		ctx := context.Background()
+		require.NoError(t, seed.Run(ctx, pool, p))
+
+		rows := billedRows(t, pool, p, time.Date(seedYear, seedMonth, lastDayOfPreviousMonth, 0, 0, 0, 0, p.Location))
+
+		assert.Equal(t, wantLastMonthDogs, rows)
+		var generated int
+		require.NoError(t, pool.QueryRow(ctx, countInvoices).Scan(&generated))
+		assert.Equal(t, wantCustomers, generated)
 	})
 
 	t.Run("on the first of the month puts the done work in the previous month", func(t *testing.T) {
 		pool := newDatabase(t)
 		p := params(t, firstDay)
 
-		require.NoError(t, seed.Run(context.Background(), pool, p))
+		ctx := context.Background()
+
+		require.NoError(t, seed.Run(ctx, pool, p))
 
 		assert.Equal(t, wantCounts, counts(t, pool))
-		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p))
+		var latestDone time.Time
+		require.NoError(t, pool.QueryRow(ctx, selectLatestDone).Scan(&latestDone))
+		assert.Less(t, latestDone, time.Date(seedYear, seedMonth, firstDay, 0, 0, 0, 0, p.Location))
+		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p, p.Now))
 	})
 }
