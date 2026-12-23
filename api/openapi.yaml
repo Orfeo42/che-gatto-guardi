@@ -371,6 +371,12 @@ paths:
       description: 'Error codes: 404 not_found; 502 storage_unavailable.'
       x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
       tags: [Dogs]
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: Version of the photo, as found in photo_url. It only separates cached copies; the current photo is always returned.
+          schema: {type: string}
       responses:
         '200':
           description: The photo of a dog, as image/jpeg, image/png or image/webp.

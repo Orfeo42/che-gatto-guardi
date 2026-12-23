@@ -404,6 +404,9 @@ abstract class DogsClient {
 
     /// Dog id.
     required String dogId,
+
+    /// Version of the photo, as found in photo_url. It only separates cached copies; the current photo is always returned.
+    String? v,
   }) async {
     if (const {'', '.', '..'}.contains(Uri.encodeComponent(dogId))) {
       throw ArgumentError('Invalid path segment.');
@@ -418,6 +421,7 @@ abstract class DogsClient {
     final response = await _transport.request<dynamic>(
       "/dogs/" + Uri.encodeComponent(dogId) + "/photo",
       options: _options,
+      queryParameters: <String, Object?>{if (v != null) "v": v},
       cancelToken: cancelToken,
     );
     return await (response.data as ResponseBody).stream

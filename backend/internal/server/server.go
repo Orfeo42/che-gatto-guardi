@@ -70,6 +70,15 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if tw, ok := w.(*trackingWriter); ok && tw.wrote {
+				if r.Context().Err() != nil {
+					slog.InfoContext(r.Context(), "client went away during the response", slog.Any("error", err))
+
+					return
+				}
+				slog.WarnContext(r.Context(), "response interrupted after it started", slog.Any("error", err))
+				panic(http.ErrAbortHandler)
+			}
 			status := http.StatusInternalServerError
 			switch {
 			case errors.Is(err, apperr.ErrNotFound):

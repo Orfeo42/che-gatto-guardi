@@ -17,7 +17,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,8 +24,6 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbmock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage/storagemock"
@@ -57,7 +54,6 @@ const (
 
 	smallBodyLimit = 16
 
-	photoKeyColumn = 4
 	storedBytes    = "stored photo bytes"
 	contentPNG     = "image/png"
 	contentJPEG    = "image/jpeg"
@@ -210,25 +206,34 @@ func jpegBytes(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
+func (e env) createDogWithPhotoKey(t *testing.T, customerID uuid.UUID) api.Dog {
+	t.Helper()
+	dog := e.createDog(t, customerID, dogName)
+	e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": storedPhotoKey, "id": dog.Id})
+
+	return dog
+}
+
 func TestGetDogPhotoURL(t *testing.T) {
-	dogID := uuid.New()
+	e := newEnv(t)
+	customerID := e.createCustomer(t)
 
 	t.Run("relative path versioned by the stored object", func(t *testing.T) {
-		handlers := queryHandlers(pgtype.Text{String: storedPhotoKey, Valid: true}, nil, &storagemock.MockStorage{})
+		dog := e.createDogWithPhotoKey(t, customerID)
 
-		resp, err := handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dogID})
+		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
 
 		require.NoError(t, err)
 		got, ok := resp.(api.GetDog200JSONResponse)
 		require.True(t, ok)
 		require.NotNil(t, got.PhotoUrl)
-		assert.Equal(t, photoPathStart+uuid.Nil.String()+photoPathEnd+path.Base(storedPhotoKey), *got.PhotoUrl)
+		assert.Equal(t, photoPathStart+dog.Id.String()+photoPathEnd+path.Base(storedPhotoKey), *got.PhotoUrl)
 	})
 
 	t.Run("absent without a photo", func(t *testing.T) {
-		handlers := queryHandlers(pgtype.Text{}, nil, &storagemock.MockStorage{})
+		dog := e.createDog(t, customerID, dogName)
 
-		resp, err := handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dogID})
+		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
 
 		require.NoError(t, err)
 		got, ok := resp.(api.GetDog200JSONResponse)
@@ -520,22 +525,6 @@ func TestStorageUnavailable(t *testing.T) {
 	})
 }
 
-func queryHandlers(photoKey pgtype.Text, scanErr error, store storage.Storage) *dogs.Handlers {
-	dbtx := &dbmock.MockDBTX{
-		QueryRowFunc: func(context.Context, string, ...any) pgx.Row {
-			return &dbmock.MockRow{ScanFunc: func(dest ...any) error {
-				if target, ok := dest[photoKeyColumn].(*pgtype.Text); ok {
-					*target = photoKey
-				}
-
-				return scanErr
-			}}
-		},
-	}
-
-	return dogs.NewQueryHandlers(db.New(dbtx), store)
-}
-
 type trackedBody struct {
 	io.Reader
 	closed bool
@@ -548,8 +537,9 @@ func (b *trackedBody) Close() error {
 }
 
 func TestGetDogPhoto(t *testing.T) {
-	stored := pgtype.Text{String: storedPhotoKey, Valid: true}
-	request := api.GetDogPhotoRequestObject{DogId: uuid.New()}
+	e := newEnv(t)
+	customerID := e.createCustomer(t)
+	withPhoto := api.GetDogPhotoRequestObject{DogId: e.createDogWithPhotoKey(t, customerID).Id}
 
 	t.Run("streams the object with its type and cache header, then closes it", func(t *testing.T) {
 		body := &trackedBody{Reader: strings.NewReader(storedBytes)}
@@ -557,7 +547,7 @@ func TestGetDogPhoto(t *testing.T) {
 			return storage.Object{Body: body, ContentType: contentPNG, Size: int64(len(storedBytes))}, nil
 		}}
 
-		resp, err := queryHandlers(stored, nil, store).GetDogPhoto(t.Context(), request)
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
 
 		require.NoError(t, err)
 		rec := httptest.NewRecorder()
@@ -574,7 +564,7 @@ func TestGetDogPhoto(t *testing.T) {
 	t.Run("dog does not exist", func(t *testing.T) {
 		store := &storagemock.MockStorage{}
 
-		_, err := queryHandlers(pgtype.Text{}, pgx.ErrNoRows, store).GetDogPhoto(t.Context(), request)
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: uuid.New()})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
 		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
@@ -584,7 +574,9 @@ func TestGetDogPhoto(t *testing.T) {
 	t.Run("dog has no photo", func(t *testing.T) {
 		store := &storagemock.MockStorage{}
 
-		_, err := queryHandlers(pgtype.Text{}, nil, store).GetDogPhoto(t.Context(), request)
+		dog := e.createDog(t, customerID, dogName)
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
 		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
@@ -596,7 +588,7 @@ func TestGetDogPhoto(t *testing.T) {
 			return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
 		}}
 
-		_, err := queryHandlers(stored, nil, store).GetDogPhoto(t.Context(), request)
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
 		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
@@ -607,7 +599,7 @@ func TestGetDogPhoto(t *testing.T) {
 			return storage.Object{}, apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errStorageDown))
 		}}
 
-		_, err := queryHandlers(stored, nil, store).GetDogPhoto(t.Context(), request)
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
 
 		require.ErrorIs(t, err, apperr.ErrUpstream)
 		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
