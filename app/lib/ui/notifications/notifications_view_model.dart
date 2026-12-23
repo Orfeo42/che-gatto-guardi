@@ -36,6 +36,9 @@ class NotificationsViewModel extends ChangeNotifier with SafeChangeNotifier {
   bool get failed => _failed;
 
   Future<void> load() async {
+    if (_busy) {
+      return;
+    }
     final choices = _choices;
     final push = await _loadSettings();
     final enabled = push != null && await _registration.enabled();

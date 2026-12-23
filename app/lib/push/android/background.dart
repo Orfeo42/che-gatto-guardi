@@ -1,12 +1,12 @@
 import 'dart:ui';
 
 import 'package:cgg_api/generated/exports.dart';
-import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../config.dart';
 import '../../data/appointment_repository.dart';
+import '../../data/timed_dio.dart';
 import '../../l10n/app_localizations.dart';
 import '../../locale.dart';
 import '../push_action_handler.dart';
@@ -14,7 +14,6 @@ import '../push_message.dart';
 import 'handled_port.dart';
 import 'local_push_display.dart';
 
-const _requestTimeout = Duration(seconds: 10);
 const _settings = InitializationSettings(
   android: AndroidInitializationSettings('ic_notification'),
 );
@@ -56,15 +55,8 @@ Future<void> onNotificationAction(NotificationResponse response) async {
   final display = await initializeLocalNotifications(
     FlutterLocalNotificationsPlugin(),
   );
-  final dio = Dio(
-    BaseOptions(
-      baseUrl: apiBaseUrl,
-      connectTimeout: _requestTimeout,
-      receiveTimeout: _requestTimeout,
-    ),
-  );
   final handler = PushActionHandler(
-    ApiAppointmentRepository(AppointmentsClient(dio)),
+    ApiAppointmentRepository(AppointmentsClient(createTimedDio(apiBaseUrl))),
     display,
     sendHandledAppointment,
   );

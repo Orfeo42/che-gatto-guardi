@@ -17,6 +17,7 @@ import 'data/price_repository.dart';
 import 'data/repositories.dart';
 import 'data/service_repository.dart';
 import 'data/settings_repository.dart';
+import 'data/timed_dio.dart';
 import 'data/user_repository.dart';
 import 'locale.dart';
 import 'push/device_registration.dart';
@@ -43,7 +44,7 @@ Future<void> main() async {
         push.platform,
         worker: push.worker,
       ),
-      devices: ApiDeviceRepository(DevicesClient(dio)),
+      devices: ApiDeviceRepository(DevicesClient(createTimedDio(apiBaseUrl))),
       store: PreferencesDeviceStore(SharedPreferencesAsync()),
       platform: push.platform,
       locale: () => resolveDeviceLocale(

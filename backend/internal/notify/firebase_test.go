@@ -548,6 +548,20 @@ func TestServiceAccountTokens(t *testing.T) {
 		assert.EqualValues(t, 1, requests.Load())
 	})
 
+	t.Run("an expired token is fetched again", func(t *testing.T) {
+		const expiredToken = `{"access_token":"` + accessToken + `","token_type":"Bearer","expires_in":1}`
+		var requests atomic.Int32
+		server := newTokenServer(t, &requests, answer{status: http.StatusOK, body: expiredToken})
+		tokens := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), sendTimeout)
+
+		for range retries {
+			_, err := tokens.AccessToken(t.Context())
+			require.NoError(t, err)
+		}
+
+		assert.EqualValues(t, retries, requests.Load())
+	})
+
 	t.Run("a refused service account is an error without the key", func(t *testing.T) {
 		var requests atomic.Int32
 		server := newTokenServer(t, &requests, answer{status: http.StatusUnauthorized, body: `{"error":"invalid_grant"}`})

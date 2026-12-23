@@ -219,6 +219,23 @@ void main() {
     expect(viewModel.failed, isFalse);
   });
 
+  test('loading while a change is at work keeps its result', () async {
+    await viewModel.load();
+    push.messaging.pending = Completer();
+    final change = viewModel.setEnabled(true);
+    await pumpEventQueue();
+
+    push.notifications.pending = Completer();
+    final loading = viewModel.load();
+    await pumpEventQueue();
+    push.messaging.pending!.complete();
+    await change;
+    push.notifications.pending!.complete();
+    await loading;
+
+    expect(viewModel.status, NotificationsStatus.on);
+  });
+
   test('ignores a second change while one is at work', () async {
     await viewModel.load();
 
