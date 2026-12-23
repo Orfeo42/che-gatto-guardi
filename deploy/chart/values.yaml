@@ -214,6 +214,7 @@ controllers:
           POSTGRES_USER: gatto
           POSTGRES_DB: gatto
           POSTGRES_PASSWORD_FILE: /secrets/db-password
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=it-IT
         securityContext: *containerSecurityContext
         probes:
           startup:

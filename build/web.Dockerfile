@@ -13,8 +13,8 @@ RUN flutter pub get --enforce-lockfile
 COPY app/ ./
 RUN flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=/api/v1
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
-COPY build/nginx.conf /etc/nginx/conf.d/default.conf
+FROM nginx:1.30.9-alpine3.24-slim
+COPY build/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /src/build/web /usr/share/nginx/html
 USER 101
 EXPOSE 8080
