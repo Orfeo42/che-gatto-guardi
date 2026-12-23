@@ -2,16 +2,20 @@ package migrate_test
 
 import (
 	"context"
+	"net"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
@@ -24,7 +28,36 @@ const (
 
 	baselineVersions = 1
 	firstVersion     = 1
+
+	loopbackHost = "127.0.0.1"
+	cancelDelay  = 200 * time.Millisecond
+	promptReturn = 5 * time.Second
+	minAttempts  = 3
+
+	codeInvalidPassword = "28P01"
+	codeInvalidCatalog  = "3D000"
 )
+
+var (
+	briefWait = migrate.Wait{
+		Interval:       50 * time.Millisecond,
+		AttemptTimeout: 100 * time.Millisecond,
+		Limit:          600 * time.Millisecond,
+	}
+	patientWait = migrate.Wait{Interval: time.Minute, AttemptTimeout: time.Minute, Limit: time.Minute}
+)
+
+func unreachableDatabase(t *testing.T) config.Postgres {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", loopbackHost+":0")
+	require.NoError(t, err)
+	address, ok := listener.Addr().(*net.TCPAddr)
+	require.True(t, ok)
+	require.NoError(t, listener.Close())
+
+	return config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+}
 
 func TestUp(t *testing.T) {
 	t.Run("applies every migration once", func(t *testing.T) {
@@ -33,7 +66,7 @@ func TestUp(t *testing.T) {
 		files, err := migrations.Files.ReadDir(".")
 		require.NoError(t, err)
 
-		require.NoError(t, migrate.Up(ctx, pg))
+		require.NoError(t, migrate.Up(ctx, pg, patientWait))
 
 		pool, err := pgxpool.New(ctx, db.ConnString(pg))
 		require.NoError(t, err)
@@ -43,7 +76,7 @@ func TestUp(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, countVersions).Scan(&applied))
 		assert.Equal(t, len(files), version)
 
-		require.NoError(t, migrate.Up(ctx, pg))
+		require.NoError(t, migrate.Up(ctx, pg, patientWait))
 
 		require.NoError(t, pool.QueryRow(ctx, countVersions).Scan(&appliedAgain))
 		assert.Equal(t, applied, appliedAgain)
@@ -57,8 +90,8 @@ func TestUp(t *testing.T) {
 
 		var runs sync.WaitGroup
 		var firstErr, secondErr error
-		runs.Go(func() { firstErr = migrate.Up(ctx, pg) })
-		runs.Go(func() { secondErr = migrate.Up(ctx, pg) })
+		runs.Go(func() { firstErr = migrate.Up(ctx, pg, patientWait) })
+		runs.Go(func() { secondErr = migrate.Up(ctx, pg, patientWait) })
 		runs.Wait()
 
 		require.NoError(t, firstErr)
@@ -89,8 +122,8 @@ func TestUp(t *testing.T) {
 
 		var runs sync.WaitGroup
 		var firstErr, secondErr error
-		runs.Go(func() { firstErr = migrate.Up(ctx, pg) })
-		runs.Go(func() { secondErr = migrate.Up(ctx, pg) })
+		runs.Go(func() { firstErr = migrate.Up(ctx, pg, patientWait) })
+		runs.Go(func() { secondErr = migrate.Up(ctx, pg, patientWait) })
 		runs.Wait()
 
 		require.NoError(t, firstErr)
@@ -100,10 +133,98 @@ func TestUp(t *testing.T) {
 		assert.Equal(t, len(files)+baselineVersions, applied)
 	})
 
-	t.Run("unreachable database returns error", func(t *testing.T) {
+	t.Run("missing database fails without retrying", func(t *testing.T) {
 		pg := dbtest.NewScratchDatabase(t)
 		pg.Database += "_missing"
+		started := time.Now()
 
-		require.Error(t, migrate.Up(context.Background(), pg))
+		err := migrate.Up(context.Background(), pg, patientWait)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		assert.Equal(t, codeInvalidCatalog, pgErr.Code)
+		assert.Less(t, time.Since(started), promptReturn)
+	})
+
+	t.Run("wrong password fails without retrying", func(t *testing.T) {
+		pg := dbtest.NewScratchDatabase(t)
+		pg.Password += "_wrong"
+		started := time.Now()
+
+		err := migrate.Up(context.Background(), pg, patientWait)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		assert.Equal(t, codeInvalidPassword, pgErr.Code)
+		assert.Less(t, time.Since(started), promptReturn)
+	})
+
+	t.Run("silent server has every attempt cut until the limit", func(t *testing.T) {
+		listener, err := net.Listen("tcp", loopbackHost+":0")
+		require.NoError(t, err)
+		address, ok := listener.Addr().(*net.TCPAddr)
+		require.True(t, ok)
+		var accepting sync.WaitGroup
+		var accepted []net.Conn
+		accepting.Go(func() {
+			for {
+				conn, acceptErr := listener.Accept()
+				if acceptErr != nil {
+					return
+				}
+				accepted = append(accepted, conn)
+			}
+		})
+		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+		started := time.Now()
+
+		err = migrate.Up(context.Background(), pg, briefWait)
+
+		elapsed := time.Since(started)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
+		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+		require.NoError(t, listener.Close())
+		accepting.Wait()
+		assert.GreaterOrEqual(t, len(accepted), minAttempts)
+		for _, conn := range accepted {
+			assert.NoError(t, conn.Close())
+		}
+	})
+
+	t.Run("reachable database is migrated without waiting", func(t *testing.T) {
+		pg := dbtest.NewScratchDatabase(t)
+		started := time.Now()
+
+		require.NoError(t, migrate.Up(context.Background(), pg, patientWait))
+
+		assert.Less(t, time.Since(started), patientWait.Interval)
+	})
+
+	t.Run("unreachable address fails with the connection error after the limit", func(t *testing.T) {
+		pg := unreachableDatabase(t)
+		started := time.Now()
+
+		err := migrate.Up(context.Background(), pg, briefWait)
+
+		elapsed := time.Since(started)
+		var connectErr *pgconn.ConnectError
+		require.ErrorAs(t, err, &connectErr)
+		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
+		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+	})
+
+	t.Run("cancelled context stops the wait", func(t *testing.T) {
+		pg := unreachableDatabase(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		timer := time.AfterFunc(cancelDelay, cancel)
+		defer timer.Stop()
+		started := time.Now()
+
+		err := migrate.Up(ctx, pg, patientWait)
+
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Less(t, time.Since(started), cancelDelay+promptReturn)
 	})
 }

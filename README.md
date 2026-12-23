@@ -101,7 +101,11 @@ The cluster must provide:
 - A namespace for the release.
 - A Secret named `che-gatto-guardi-secrets` (value `secretName`) with the keys `db-password`, `s3-access-key-id` and `s3-secret-access-key`; the chart does not create it.
 - An S3 bucket and an access key for it on the S3 endpoint set by the `s3` values.
-- An Ingress controller. The Ingress is disabled by default: set `ingress.main.enabled` and the host, and set `webOrigin` to the matching origin.
+- An Ingress controller. The Ingress is disabled by default: set `ingress.main.enabled` to `true` and `host` to the public host name; the Ingress rule and the API's allowed web origin (`https://<host>`) both follow it. Never override `ingress.main.hosts`: Helm replaces lists whole, which would drop the `/api` path.
+
+The app has no authentication until [issue #26](https://github.com/Orfeo42/che-gatto-guardi/issues/26): every request acts as the local user, so anyone who reaches the host can read and change all data. Restrict access at the network, or add an authentication middleware through `ingress.main.annotations` (`traefik.ingress.kubernetes.io/router.middlewares`).
+
+After the first release, make the GHCR packages `che-gatto-guardi-api`, `che-gatto-guardi-web` and `charts/che-gatto-guardi` public: new GHCR packages are private and the cluster pulls without credentials.
 
 Routing contract: the API is served at `/api/v1` on the host root, `/api` (API) and `/` (web app) are on the same host, and no prefix is stripped, because `photo_url` and the web build use the root-absolute path `/api/v1`. The API health port 8081 is not exposed by any Service or Ingress.
 

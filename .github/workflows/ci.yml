@@ -133,5 +133,6 @@ jobs:
       - run: helm repo add bjw-s https://bjw-s-labs.github.io/helm-charts/
       - run: helm dependency build deploy/chart
       - run: helm lint deploy/chart
-      - run: helm template ci deploy/chart --set ingress.main.enabled=true | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -ignore-missing-schemas -summary
-        shell: bash
+      - run: |
+          helm template ci deploy/chart --set ingress.main.enabled=true > rendered.yaml
+          docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -ignore-missing-schemas -summary < rendered.yaml

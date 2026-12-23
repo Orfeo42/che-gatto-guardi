@@ -1,12 +1,12 @@
 secretName: che-gatto-guardi-secrets
 timezone: Europe/Rome
 currency: EUR
+host: che-gatto-guardi.example.invalid
 s3:
   host: garage.garage.svc.cluster.local
   port: "3900"
   region: garage
   bucket: che-gatto-guardi-photos
-webOrigin: https://che-gatto-guardi.example.invalid
 localUser:
   name: Sitter
   email: sitter@example.invalid
@@ -43,7 +43,7 @@ controllers:
         env: &apiEnv
           API_PORT: "8080"
           HEALTH_PORT: "8081"
-          WEB_ORIGIN: "{{ .Values.webOrigin }}"
+          WEB_ORIGIN: "https://{{ .Values.host }}"
           POSTGRES_HOST: '{{ include "bjw-s.common.lib.chart.names.fullname" . }}-postgres'
           POSTGRES_PORT: "5432"
           POSTGRES_USER: gatto
@@ -196,20 +196,20 @@ controllers:
             custom: true
             spec:
               exec:
-                command: [pg_isready, -U, gatto, -d, gatto]
+                command: [pg_isready, -h, 127.0.0.1, -U, gatto, -d, gatto]
               failureThreshold: 30
           readiness:
             enabled: true
             custom: true
             spec:
               exec:
-                command: [pg_isready, -U, gatto, -d, gatto]
+                command: [pg_isready, -h, 127.0.0.1, -U, gatto, -d, gatto]
           liveness:
             enabled: true
             custom: true
             spec:
               exec:
-                command: [pg_isready, -U, gatto, -d, gatto]
+                command: [pg_isready, -h, 127.0.0.1, -U, gatto, -d, gatto]
         resources:
           requests:
             cpu: 50m
@@ -245,7 +245,7 @@ ingress:
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
       traefik.ingress.kubernetes.io/router.tls: "true"
     hosts:
-      - host: che-gatto-guardi.example.invalid
+      - host: "{{ .Values.host }}"
         paths:
           - path: /api
             pathType: Prefix
