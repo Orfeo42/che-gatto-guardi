@@ -10,12 +10,14 @@
     'no-show': { path: 'no-show', message: 'no_show_message' },
   };
 
-  function parseMessage(payload) {
-    const data = payload?.data;
-    if (!kinds.includes(data?.kind) || !data.appointment_id) {
-      return null;
+  function buttonsOf(message) {
+    if (!kinds.includes(message.kind) || !message.appointment_id) {
+      return [];
     }
-    return data;
+    return [
+      { action: 'done', title: message.done_label },
+      { action: 'no-show', title: message.no_show_label },
+    ];
   }
 
   function settingsFrom(workerUrl) {
@@ -29,7 +31,8 @@
         body,
         icon,
         tag: message.appointment_id,
-        renotify: true,
+        // Browsers refuse it without a tag.
+        renotify: Boolean(message.appointment_id),
         data: message,
         actions: buttons,
       });
@@ -70,28 +73,29 @@
     }
 
     async function open(message) {
+      const id = message.appointment_id;
       const [page] = await pages();
       if (!page) {
-        const id = encodeURIComponent(message.appointment_id);
-        await clients.openWindow(`${settings.agenda}/${id}`);
+        await clients.openWindow(
+          id ? `${settings.agenda}/${encodeURIComponent(id)}` : settings.agenda,
+        );
         return;
       }
-      page.postMessage({
-        type: 'appointment_opened',
-        appointment_id: message.appointment_id,
-      });
+      if (id) {
+        page.postMessage({
+          type: 'appointment_opened',
+          appointment_id: id,
+        });
+      }
       await page.focus();
     }
 
     async function handlePush(payload) {
-      const message = parseMessage(payload);
-      if (!message) {
-        return;
+      const message = payload?.data;
+      // Every push must show something, also of a kind added later.
+      if (message?.title) {
+        await show(message, message.body, buttonsOf(message));
       }
-      await show(message, message.body, [
-        { action: 'done', title: message.done_label },
-        { action: 'no-show', title: message.no_show_label },
-      ]);
     }
 
     async function handleClick(actionId, message) {

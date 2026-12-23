@@ -30,8 +30,8 @@ let pages;
 let respond;
 let worker;
 
-function fakePage(url) {
-  const page = { url, focused: false, messages: [] };
+function fakePage(url, { type = 'window', controlled = false } = {}) {
+  const page = { url, type, controlled, focused: false, messages: [] };
   page.focus = async () => {
     page.focused = true;
   };
@@ -49,10 +49,15 @@ beforeEach(() => {
     settings,
     fetch: (url, options) => {
       requests.push({ url, method: options.method });
-      return respond();
+      return respond(options);
     },
     clients: {
-      matchAll: async () => pages,
+      matchAll: async ({ type = 'window', includeUncontrolled = false } = {}) =>
+        pages.filter(
+          (page) =>
+            (type === 'all' || page.type === type) &&
+            (includeUncontrolled || page.controlled),
+        ),
       openWindow: async (url) => opened.push(url),
     },
     registration: {
@@ -83,11 +88,34 @@ for (const kind of ['appointment_overdue', 'appointment_reminder']) {
   });
 }
 
-test('ignores other messages', async () => {
+test('shows a message of another kind without buttons', async () => {
+  await worker.handlePush({ data: { kind: 'other', title: 'News', body: 'Text' } });
+  await worker.handlePush({ data: { ...message, appointment_id: '' } });
+
+  assert.deepEqual(
+    shown.map(({ title, options }) => [title, options.body, options.actions]),
+    [
+      ['News', 'Text', []],
+      [message.title, message.body, []],
+    ],
+  );
+  assert.deepEqual(shown.map(({ options }) => options.renotify), [false, false]);
+});
+
+test('a tap on a message without appointment opens the agenda', async () => {
+  await worker.handleClick('', { title: 'News' });
+  assert.deepEqual(opened, [settings.agenda]);
+
+  pages = [fakePage(`${scope}#/customers`)];
+  await worker.handleClick('', { title: 'News' });
+  assert.equal(pages[0].focused, true);
+  assert.deepEqual(pages[0].messages, []);
+});
+
+test('ignores a push without text', async () => {
   await worker.handlePush(undefined);
   await worker.handlePush({});
-  await worker.handlePush({ data: { ...message, kind: 'other' } });
-  await worker.handlePush({ data: { ...message, appointment_id: '' } });
+  await worker.handlePush({ data: {} });
 
   assert.equal(shown.length, 0);
 });
@@ -133,6 +161,28 @@ test('an unreachable API says that nothing was saved', async () => {
   await worker.handleClick('no-show', message);
 
   assert.equal(shown[0].options.body, message.failed_message);
+});
+
+test('an API that does not answer says that nothing was saved', async (t) => {
+  t.mock.method(AbortSignal, 'timeout', () => AbortSignal.abort());
+  respond = async ({ signal }) => {
+    signal.throwIfAborted();
+    return { ok: true, status: 200 };
+  };
+
+  await worker.handleClick('done', message);
+
+  assert.equal(AbortSignal.timeout.mock.callCount(), 1);
+  assert.equal(shown[0].options.body, message.failed_message);
+});
+
+test('only windows are used, not other workers', async () => {
+  pages = [fakePage(`${scope}other.js`, { type: 'worker', controlled: true })];
+
+  await worker.handleClick('', message);
+
+  assert.deepEqual(pages[0].messages, []);
+  assert.equal(opened.length, 1);
 });
 
 test('a button tells the open pages of the app', async () => {
