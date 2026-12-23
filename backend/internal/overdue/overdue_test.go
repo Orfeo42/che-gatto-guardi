@@ -23,6 +23,9 @@ import (
 )
 
 const (
+	serviceDefaultPrice = 500
+	serviceCurrency     = "EUR"
+
 	namePrefix        = "test-overdue"
 	emailValue        = "overdue@example.com"
 	roleValue         = "sitter"
@@ -62,8 +65,8 @@ func newEnv(t *testing.T) env {
 	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",
 		pgx.NamedArgs{"id": e.userID, "subject": namePrefix + "-" + e.userID.String(), "name": namePrefix, "email": emailValue, "role": roleValue})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM users WHERE id = @id", pgx.NamedArgs{"id": e.userID}) })
-	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
-		pgx.NamedArgs{"id": e.serviceID, "name": namePrefix + "-" + e.serviceID.String(), "pricing": pricingValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, @pricing, @default_price, @currency)",
+		pgx.NamedArgs{"id": e.serviceID, "name": namePrefix + "-" + e.serviceID.String(), "pricing": pricingValue, "default_price": serviceDefaultPrice, "currency": serviceCurrency})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": e.serviceID}) })
 
 	return e

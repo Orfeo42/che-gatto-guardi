@@ -261,6 +261,7 @@ type PriceSource string
 const (
 	PriceSourceOverride PriceSource = "override"
 	PriceSourceList     PriceSource = "list"
+	PriceSourceDefault  PriceSource = "default"
 )
 
 func (e *PriceSource) Scan(src interface{}) error {
@@ -301,7 +302,8 @@ func (ns NullPriceSource) Value() (driver.Value, error) {
 func (e PriceSource) Valid() bool {
 	switch e {
 	case PriceSourceOverride,
-		PriceSourceList:
+		PriceSourceList,
+		PriceSourceDefault:
 		return true
 	}
 	return false
@@ -311,6 +313,7 @@ func AllPriceSourceValues() []PriceSource {
 	return []PriceSource{
 		PriceSourceOverride,
 		PriceSourceList,
+		PriceSourceDefault,
 	}
 }
 
@@ -453,14 +456,17 @@ type Appointment struct {
 }
 
 type AppointmentDog struct {
-	AppointmentID uuid.UUID
-	CustomerID    uuid.UUID
-	DogID         uuid.UUID
-	AddressID     uuid.UUID
-	StopOrder     int32
-	PriceOverride pgtype.Int8
-	Discount      int64
-	Currency      string
+	AppointmentID      uuid.UUID
+	CustomerID         uuid.UUID
+	DogID              uuid.UUID
+	AddressID          uuid.UUID
+	StopOrder          int32
+	Discount           int64
+	Currency           string
+	Price              int64
+	PriceSource        PriceSource
+	Pricing            ServicePricing
+	BillingStepMinutes int32
 }
 
 type Customer struct {
@@ -544,6 +550,8 @@ type Service struct {
 	Pricing            ServicePricing
 	CreatedAt          pgtype.Timestamptz
 	BillingStepMinutes int32
+	DefaultPrice       int64
+	Currency           string
 }
 
 type User struct {

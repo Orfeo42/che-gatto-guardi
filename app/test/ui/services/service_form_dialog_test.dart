@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_settings_repository.dart';
 
 const _openLabel = 'open';
 const _saveLabel = 'Save';
@@ -13,6 +14,17 @@ const _enteredBillingStep = '20';
 const _enteredBillingStepMinutes = 20;
 const _stepLabel = 'Billing step (minutes)';
 const _stepError = 'Enter a whole number from 1 to 1440';
+const _amountError = 'Enter an amount like 12.50';
+const _enteredPrice = '5,5';
+const _enteredPriceMinor = 550;
+const _zeroPrice = '0';
+const _currentPrice = Money(amountMinor: 1234, currency: testCurrency);
+const _currentPriceText = '12.34';
+const _priceLabels = {
+  ServicePricing.unit: 'Default price per appointment ($testCurrency)',
+  ServicePricing.hourly: 'Default price per hour ($testCurrency)',
+  ServicePricing.daily: 'Default price per day ($testCurrency)',
+};
 
 class _StepVariant {
   const _StepVariant(this.name, this.size, this.locale, this.stepLabel);
@@ -52,6 +64,7 @@ Future<ServiceInput?> _saveForm(
   Service? service, {
   ServicePricing? pricing,
   String? step,
+  String? price,
 }) async {
   ServiceInput? saved;
   await tester.pumpWidget(
@@ -61,8 +74,11 @@ Future<ServiceInput?> _saveForm(
       locale: const Locale('en'),
       home: Builder(
         builder: (context) => TextButton(
-          onPressed: () async =>
-              saved = await showServiceForm(context, service: service),
+          onPressed: () async => saved = await showServiceForm(
+            context,
+            currency: testCurrency,
+            service: service,
+          ),
           child: const Text(_openLabel),
         ),
       ),
@@ -88,6 +104,16 @@ Future<ServiceInput?> _saveForm(
       step,
     );
   }
+  final entered = price ?? (service == null ? _enteredPrice : null);
+  if (entered != null) {
+    await tester.enterText(
+      find.widgetWithText(
+        TextFormField,
+        _priceLabels[pricing ?? service?.pricing ?? ServicePricing.unit]!,
+      ),
+      entered,
+    );
+  }
   await tester.tap(find.text(_saveLabel));
   await tester.pumpAndSettle();
   return saved;
@@ -102,6 +128,7 @@ void main() {
       name: 'Walk',
       pricing: ServicePricing.hourly,
       billingStepMinutes: _customBillingStepMinutes,
+      defaultPrice: _currentPrice,
     );
 
     final saved = await _saveForm(tester, service);
@@ -136,6 +163,7 @@ void main() {
         name: 'Walk',
         pricing: ServicePricing.hourly,
         billingStepMinutes: _customBillingStepMinutes,
+        defaultPrice: _currentPrice,
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -144,7 +172,11 @@ void main() {
           locale: variant.locale,
           home: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showServiceForm(context, service: service),
+              onPressed: () => showServiceForm(
+                context,
+                currency: testCurrency,
+                service: service,
+              ),
               child: const Text(_openLabel),
             ),
           ),
@@ -198,11 +230,92 @@ void main() {
       name: 'Boarding',
       pricing: ServicePricing.daily,
       billingStepMinutes: _customBillingStepMinutes,
+      defaultPrice: _currentPrice,
     );
 
     final saved = await _saveForm(tester, service);
 
     expect(find.text(_stepLabel), findsNothing);
     expect(saved?.billingStepMinutes, _customBillingStepMinutes);
+  });
+
+  testWidgets('the default price is saved in cents of the server currency', (
+    tester,
+  ) async {
+    final saved = await _saveForm(tester, null);
+
+    expect(saved?.defaultPrice.amountMinor, _enteredPriceMinor);
+    expect(saved?.defaultPrice.currency, testCurrency);
+  });
+
+  testWidgets('a zero default price is accepted', (tester) async {
+    final saved = await _saveForm(tester, null, price: _zeroPrice);
+
+    expect(saved?.defaultPrice.amountMinor, 0);
+  });
+
+  for (final invalid in ['', '-1', 'abc', '1,234']) {
+    testWidgets('the default price "$invalid" is rejected', (tester) async {
+      final saved = await _saveForm(tester, null, price: invalid);
+
+      expect(saved, isNull);
+      expect(find.text(_amountError), findsOneWidget);
+    });
+  }
+
+  for (final pricing in ServicePricing.values) {
+    testWidgets('the price label follows the pricing: ${pricing.name}', (
+      tester,
+    ) async {
+      await _saveForm(tester, null, pricing: pricing, price: '');
+
+      expect(find.text(_priceLabels[pricing]!), findsOneWidget);
+    });
+  }
+
+  testWidgets('editing shows and keeps the current default price', (
+    tester,
+  ) async {
+    const service = Service(
+      id: serviceId,
+      name: 'Walk',
+      pricing: ServicePricing.unit,
+      billingStepMinutes: _customBillingStepMinutes,
+      defaultPrice: _currentPrice,
+    );
+
+    final saved = await _saveForm(tester, service);
+
+    expect(saved?.defaultPrice, _currentPrice);
+  });
+
+  testWidgets('editing starts from the current price text', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showServiceForm(
+              context,
+              currency: testCurrency,
+              service: const Service(
+                id: serviceId,
+                name: 'Walk',
+                pricing: ServicePricing.unit,
+                billingStepMinutes: _customBillingStepMinutes,
+                defaultPrice: _currentPrice,
+              ),
+            ),
+            child: const Text(_openLabel),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(_openLabel));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_currentPriceText), findsOneWidget);
   });
 }

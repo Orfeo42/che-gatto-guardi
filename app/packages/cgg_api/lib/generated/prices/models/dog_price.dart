@@ -2,7 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import 'money.dart';
+import '../../services/models/money.dart';
 
 part 'dog_price.freezed.dart';
 part 'dog_price.g.dart';

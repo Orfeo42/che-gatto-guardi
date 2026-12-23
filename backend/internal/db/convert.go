@@ -38,3 +38,9 @@ func NullUUIDFromPtr(value *uuid.UUID) uuid.NullUUID {
 
 	return uuid.NullUUID{UUID: *value, Valid: true}
 }
+
+func LocalDate(instant time.Time, location *time.Location) pgtype.Date {
+	local := instant.In(location)
+
+	return pgtype.Date{Time: time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+}

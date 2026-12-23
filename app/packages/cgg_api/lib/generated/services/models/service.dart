@@ -2,6 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'money.dart';
 import 'service_pricing.dart';
 
 part 'service.freezed.dart';
@@ -18,7 +19,7 @@ class const Service({
 
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
-  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the service billing step; daily is one day, counted as end date minus start date in the business time zone.
+  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the billing step; daily is one day, counted as end date minus start date in the business time zone.
   @JsonKey(
     required: true,
     disallowNullValue: true,
@@ -37,6 +38,10 @@ class const Service({
   )
   required final int billingStepMinutes,
 
+  /// Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily.
+  @JsonKey(name: "default_price", required: true, disallowNullValue: true)
+  required final Money defaultPrice,
+
   @JsonKey(
     readValue: Service._extras,
     fromJson: Service._readExtras,
@@ -49,6 +54,7 @@ class const Service({
     "name",
     "pricing",
     "billing_step_minutes",
+    "default_price",
   };
 
   factory Service.fromJson(Map<String, Object?> json) =>

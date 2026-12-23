@@ -19,6 +19,16 @@ const _pastDays = 3;
 const _dogLabel = 'Rex (Mario Rossi)';
 const _secondDogLabel = 'Luna (Mario Rossi)';
 const _secondStopOrder = 2;
+const _thirdStopOrder = 3;
+const _typedPrice = '6';
+const _singleLineMaxHeight = 24.0;
+const _groomingService = Service(
+  id: 'service-3',
+  name: 'Grooming',
+  pricing: ServicePricing.unit,
+  billingStepMinutes: defaultBillingStepMinutes,
+  defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
+);
 const _noonRange = '12:00–13:00';
 
 class _Texts {
@@ -52,6 +62,15 @@ class _Texts {
     required this.alreadyAdded,
     required this.startDate,
     required this.endDate,
+    required this.boarding,
+    required this.listLine,
+    required this.customLine,
+    required this.defaultLine,
+    required this.lookupHelper,
+    required this.savedHelper,
+    required this.hourUnit,
+    required this.dayUnit,
+    required this.appointmentUnit,
   });
 
   final String locale;
@@ -83,6 +102,15 @@ class _Texts {
   final String alreadyAdded;
   final String startDate;
   final String endDate;
+  final String boarding;
+  final String listLine;
+  final String customLine;
+  final String defaultLine;
+  final String lookupHelper;
+  final String savedHelper;
+  final String hourUnit;
+  final String dayUnit;
+  final String appointmentUnit;
 }
 
 const _english = _Texts(
@@ -115,6 +143,15 @@ const _english = _Texts(
   alreadyAdded: 'Already added',
   startDate: 'Start date',
   endDate: 'End date',
+  boarding: 'Boarding',
+  listLine: 'Price: €12.50 / day · Dog price',
+  customLine: 'Price: €20.00 / hour · Fixed price',
+  defaultLine: 'Price: €5.00 / hour · Service price',
+  lookupHelper: "Empty: the dog's price or the service default is used",
+  savedHelper: 'Saved price: €12.50 / day',
+  hourUnit: '$testCurrency / hour',
+  dayUnit: '$testCurrency / day',
+  appointmentUnit: '$testCurrency / appointment',
 );
 
 const _italian = _Texts(
@@ -147,6 +184,16 @@ const _italian = _Texts(
   alreadyAdded: 'Già aggiunto',
   startDate: 'Data inizio',
   endDate: 'Data fine',
+  boarding: 'Boarding',
+  listLine: 'Prezzo: 12,50\u00a0€ / giorno · Prezzo del cane',
+  customLine: 'Prezzo: 20,00\u00a0€ / ora · Prezzo fisso',
+  defaultLine: 'Prezzo: 5,00\u00a0€ / ora · Prezzo del servizio',
+  lookupHelper:
+      'Vuoto: si usa il prezzo del cane o quello predefinito del servizio',
+  savedHelper: 'Prezzo salvato: 12,50\u00a0€ / giorno',
+  hourUnit: '$testCurrency / ora',
+  dayUnit: '$testCurrency / giorno',
+  appointmentUnit: '$testCurrency / appuntamento',
 );
 
 class _Variant {
@@ -449,6 +496,148 @@ void main() {
         expect(input.dogs[1].stopOrder, _secondStopOrder);
         expect(find.text(texts.editTitle), findsNothing);
         expect(find.text(texts.openRoute), findsOneWidget);
+      });
+
+      testWidgets('detail shows each saved price with unit and source', (
+        tester,
+      ) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: [
+                firstStop.copyWith(pricing: ServicePricing.daily),
+                secondStop,
+                firstStop.copyWith(
+                  dogId: 'dog-3',
+                  dogName: 'Fido',
+                  stopOrder: _thirdStopOrder,
+                  price: walkService.defaultPrice,
+                  priceSource: PriceSource.default2,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        expect(find.text(texts.listLine), findsOneWidget);
+        expect(find.text(texts.customLine), findsOneWidget);
+        expect(find.text(texts.defaultLine), findsOneWidget);
+      });
+
+      testWidgets('the editor explains an empty custom price', (tester) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: [
+                firstStop.copyWith(pricing: ServicePricing.daily),
+                secondStop,
+              ],
+            ),
+          ],
+        );
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        await _tap(tester, find.byTooltip(texts.edit));
+
+        expect(find.text(texts.savedHelper), findsOneWidget);
+        expect(find.text(texts.lookupHelper), findsNothing);
+        expect(find.text('20.00'), findsOneWidget);
+
+        await _tap(tester, find.text('Walk').last);
+        await _tap(tester, find.text(texts.boarding).last);
+
+        expect(find.text('20.00'), findsNothing);
+        expect(find.text(texts.savedHelper), findsNothing);
+        expect(find.text(texts.lookupHelper), findsNWidgets(2));
+
+        await _tap(tester, find.text(texts.boarding).last);
+        await _tap(tester, find.text('Walk').last);
+
+        expect(find.text('20.00'), findsOneWidget);
+        expect(find.text(texts.savedHelper), findsOneWidget);
+        expect(find.text(texts.lookupHelper), findsNothing);
+      });
+
+      testWidgets('a typed custom price says what it refers to', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: [secondStop.copyWith(pricing: ServicePricing.daily)],
+            ),
+          ],
+        );
+        fakes.services.services = [walkService, _groomingService];
+        await _tap(tester, find.text('$_noonRange · Walk'));
+        await _tap(tester, find.byTooltip(texts.edit));
+        final customPrice = find.widgetWithText(TextFormField, '20.00');
+
+        expect(find.text(texts.dayUnit), findsOneWidget);
+        expect(
+          tester.getSize(find.text(texts.dayUnit)).height,
+          lessThan(_singleLineMaxHeight),
+        );
+
+        await tester.enterText(customPrice, '');
+        await tester.pumpAndSettle();
+        expect(find.text(texts.dayUnit), findsNothing);
+        expect(find.text(texts.lookupHelper), findsOneWidget);
+
+        await _tap(tester, find.text('Walk').last);
+        await _tap(tester, find.text(_groomingService.name).last);
+        final priceIndex =
+            tester.widgetList(find.byType(TextFormField)).length - 2;
+        await tester.enterText(
+          find.byType(TextFormField).at(priceIndex),
+          _typedPrice,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.appointmentUnit), findsOneWidget);
+        expect(
+          tester.getSize(find.text(texts.appointmentUnit)).height,
+          lessThan(_singleLineMaxHeight),
+        );
+      });
+
+      testWidgets('a new dog shows the unit of the selected service', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.add));
+        await _tap(tester, find.text('Mario Rossi'));
+        await _tap(tester, find.text('Rex'));
+        Finder customPrice() => find
+            .byType(TextFormField)
+            .at(tester.widgetList(find.byType(TextFormField)).length - 2);
+
+        await tester.enterText(customPrice(), _typedPrice);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('$testCurrency / '), findsNothing);
+
+        await _tap(tester, find.byType(DropdownButtonFormField<String>).first);
+        await _tap(tester, find.text('Walk').last);
+
+        expect(find.text(texts.hourUnit), findsOneWidget);
+
+        await tester.enterText(customPrice(), '');
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.hourUnit), findsNothing);
+        expect(find.text(texts.lookupHelper), findsOneWidget);
       });
 
       testWidgets('the editor labels the amounts with the served currency', (

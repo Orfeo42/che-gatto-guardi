@@ -13,7 +13,6 @@ const _$ProblemCodeEnumMap = {
   ProblemCode.invalid: 'invalid',
   ProblemCode.invalidPeriod: 'invalid_period',
   ProblemCode.nothingToBill: 'nothing_to_bill',
-  ProblemCode.priceMissing: 'price_missing',
   ProblemCode.currencyMismatch: 'currency_mismatch',
   ProblemCode.discountExceedsAmount: 'discount_exceeds_amount',
   ProblemCode.discountReasonWithoutDiscount: 'discount_reason_without_discount',

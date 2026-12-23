@@ -29,6 +29,8 @@ const (
 	updatedStep   = 45
 	priceAmount   = 1500
 	priceCurrency = "EUR"
+	otherCurrency = "USD"
+	updatedPrice  = 2500
 )
 
 type env struct {
@@ -46,7 +48,7 @@ func newEnv(t *testing.T) env {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	return env{pool: pool, handlers: services.NewHandlers(pool)}
+	return env{pool: pool, handlers: services.NewHandlers(pool, priceCurrency)}
 }
 
 func (e env) exec(t *testing.T, sql string, args pgx.NamedArgs) {
@@ -55,13 +57,17 @@ func (e env) exec(t *testing.T, sql string, args pgx.NamedArgs) {
 	require.NoError(t, err)
 }
 
+func price(amount int64) api.Money {
+	return api.Money{AmountMinor: amount, Currency: priceCurrency}
+}
+
 func uniqueName() string {
 	return namePrefix + "-" + uuid.NewString()
 }
 
 func (e env) createService(t *testing.T, name string, pricing api.ServicePricing) api.Service {
 	t.Helper()
-	resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Pricing: pricing, BillingStepMinutes: defaultStep}})
+	resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Pricing: pricing, BillingStepMinutes: defaultStep, DefaultPrice: price(priceAmount)}})
 	require.NoError(t, err)
 	created, ok := resp.(api.CreateService201JSONResponse)
 	require.True(t, ok)
@@ -80,7 +86,18 @@ func TestCreateService(t *testing.T) {
 
 	assert.Equal(t, name, created.Name)
 	assert.Equal(t, api.Hourly, created.Pricing)
+	assert.Equal(t, price(priceAmount), created.DefaultPrice)
 	assert.NotEqual(t, uuid.Nil, created.Id)
+
+	t.Run("a default price in another currency is invalid", func(t *testing.T) {
+		_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{
+			Name: uniqueName(), Pricing: api.Unit, BillingStepMinutes: defaultStep,
+			DefaultPrice: api.Money{AmountMinor: priceAmount, Currency: otherCurrency},
+		}})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
+	})
 }
 
 func TestCreateServiceDuplicateName(t *testing.T) {
@@ -88,7 +105,7 @@ func TestCreateServiceDuplicateName(t *testing.T) {
 	name := uniqueName()
 	e.createService(t, name, api.Unit)
 
-	_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Pricing: api.Daily, BillingStepMinutes: defaultStep}})
+	_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: name, Pricing: api.Daily, BillingStepMinutes: defaultStep, DefaultPrice: price(priceAmount)}})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
 	require.Equal(t, apperr.ReasonAlreadyExists, apperr.ReasonOf(err))
@@ -101,13 +118,26 @@ func TestUpdateService(t *testing.T) {
 
 	resp, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 		ServiceId: created.Id,
-		Body:      &api.UpdateServiceJSONRequestBody{Name: newName, Pricing: api.Daily, BillingStepMinutes: defaultStep},
+		Body:      &api.UpdateServiceJSONRequestBody{Name: newName, Pricing: api.Daily, BillingStepMinutes: defaultStep, DefaultPrice: price(updatedPrice)},
 	})
 
 	require.NoError(t, err)
 	updated, ok := resp.(api.UpdateService200JSONResponse)
 	require.True(t, ok)
-	assert.Equal(t, api.Service{Id: created.Id, Name: newName, Pricing: api.Daily, BillingStepMinutes: defaultStep}, api.Service(updated))
+	assert.Equal(t, api.Service{Id: created.Id, Name: newName, Pricing: api.Daily, BillingStepMinutes: defaultStep, DefaultPrice: price(updatedPrice)}, api.Service(updated))
+
+	t.Run("a default price in another currency is invalid", func(t *testing.T) {
+		_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
+			ServiceId: created.Id,
+			Body: &api.UpdateServiceJSONRequestBody{
+				Name: newName, Pricing: api.Daily, BillingStepMinutes: defaultStep,
+				DefaultPrice: api.Money{AmountMinor: priceAmount, Currency: otherCurrency},
+			},
+		})
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
+	})
 }
 
 func TestUpdateServiceDuplicateName(t *testing.T) {
@@ -117,7 +147,7 @@ func TestUpdateServiceDuplicateName(t *testing.T) {
 
 	_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 		ServiceId: second.Id,
-		Body:      &api.UpdateServiceJSONRequestBody{Name: first.Name, Pricing: api.Unit, BillingStepMinutes: defaultStep},
+		Body:      &api.UpdateServiceJSONRequestBody{Name: first.Name, Pricing: api.Unit, BillingStepMinutes: defaultStep, DefaultPrice: price(priceAmount)},
 	})
 
 	require.ErrorIs(t, err, apperr.ErrConflict)
@@ -129,7 +159,7 @@ func TestUpdateServiceUnknown(t *testing.T) {
 
 	_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 		ServiceId: uuid.New(),
-		Body:      &api.UpdateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Unit, BillingStepMinutes: defaultStep},
+		Body:      &api.UpdateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Unit, BillingStepMinutes: defaultStep, DefaultPrice: price(priceAmount)},
 	})
 
 	require.ErrorIs(t, err, apperr.ErrNotFound)
@@ -227,7 +257,7 @@ func TestServiceBillingStep(t *testing.T) {
 
 	t.Run("created with a step keeps it", func(t *testing.T) {
 		resp, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{
-			Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Hourly, BillingStepMinutes: customStep},
+			Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Hourly, BillingStepMinutes: customStep, DefaultPrice: price(priceAmount)},
 		})
 		require.NoError(t, err)
 		created, ok := resp.(api.CreateService201JSONResponse)
@@ -244,7 +274,7 @@ func TestServiceBillingStep(t *testing.T) {
 
 		resp, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 			ServiceId: created.Id,
-			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Pricing: created.Pricing, BillingStepMinutes: updatedStep},
+			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Pricing: created.Pricing, BillingStepMinutes: updatedStep, DefaultPrice: price(priceAmount)},
 		})
 
 		require.NoError(t, err)
@@ -272,7 +302,7 @@ func TestServiceBillingStepOutOfRange(t *testing.T) {
 	const outOfRangeStep = 0
 
 	t.Run("creating with a step the database rejects is invalid", func(t *testing.T) {
-		_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Unit, BillingStepMinutes: outOfRangeStep}})
+		_, err := e.handlers.CreateService(t.Context(), api.CreateServiceRequestObject{Body: &api.CreateServiceJSONRequestBody{Name: uniqueName(), Pricing: api.Unit, BillingStepMinutes: outOfRangeStep, DefaultPrice: price(priceAmount)}})
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
 		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
@@ -283,7 +313,7 @@ func TestServiceBillingStepOutOfRange(t *testing.T) {
 
 		_, err := e.handlers.UpdateService(t.Context(), api.UpdateServiceRequestObject{
 			ServiceId: created.Id,
-			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Pricing: api.Unit, BillingStepMinutes: outOfRangeStep},
+			Body:      &api.UpdateServiceJSONRequestBody{Name: created.Name, Pricing: api.Unit, BillingStepMinutes: outOfRangeStep, DefaultPrice: price(priceAmount)},
 		})
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)

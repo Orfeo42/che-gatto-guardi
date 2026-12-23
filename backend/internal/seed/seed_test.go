@@ -39,7 +39,7 @@ const (
 	wantAddresses       = 5
 	wantDogs            = 6
 	wantServices        = 3
-	wantPrices          = 9
+	wantPrices          = 7
 	wantAppointments    = 29
 	wantAppointmentDogs = 31
 	wantDone            = 20
@@ -51,6 +51,14 @@ const (
 	wantUnsynced        = 0
 
 	wantExistingServices = 1
+
+	lowestWalkPrice   int64 = 1200
+	highestWalkPrice  int64 = 1600
+	setPrice          int64 = 2000
+	boardingDefault   int64 = 3000
+	boardingLunaPrice int64 = 3500
+	visitDefault      int64 = 1000
+	visitNinaPrice    int64 = 1100
 
 	countRows = `SELECT
   (SELECT count(*) FROM users),
@@ -69,13 +77,19 @@ const (
   (SELECT count(*) FROM appointments WHERE calendar_sync_status <> 'synced')`
 	selectBillableCustomers = `SELECT DISTINCT appointment_dogs.customer_id FROM appointment_dogs
 JOIN appointments ON appointments.id = appointment_dogs.appointment_id WHERE appointments.status = 'done'`
+	selectPriceSources = `SELECT services.name, appointment_dogs.price_source::text, min(appointment_dogs.price), max(appointment_dogs.price)
+FROM appointment_dogs
+JOIN appointments ON appointments.id = appointment_dogs.appointment_id
+JOIN services ON services.id = appointments.service_id
+GROUP BY services.name, appointment_dogs.price_source
+ORDER BY services.name, appointment_dogs.price_source::text`
 	countInvoiceRows = "SELECT count(*) FROM invoice_rows"
 	countCustomers   = "SELECT count(*) FROM customers"
 	countInvoices    = "SELECT count(*) FROM invoices"
 	selectLatestDone = "SELECT max(start_at) FROM appointments WHERE status = 'done'"
 
 	insertCustomer   = "INSERT INTO customers (name) VALUES ('Concurrent customer')"
-	insertService    = "INSERT INTO services (name, pricing) VALUES ('Passeggiata', 'hourly')"
+	insertService    = "INSERT INTO services (name, pricing, default_price, currency) VALUES ('Passeggiata', 'hourly', 500, 'EUR')"
 	lockDogs         = "LOCK TABLE dogs IN EXCLUSIVE MODE"
 	lockCustomerRows = "LOCK TABLE customers IN ROW EXCLUSIVE MODE"
 
@@ -89,6 +103,13 @@ AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
 	waitTimeout = 10 * time.Second
 	waitPoll    = 20 * time.Millisecond
 )
+
+type savedPrices struct {
+	Service string
+	Source  string
+	Lowest  int64
+	Highest int64
+}
 
 type rowCounts struct {
 	users, customers, addresses, dogs, services, prices, appointments, appointmentDogs, invoices int
@@ -196,6 +217,26 @@ func TestRun(t *testing.T) {
 		require.ErrorIs(t, err, seed.ErrNotEmpty)
 		assert.Equal(t, wantCounts, counts(t, pool))
 		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p, p.Now))
+	})
+
+	t.Run("saves each appointment price with its source", func(t *testing.T) {
+		pool := newDatabase(t)
+		ctx := context.Background()
+		require.NoError(t, seed.Run(ctx, pool, params(t, midDay)))
+
+		found, err := pool.Query(ctx, selectPriceSources)
+		require.NoError(t, err)
+		got, err := pgx.CollectRows(found, pgx.RowToStructByPos[savedPrices])
+		require.NoError(t, err)
+
+		assert.Equal(t, []savedPrices{
+			{Service: "Passeggiata", Source: "list", Lowest: lowestWalkPrice, Highest: highestWalkPrice},
+			{Service: "Passeggiata", Source: "override", Lowest: setPrice, Highest: setPrice},
+			{Service: "Pensione", Source: "default", Lowest: boardingDefault, Highest: boardingDefault},
+			{Service: "Pensione", Source: "list", Lowest: boardingLunaPrice, Highest: boardingLunaPrice},
+			{Service: "Visita a domicilio", Source: "default", Lowest: visitDefault, Highest: visitDefault},
+			{Service: "Visita a domicilio", Source: "list", Lowest: visitNinaPrice, Highest: visitNinaPrice},
+		}, got)
 	})
 
 	t.Run("refuses a database that holds only a service", func(t *testing.T) {

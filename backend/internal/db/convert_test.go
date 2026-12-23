@@ -15,6 +15,7 @@ import (
 const (
 	convertValue = "value"
 	convertUnix  = 1766224800
+	convertZone  = "Europe/Rome"
 )
 
 func TestTextFromPtr(t *testing.T) {
@@ -44,4 +45,17 @@ func TestNullUUIDFromPtr(t *testing.T) {
 
 	assert.Equal(t, uuid.NullUUID{UUID: id, Valid: true}, db.NullUUIDFromPtr(&id))
 	assert.Equal(t, uuid.NullUUID{}, db.NullUUIDFromPtr(nil))
+}
+
+func TestLocalDate(t *testing.T) {
+	location, err := time.LoadLocation(convertZone)
+	require.NoError(t, err)
+
+	t.Run("uses the local calendar date", func(t *testing.T) {
+		instant := time.Date(2026, time.March, 10, 0, 30, 0, 0, location)
+
+		got := db.LocalDate(instant.UTC(), location)
+
+		assert.Equal(t, pgtype.Date{Time: time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC), Valid: true}, got)
+	})
 }

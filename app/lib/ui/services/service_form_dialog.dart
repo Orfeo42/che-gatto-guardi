@@ -5,6 +5,7 @@ import '../../l10n/app_localizations.dart';
 import '../core/form_dialog.dart';
 import '../core/layout.dart';
 import '../core/limits.dart';
+import '../core/money.dart';
 import '../core/validators.dart';
 import 'pricing_info_icon.dart';
 import 'service_pricing_label.dart';
@@ -15,18 +16,21 @@ const int maxBillingStepMinutes = 1440;
 
 Future<ServiceInput?> showServiceForm(
   BuildContext context, {
+  required String currency,
   Service? service,
 }) {
   return showDialog<ServiceInput>(
     context: context,
-    builder: (context) => _ServiceFormDialog(service: service),
+    builder: (context) =>
+        _ServiceFormDialog(service: service, currency: currency),
   );
 }
 
 class _ServiceFormDialog extends StatefulWidget {
-  const _ServiceFormDialog({required this.service});
+  const _ServiceFormDialog({required this.service, required this.currency});
 
   final Service? service;
+  final String currency;
 
   @override
   State<_ServiceFormDialog> createState() => _ServiceFormDialogState();
@@ -40,8 +44,15 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
         '${widget.service?.billingStepMinutes ?? newServiceBillingStepMinutes}',
   );
 
+  late final _price = TextEditingController(
+    text: widget.service == null
+        ? ''
+        : formatAmountInput(widget.service!.defaultPrice.amountMinor),
+  );
+
   @override
   void dispose() {
+    _price.dispose();
     _name.dispose();
     _step.dispose();
     super.dispose();
@@ -61,6 +72,10 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
               ? int.parse(_step.text.trim())
               : widget.service?.billingStepMinutes ??
                     newServiceBillingStepMinutes,
+          defaultPrice: Money(
+            amountMinor: parseAmountMinor(_price.text)!,
+            currency: widget.currency,
+          ),
         ),
       ),
       fields: [
@@ -93,6 +108,15 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
               stepMinutes: int.tryParse(_step.text.trim()),
             ),
           ],
+        ),
+        TextFormField(
+          controller: _price,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: l10n.serviceDefaultPrice(_pricing.name, widget.currency),
+          ),
+          validator: (value) =>
+              parseAmountMinor(value ?? '') == null ? l10n.errorAmount : null,
         ),
         if (_pricing == ServicePricing.hourly)
           TextFormField(

@@ -153,19 +153,22 @@ func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentPa
 }
 
 const createAppointmentDog = `-- name: CreateAppointmentDog :exec
-INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price_override, discount, currency)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, pricing, billing_step_minutes, discount, currency)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type CreateAppointmentDogParams struct {
-	AppointmentID uuid.UUID
-	CustomerID    uuid.UUID
-	DogID         uuid.UUID
-	AddressID     uuid.UUID
-	StopOrder     int32
-	PriceOverride pgtype.Int8
-	Discount      int64
-	Currency      string
+	AppointmentID      uuid.UUID
+	CustomerID         uuid.UUID
+	DogID              uuid.UUID
+	AddressID          uuid.UUID
+	StopOrder          int32
+	Price              int64
+	PriceSource        PriceSource
+	Pricing            ServicePricing
+	BillingStepMinutes int32
+	Discount           int64
+	Currency           string
 }
 
 func (q *Queries) CreateAppointmentDog(ctx context.Context, arg CreateAppointmentDogParams) error {
@@ -175,7 +178,10 @@ func (q *Queries) CreateAppointmentDog(ctx context.Context, arg CreateAppointmen
 		arg.DogID,
 		arg.AddressID,
 		arg.StopOrder,
-		arg.PriceOverride,
+		arg.Price,
+		arg.PriceSource,
+		arg.Pricing,
+		arg.BillingStepMinutes,
 		arg.Discount,
 		arg.Currency,
 	)
@@ -249,7 +255,7 @@ func (q *Queries) GetServiceName(ctx context.Context, id uuid.UUID) (string, err
 }
 
 const listAppointmentDogs = `-- name: ListAppointmentDogs :many
-SELECT appointment_dogs.appointment_id, appointment_dogs.customer_id, appointment_dogs.dog_id, appointment_dogs.address_id, appointment_dogs.stop_order, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency, customer_addresses.id, customer_addresses.customer_id, customer_addresses.label, customer_addresses.street, customer_addresses.city, customer_addresses.zip, customer_addresses.notes, customer_addresses.is_default, customer_addresses.created_at,
+SELECT appointment_dogs.appointment_id, appointment_dogs.customer_id, appointment_dogs.dog_id, appointment_dogs.address_id, appointment_dogs.stop_order, appointment_dogs.discount, appointment_dogs.currency, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes, customer_addresses.id, customer_addresses.customer_id, customer_addresses.label, customer_addresses.street, customer_addresses.city, customer_addresses.zip, customer_addresses.notes, customer_addresses.is_default, customer_addresses.created_at,
   dogs.name AS dog_name, customers.name AS customer_name
 FROM appointment_dogs
 JOIN customer_addresses ON customer_addresses.id = appointment_dogs.address_id
@@ -281,9 +287,12 @@ func (q *Queries) ListAppointmentDogs(ctx context.Context, appointmentIds []uuid
 			&i.AppointmentDog.DogID,
 			&i.AppointmentDog.AddressID,
 			&i.AppointmentDog.StopOrder,
-			&i.AppointmentDog.PriceOverride,
 			&i.AppointmentDog.Discount,
 			&i.AppointmentDog.Currency,
+			&i.AppointmentDog.Price,
+			&i.AppointmentDog.PriceSource,
+			&i.AppointmentDog.Pricing,
+			&i.AppointmentDog.BillingStepMinutes,
 			&i.CustomerAddress.ID,
 			&i.CustomerAddress.CustomerID,
 			&i.CustomerAddress.Label,

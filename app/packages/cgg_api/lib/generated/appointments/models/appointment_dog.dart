@@ -3,8 +3,9 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../addresses/models/customer_address.dart';
-import '../../prices/models/money.dart';
-import 'appointment_dog_price_override.dart';
+import '../../services/models/money.dart';
+import '../../services/models/service_pricing.dart';
+import 'price_source.dart';
 
 part 'appointment_dog.freezed.dart';
 part 'appointment_dog.g.dart';
@@ -43,8 +44,27 @@ class const AppointmentDog({
   )
   required final int stopOrder,
 
-  @JsonKey(name: "price_override", required: true)
-  required final AppointmentDogPriceOverride? priceOverride,
+  /// Price saved on the appointment for this dog, together with the pricing it refers to and the billing step. Later changes to the price of the dog or to the service do not change them.
+  @JsonKey(required: true, disallowNullValue: true) required final Money price,
+
+  /// Where a price comes from. override: set by hand on the appointment. list: the price of the dog for the service, valid on the service date. default: the default price of the service.
+  @JsonKey(
+    name: "price_source",
+    required: true,
+    disallowNullValue: true,
+    fromJson: AppointmentDog._read_priceSource,
+    toJson: AppointmentDog._write_priceSource,
+  )
+  required final PriceSource priceSource,
+
+  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the billing step; daily is one day, counted as end date minus start date in the business time zone.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: AppointmentDog._read_pricing,
+    toJson: AppointmentDog._write_pricing,
+  )
+  required final ServicePricing pricing,
 
   @JsonKey(required: true, disallowNullValue: true)
   required final Money discount,
@@ -63,7 +83,9 @@ class const AppointmentDog({
     "customer_name",
     "address",
     "stop_order",
-    "price_override",
+    "price",
+    "price_source",
+    "pricing",
     "discount",
   };
 
@@ -72,6 +94,12 @@ class const AppointmentDog({
 
   static int _read_stopOrder(Object? value) => value as int;
   static Object? _write_stopOrder(int value) => value;
+  static PriceSource _read_priceSource(Object? value) =>
+      PriceSource.fromJson(value);
+  static Object? _write_priceSource(PriceSource value) => value.toJson();
+  static ServicePricing _read_pricing(Object? value) =>
+      ServicePricing.fromJson(value);
+  static Object? _write_pricing(ServicePricing value) => value.toJson();
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
       if (!_knownKeys.contains(entry.key)) entry.key as String: entry.value,

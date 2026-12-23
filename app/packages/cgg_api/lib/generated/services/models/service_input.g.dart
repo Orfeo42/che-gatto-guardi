@@ -9,8 +9,18 @@ part of 'service_input.dart';
 ServiceInput _$ServiceInputFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['name', 'pricing', 'billing_step_minutes'],
-    disallowNullValues: const ['name', 'pricing', 'billing_step_minutes'],
+    requiredKeys: const [
+      'name',
+      'pricing',
+      'billing_step_minutes',
+      'default_price',
+    ],
+    disallowNullValues: const [
+      'name',
+      'pricing',
+      'billing_step_minutes',
+      'default_price',
+    ],
   );
   return ServiceInput(
     name: json['name'] as String,
@@ -18,6 +28,7 @@ ServiceInput _$ServiceInputFromJson(Map<String, dynamic> json) {
     billingStepMinutes: ServiceInput._read_billingStepMinutes(
       json['billing_step_minutes'],
     ),
+    defaultPrice: Money.fromJson(json['default_price'] as Map<String, dynamic>),
     additionalProperties:
         ServiceInput._extras(json, 'additionalProperties') == null
         ? const {}
@@ -34,4 +45,5 @@ Map<String, dynamic> _$ServiceInputToJson(ServiceInput instance) =>
       'billing_step_minutes': ?ServiceInput._write_billingStepMinutes(
         instance.billingStepMinutes,
       ),
+      'default_price': instance.defaultPrice.toJson(),
     };

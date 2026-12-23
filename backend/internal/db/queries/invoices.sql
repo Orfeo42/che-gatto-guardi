@@ -9,9 +9,9 @@ ORDER BY appointments.id
 FOR UPDATE;
 
 -- name: ListBillableRows :many
-SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at, appointments.service_id,
-  appointment_dogs.dog_id, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency,
-  services.name AS service_name, services.pricing, services.billing_step_minutes
+SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at,
+  appointment_dogs.dog_id, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes,
+  appointment_dogs.discount, appointment_dogs.currency, services.name AS service_name
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
 JOIN services ON services.id = appointments.service_id
@@ -24,12 +24,6 @@ WHERE appointments.status = 'done'
     WHERE invoice_rows.appointment_id = appointment_dogs.appointment_id AND invoice_rows.dog_id = appointment_dogs.dog_id
   )
 ORDER BY appointments.start_at, appointments.id, appointment_dogs.stop_order;
-
--- name: GetDogPriceOn :one
-SELECT amount, currency FROM dog_prices
-WHERE dog_id = @dog_id AND service_id = @service_id AND valid_from <= @on_date
-ORDER BY valid_from DESC
-LIMIT 1;
 
 -- name: CreateInvoice :one
 INSERT INTO invoices (customer_id, period_from, period_to, subtotal, total, currency)

@@ -2,7 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import '../../prices/models/money.dart';
+import '../../services/models/money.dart';
 import 'amount_discount_kind.dart';
 import 'percent_discount_kind.dart';
 

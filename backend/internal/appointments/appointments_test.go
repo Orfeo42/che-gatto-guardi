@@ -44,6 +44,17 @@ const (
 	secondStop    = 2
 	thirdStop     = 3
 	priceAmount   = 1500
+	defaultPrice  = 900
+	dogPrice      = 1100
+	changedPrice  = 2500
+	defaultStep   = 15
+	changedStep   = 30
+	zoneName      = "Europe/Rome"
+	longAgo       = "2020-01-01"
+	priceFromDay  = "2030-03-10"
+	dayBeforeFrom = "2030-03-09 12:00"
+	afterMidnight = "2030-03-10 00:30"
+	localLayout   = "2006-01-02 15:04"
 	discountValue = 200
 	pastHours     = 4
 	futureHours   = 48
@@ -71,6 +82,7 @@ func newMockSync(upsertErr, deleteErr error) *calendarmock.MockSync {
 }
 
 type env struct {
+	location  *time.Location
 	pool      *pgxpool.Pool
 	sync      *calendarmock.MockSync
 	handlers  *appointments.Handlers
@@ -88,8 +100,10 @@ func newEnv(t *testing.T) env {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
+	location, err := time.LoadLocation(zoneName)
+	require.NoError(t, err)
 	sync := newMockSync(nil, nil)
-	e := env{pool: pool, sync: sync, handlers: appointments.NewHandlers(pool, sync, currencyEUR)}
+	e := env{pool: pool, location: location, sync: sync, handlers: appointments.NewHandlers(pool, sync, currencyEUR, location)}
 	e.userID = e.createUser(t)
 	e.serviceID = e.createService(t)
 
@@ -115,8 +129,8 @@ func (e env) createUser(t *testing.T) uuid.UUID {
 func (e env) createService(t *testing.T) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
-		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricingValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, @pricing, @default_price, @currency)",
+		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricingValue, "default_price": defaultPrice, "currency": currencyEUR})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": id}) })
 
 	return id
@@ -178,6 +192,76 @@ func (e env) actingContext(t *testing.T) context.Context {
 	require.NotNil(t, acting)
 
 	return acting
+}
+
+func eur(amount int64) api.Money {
+	return api.Money{AmountMinor: amount, Currency: currencyEUR}
+}
+
+func (e env) setDogPrice(t *testing.T, dogID, serviceID uuid.UUID, amount int64, currency, validFrom string) {
+	t.Helper()
+	id := uuid.New()
+	e.exec(t, "INSERT INTO dog_prices (id, dog_id, service_id, amount, currency, valid_from) VALUES (@id, @dog_id, @service_id, @amount, @currency, @valid_from::date)",
+		pgx.NamedArgs{"id": id, "dog_id": dogID, "service_id": serviceID, "amount": amount, "currency": currency, "valid_from": validFrom})
+	t.Cleanup(func() { e.exec(t, "DELETE FROM dog_prices WHERE id = @id", pgx.NamedArgs{"id": id}) })
+}
+
+func (e env) setDefaultPrice(t *testing.T, serviceID uuid.UUID, amount int64, currency string) {
+	t.Helper()
+	e.exec(t, "UPDATE services SET default_price = @price, currency = @currency WHERE id = @id",
+		pgx.NamedArgs{"id": serviceID, "price": amount, "currency": currency})
+}
+
+func (e env) setTerms(t *testing.T, serviceID uuid.UUID, pricing api.ServicePricing, step int) {
+	t.Helper()
+	e.exec(t, "UPDATE services SET pricing = @pricing, billing_step_minutes = @step WHERE id = @id",
+		pgx.NamedArgs{"id": serviceID, "pricing": pricing, "step": step})
+}
+
+func (e env) savedStep(t *testing.T, appointmentID, dogID uuid.UUID) int {
+	t.Helper()
+	var step int
+	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT billing_step_minutes FROM appointment_dogs WHERE appointment_id = @appointment_id AND dog_id = @dog_id",
+		pgx.NamedArgs{"appointment_id": appointmentID, "dog_id": dogID}).Scan(&step))
+
+	return step
+}
+
+func (e env) inputAt(t *testing.T, start string, dogs ...api.AppointmentDogInput) *api.AppointmentInput {
+	t.Helper()
+	parsed, err := time.ParseInLocation(localLayout, start, e.location)
+	require.NoError(t, err)
+	body := e.input(futureStart(), dogs...)
+	body.StartAt = parsed.UTC()
+	body.EndAt = body.StartAt.Add(durationHours * time.Hour)
+
+	return body
+}
+
+func (e env) mustUpdate(t *testing.T, id uuid.UUID, body *api.AppointmentInput) api.Appointment {
+	t.Helper()
+	resp, err := e.update(t, id, body)
+	require.NoError(t, err)
+	updated, ok := resp.(api.UpdateAppointment200JSONResponse)
+	require.True(t, ok)
+
+	return api.Appointment(updated)
+}
+
+func (e env) fetch(t *testing.T, id uuid.UUID) api.Appointment {
+	t.Helper()
+	resp, err := e.handlers.GetAppointment(t.Context(), api.GetAppointmentRequestObject{AppointmentId: id})
+	require.NoError(t, err)
+	found, ok := resp.(api.GetAppointment200JSONResponse)
+	require.True(t, ok)
+
+	return api.Appointment(found)
+}
+
+func requirePrice(t *testing.T, dog api.AppointmentDog, amount int64, source api.PriceSource) {
+	t.Helper()
+	assert.Equal(t, eur(amount), dog.Price)
+	assert.Equal(t, source, dog.PriceSource)
 }
 
 func (e env) input(startOffset time.Duration, dogs ...api.AppointmentDogInput) *api.AppointmentInput {
@@ -306,7 +390,8 @@ func TestCreateAppointment(t *testing.T) {
 		require.Len(t, created.Dogs, 1)
 		assert.Equal(t, fixture.addressID, created.Dogs[0].Address.Id)
 		assert.Equal(t, api.Money{Currency: currencyEUR}, created.Dogs[0].Discount)
-		assert.Nil(t, created.Dogs[0].PriceOverride)
+		assert.Equal(t, eur(defaultPrice), created.Dogs[0].Price)
+		assert.Equal(t, api.Default, created.Dogs[0].PriceSource)
 		assert.Contains(t, created.RouteUrl, "destination=")
 		assert.NotContains(t, created.RouteUrl, "origin=")
 	})
@@ -368,8 +453,81 @@ func TestCreateAppointment(t *testing.T) {
 
 		created := e.create(t, e.input(futureStart(), dog))
 
-		assert.Equal(t, &api.Money{AmountMinor: priceAmount, Currency: currencyEUR}, created.Dogs[0].PriceOverride)
+		assert.Equal(t, eur(priceAmount), created.Dogs[0].Price)
+		assert.Equal(t, api.Override, created.Dogs[0].PriceSource)
 		assert.Equal(t, api.Money{AmountMinor: discountValue, Currency: currencyEUR}, created.Dogs[0].Discount)
+	})
+
+	t.Run("saves the dog price over the default price", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, dogPrice, currencyEUR, longAgo)
+
+		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+
+		requirePrice(t, created.Dogs[0], dogPrice, api.List)
+	})
+
+	t.Run("saves the override over the dog price and the default price", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, dogPrice, currencyEUR, longAgo)
+		dog := stop(fixture.dogID, firstStop)
+		dog.PriceOverride = &api.Money{AmountMinor: priceAmount, Currency: currencyEUR}
+
+		created := e.create(t, e.input(futureStart(), dog))
+
+		requirePrice(t, created.Dogs[0], priceAmount, api.Override)
+	})
+
+	t.Run("saves the default price when the dog price starts after the service date", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, dogPrice, currencyEUR, priceFromDay)
+
+		created := e.create(t, e.inputAt(t, dayBeforeFrom, stop(fixture.dogID, firstStop)))
+
+		requirePrice(t, created.Dogs[0], defaultPrice, api.Default)
+	})
+
+	t.Run("takes the service date in the business time zone", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, dogPrice, currencyEUR, priceFromDay)
+
+		created := e.create(t, e.inputAt(t, afterMidnight, stop(fixture.dogID, firstStop)))
+
+		requirePrice(t, created.Dogs[0], dogPrice, api.List)
+	})
+
+	t.Run("a dog price in another currency is invalid", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, dogPrice, currencyUSD, longAgo)
+
+		got := e.createErr(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(got))
+	})
+
+	t.Run("a default price in another currency is invalid", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		e.setDefaultPrice(t, body.ServiceId, defaultPrice, currencyUSD)
+
+		got := e.createErr(t, body)
+
+		assert.ErrorIs(t, got, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(got))
+	})
+
+	t.Run("later price changes leave the saved price", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+
+		e.setDefaultPrice(t, body.ServiceId, changedPrice, currencyEUR)
+		e.setDogPrice(t, fixture.dogID, body.ServiceId, dogPrice, currencyEUR, longAgo)
+
+		requirePrice(t, e.fetch(t, created.Id).Dogs[0], defaultPrice, api.Default)
 	})
 
 	t.Run("orders dogs by stop order and builds the route", func(t *testing.T) {
@@ -389,7 +547,7 @@ func TestCreateAppointment(t *testing.T) {
 
 	t.Run("calendar failure is recorded and the request still succeeds", func(t *testing.T) {
 		failing := newMockSync(errors.New("calendar down"), nil)
-		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
+		failingEnv := env{pool: e.pool, location: e.location, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR, e.location), userID: e.userID, serviceID: e.serviceID}
 		fixture := e.createCustomerWithDog(t)
 
 		created := failingEnv.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
@@ -566,6 +724,174 @@ func TestUpdateAppointment(t *testing.T) {
 		assert.Equal(t, api.Synced, updated.CalendarSyncStatus)
 	})
 
+	t.Run("keeps the saved default price when only the dates change", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+		e.setDefaultPrice(t, body.ServiceId, changedPrice, currencyEUR)
+		e.setDogPrice(t, fixture.dogID, body.ServiceId, dogPrice, currencyEUR, longAgo)
+		body.StartAt = body.StartAt.Add(durationHours * time.Hour)
+		body.EndAt = body.EndAt.Add(durationHours * time.Hour)
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		requirePrice(t, updated.Dogs[0], defaultPrice, api.Default)
+	})
+
+	t.Run("keeps the saved dog price", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, dogPrice, currencyEUR, longAgo)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		created := e.create(t, body)
+		e.setDogPrice(t, fixture.dogID, e.serviceID, changedPrice, currencyEUR, priceFromDay)
+
+		updated := e.mustUpdate(t, created.Id, e.inputAt(t, afterMidnight, stop(fixture.dogID, firstStop)))
+
+		requirePrice(t, updated.Dogs[0], dogPrice, api.List)
+	})
+
+	t.Run("looks the price up again when the service changes", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		otherServiceID := e.createService(t)
+		e.setDefaultPrice(t, otherServiceID, changedPrice, currencyEUR)
+		created := e.create(t, body)
+		body.ServiceId = otherServiceID
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		requirePrice(t, updated.Dogs[0], changedPrice, api.Default)
+	})
+
+	t.Run("looks the price up again when the override is removed", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		dog := stop(fixture.dogID, firstStop)
+		dog.PriceOverride = &api.Money{AmountMinor: priceAmount, Currency: currencyEUR}
+		created := e.create(t, e.input(futureStart(), dog))
+
+		updated := e.mustUpdate(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+
+		requirePrice(t, updated.Dogs[0], defaultPrice, api.Default)
+	})
+
+	t.Run("saves a new override over the saved price", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+		dog := stop(fixture.dogID, firstStop)
+		dog.PriceOverride = &api.Money{AmountMinor: priceAmount, Currency: currencyEUR}
+
+		updated := e.mustUpdate(t, created.Id, e.input(futureStart(), dog))
+
+		requirePrice(t, updated.Dogs[0], priceAmount, api.Override)
+	})
+
+	t.Run("looks up the price of an added dog and keeps the others", func(t *testing.T) {
+		first := e.createCustomerWithDog(t)
+		second := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(first.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+		e.setDefaultPrice(t, body.ServiceId, changedPrice, currencyEUR)
+		body.Dogs = append(body.Dogs, stop(second.dogID, secondStop))
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		require.Len(t, updated.Dogs, secondStop)
+		requirePrice(t, updated.Dogs[0], defaultPrice, api.Default)
+		requirePrice(t, updated.Dogs[1], changedPrice, api.Default)
+	})
+
+	t.Run("keeps the saved pricing and step when only the dates change", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+		e.setTerms(t, body.ServiceId, api.Daily, changedStep)
+		body.StartAt = body.StartAt.Add(durationHours * time.Hour)
+		body.EndAt = body.EndAt.Add(durationHours * time.Hour)
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		assert.Equal(t, api.Hourly, updated.Dogs[0].Pricing)
+		assert.Equal(t, defaultStep, e.savedStep(t, created.Id, fixture.dogID))
+	})
+
+	t.Run("keeps the saved pricing and step when an override is sent for a saved dog", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+		e.setTerms(t, body.ServiceId, api.Daily, changedStep)
+		body.Dogs[0].PriceOverride = &api.Money{AmountMinor: priceAmount, Currency: currencyEUR}
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		requirePrice(t, updated.Dogs[0], priceAmount, api.Override)
+		assert.Equal(t, api.Hourly, updated.Dogs[0].Pricing)
+		assert.Equal(t, defaultStep, e.savedStep(t, created.Id, fixture.dogID))
+	})
+
+	t.Run("takes the current pricing and step when the override is removed", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		dog := stop(fixture.dogID, firstStop)
+		dog.PriceOverride = &api.Money{AmountMinor: priceAmount, Currency: currencyEUR}
+		body := e.input(futureStart(), dog)
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+		e.setTerms(t, body.ServiceId, api.Daily, changedStep)
+		body.Dogs[0].PriceOverride = nil
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		assert.Equal(t, api.Daily, updated.Dogs[0].Pricing)
+		assert.Equal(t, changedStep, e.savedStep(t, created.Id, fixture.dogID))
+	})
+
+	t.Run("takes the pricing and step of a changed service", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		otherServiceID := e.createService(t)
+		e.setTerms(t, otherServiceID, api.Daily, changedStep)
+		created := e.create(t, body)
+		body.ServiceId = otherServiceID
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		assert.Equal(t, api.Daily, updated.Dogs[0].Pricing)
+		assert.Equal(t, changedStep, e.savedStep(t, created.Id, fixture.dogID))
+	})
+
+	t.Run("gives a dog added later the current pricing and step", func(t *testing.T) {
+		first := e.createCustomerWithDog(t)
+		second := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(first.dogID, firstStop))
+		body.ServiceId = e.createService(t)
+		created := e.create(t, body)
+		e.setTerms(t, body.ServiceId, api.Daily, changedStep)
+		body.Dogs = append(body.Dogs, stop(second.dogID, secondStop))
+
+		updated := e.mustUpdate(t, created.Id, body)
+
+		require.Len(t, updated.Dogs, secondStop)
+		assert.Equal(t, api.Hourly, updated.Dogs[0].Pricing)
+		assert.Equal(t, api.Daily, updated.Dogs[1].Pricing)
+		assert.Equal(t, defaultStep, e.savedStep(t, created.Id, first.dogID))
+		assert.Equal(t, changedStep, e.savedStep(t, created.Id, second.dogID))
+	})
+
+	t.Run("a kept price in another currency is invalid", func(t *testing.T) {
+		fixture := e.createCustomerWithDog(t)
+		body := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		created := e.create(t, body)
+		e.exec(t, "UPDATE appointment_dogs SET currency = @currency WHERE appointment_id = @id", pgx.NamedArgs{"id": created.Id, "currency": currencyUSD})
+
+		_, err := e.update(t, created.Id, body)
+
+		assert.ErrorIs(t, err, apperr.ErrInvalid)
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
+	})
+
 	t.Run("passes the stored calendar event id to the sync", func(t *testing.T) {
 		fixture := e.createCustomerWithDog(t)
 		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
@@ -651,7 +977,7 @@ func TestCancelAppointment(t *testing.T) {
 
 	t.Run("a failing calendar delete is recorded and the request still succeeds", func(t *testing.T) {
 		failing := newMockSync(nil, errors.New("calendar down"))
-		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
+		failingEnv := env{pool: e.pool, location: e.location, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR, e.location), userID: e.userID, serviceID: e.serviceID}
 		fixture := e.createCustomerWithDog(t)
 		created := failingEnv.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 
@@ -665,7 +991,7 @@ func TestCancelAppointment(t *testing.T) {
 
 	t.Run("an appointment without a stored event id ends synced", func(t *testing.T) {
 		failing := newMockSync(errors.New("calendar down"), nil)
-		failingEnv := env{pool: e.pool, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR), userID: e.userID, serviceID: e.serviceID}
+		failingEnv := env{pool: e.pool, location: e.location, sync: failing, handlers: appointments.NewHandlers(e.pool, failing, currencyEUR, e.location), userID: e.userID, serviceID: e.serviceID}
 		fixture := e.createCustomerWithDog(t)
 		created := failingEnv.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 		require.Equal(t, api.Error, created.CalendarSyncStatus)

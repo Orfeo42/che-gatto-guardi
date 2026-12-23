@@ -9,4 +9,5 @@ part of 'price_source.dart';
 const _$PriceSourceEnumMap = {
   PriceSource.override: 'override',
   PriceSource.list: 'list',
+  PriceSource.default2: 'default',
 };

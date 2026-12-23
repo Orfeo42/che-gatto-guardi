@@ -117,6 +117,7 @@ generate-mocks:
 
 [working-directory: 'app/packages/cgg_api']
 generate-api-dart:
+    rm -rf lib/generated
     fvm dart pub get
     fvm dart run swagger_parser
     fvm dart run build_runner build

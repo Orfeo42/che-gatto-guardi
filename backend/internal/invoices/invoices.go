@@ -126,26 +126,7 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		if item.Currency != h.currency {
 			return nil, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 		}
-		serviceDate := localDate(item.StartAt.Time, h.location)
-
-		unitPrice := item.PriceOverride.Int64
-		source := db.PriceSourceOverride
-		if !item.PriceOverride.Valid {
-			price, priceErr := queries.GetDogPriceOn(ctx, db.GetDogPriceOnParams{DogID: item.DogID, ServiceID: item.ServiceID, OnDate: serviceDate})
-			if errors.Is(priceErr, pgx.ErrNoRows) {
-				return nil, fmt.Errorf("no price for the service date: %w", apperr.With(apperr.ReasonPriceMissing, apperr.ErrInvalid))
-			}
-			if priceErr != nil {
-				return nil, fmt.Errorf("get dog price: %w", apperr.FromDB(priceErr))
-			}
-			if price.Currency != h.currency {
-				return nil, fmt.Errorf("price currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
-			}
-			unitPrice = price.Amount
-			source = db.PriceSourceList
-		}
-
-		quantity, gross := billedLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, unitPrice, h.location)
+		quantity, gross := billedLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, item.Price, h.location)
 		if item.Discount > gross {
 			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 		}
@@ -156,12 +137,12 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 			CustomerID:    body.CustomerId,
 			AppointmentID: item.AppointmentID,
 			DogID:         item.DogID,
-			ServiceDate:   serviceDate,
+			ServiceDate:   db.LocalDate(item.StartAt.Time, h.location),
 			ServiceName:   item.ServiceName,
 			Pricing:       item.Pricing,
 			Qty:           pgtype.Numeric{Int: big.NewInt(quantity), Exp: quantityExponent, Valid: true},
-			UnitPrice:     unitPrice,
-			PriceSource:   source,
+			UnitPrice:     item.Price,
+			PriceSource:   item.PriceSource,
 			Discount:      item.Discount,
 			Amount:        amount,
 			Currency:      h.currency,

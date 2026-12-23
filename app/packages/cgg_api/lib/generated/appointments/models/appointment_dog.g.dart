@@ -16,7 +16,9 @@ AppointmentDog _$AppointmentDogFromJson(Map<String, dynamic> json) {
       'customer_name',
       'address',
       'stop_order',
-      'price_override',
+      'price',
+      'price_source',
+      'pricing',
       'discount',
     ],
     disallowNullValues: const [
@@ -26,6 +28,9 @@ AppointmentDog _$AppointmentDogFromJson(Map<String, dynamic> json) {
       'customer_name',
       'address',
       'stop_order',
+      'price',
+      'price_source',
+      'pricing',
       'discount',
     ],
   );
@@ -36,11 +41,9 @@ AppointmentDog _$AppointmentDogFromJson(Map<String, dynamic> json) {
     customerName: json['customer_name'] as String,
     address: CustomerAddress.fromJson(json['address'] as Map<String, dynamic>),
     stopOrder: AppointmentDog._read_stopOrder(json['stop_order']),
-    priceOverride: json['price_override'] == null
-        ? null
-        : AppointmentDogPriceOverride.fromJson(
-            json['price_override'] as Map<String, dynamic>,
-          ),
+    price: Money.fromJson(json['price'] as Map<String, dynamic>),
+    priceSource: AppointmentDog._read_priceSource(json['price_source']),
+    pricing: AppointmentDog._read_pricing(json['pricing']),
     discount: Money.fromJson(json['discount'] as Map<String, dynamic>),
     additionalProperties:
         AppointmentDog._extras(json, 'additionalProperties') == null
@@ -59,6 +62,8 @@ Map<String, dynamic> _$AppointmentDogToJson(AppointmentDog instance) =>
       'customer_name': instance.customerName,
       'address': instance.address.toJson(),
       'stop_order': ?AppointmentDog._write_stopOrder(instance.stopOrder),
-      'price_override': instance.priceOverride?.toJson(),
+      'price': instance.price.toJson(),
+      'price_source': ?AppointmentDog._write_priceSource(instance.priceSource),
+      'pricing': ?AppointmentDog._write_pricing(instance.pricing),
       'discount': instance.discount.toJson(),
     };

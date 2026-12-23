@@ -23,19 +23,27 @@ func (q *Queries) CountServices(ctx context.Context) (int64, error) {
 }
 
 const createService = `-- name: CreateService :one
-INSERT INTO services (name, pricing, billing_step_minutes)
-VALUES ($1, $2, $3)
-RETURNING id, name, pricing, created_at, billing_step_minutes
+INSERT INTO services (name, pricing, billing_step_minutes, default_price, currency)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, name, pricing, created_at, billing_step_minutes, default_price, currency
 `
 
 type CreateServiceParams struct {
 	Name               string
 	Pricing            ServicePricing
 	BillingStepMinutes int32
+	DefaultPrice       int64
+	Currency           string
 }
 
 func (q *Queries) CreateService(ctx context.Context, arg CreateServiceParams) (Service, error) {
-	row := q.db.QueryRow(ctx, createService, arg.Name, arg.Pricing, arg.BillingStepMinutes)
+	row := q.db.QueryRow(ctx, createService,
+		arg.Name,
+		arg.Pricing,
+		arg.BillingStepMinutes,
+		arg.DefaultPrice,
+		arg.Currency,
+	)
 	var i Service
 	err := row.Scan(
 		&i.ID,
@@ -43,6 +51,8 @@ func (q *Queries) CreateService(ctx context.Context, arg CreateServiceParams) (S
 		&i.Pricing,
 		&i.CreatedAt,
 		&i.BillingStepMinutes,
+		&i.DefaultPrice,
+		&i.Currency,
 	)
 	return i, err
 }
@@ -59,8 +69,27 @@ func (q *Queries) DeleteService(ctx context.Context, id uuid.UUID) (int64, error
 	return result.RowsAffected(), nil
 }
 
+const getService = `-- name: GetService :one
+SELECT id, name, pricing, created_at, billing_step_minutes, default_price, currency FROM services WHERE id = $1
+`
+
+func (q *Queries) GetService(ctx context.Context, id uuid.UUID) (Service, error) {
+	row := q.db.QueryRow(ctx, getService, id)
+	var i Service
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Pricing,
+		&i.CreatedAt,
+		&i.BillingStepMinutes,
+		&i.DefaultPrice,
+		&i.Currency,
+	)
+	return i, err
+}
+
 const listServices = `-- name: ListServices :many
-SELECT id, name, pricing, created_at, billing_step_minutes FROM services
+SELECT id, name, pricing, created_at, billing_step_minutes, default_price, currency FROM services
 ORDER BY name, id
 LIMIT $2 OFFSET $1
 `
@@ -85,6 +114,8 @@ func (q *Queries) ListServices(ctx context.Context, arg ListServicesParams) ([]S
 			&i.Pricing,
 			&i.CreatedAt,
 			&i.BillingStepMinutes,
+			&i.DefaultPrice,
+			&i.Currency,
 		); err != nil {
 			return nil, err
 		}
@@ -107,15 +138,17 @@ func (q *Queries) LockServicesTable(ctx context.Context) error {
 
 const updateService = `-- name: UpdateService :one
 UPDATE services
-SET name = $1, pricing = $2, billing_step_minutes = $3
-WHERE id = $4
-RETURNING id, name, pricing, created_at, billing_step_minutes
+SET name = $1, pricing = $2, billing_step_minutes = $3, default_price = $4, currency = $5
+WHERE id = $6
+RETURNING id, name, pricing, created_at, billing_step_minutes, default_price, currency
 `
 
 type UpdateServiceParams struct {
 	Name               string
 	Pricing            ServicePricing
 	BillingStepMinutes int32
+	DefaultPrice       int64
+	Currency           string
 	ID                 uuid.UUID
 }
 
@@ -124,6 +157,8 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 		arg.Name,
 		arg.Pricing,
 		arg.BillingStepMinutes,
+		arg.DefaultPrice,
+		arg.Currency,
 		arg.ID,
 	)
 	var i Service
@@ -133,6 +168,8 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 		&i.Pricing,
 		&i.CreatedAt,
 		&i.BillingStepMinutes,
+		&i.DefaultPrice,
+		&i.Currency,
 	)
 	return i, err
 }

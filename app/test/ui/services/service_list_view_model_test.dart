@@ -10,6 +10,7 @@ const _input = ServiceInput(
   name: 'Sitting',
   pricing: ServicePricing.unit,
   billingStepMinutes: defaultBillingStepMinutes,
+  defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
 );
 
 void main() {

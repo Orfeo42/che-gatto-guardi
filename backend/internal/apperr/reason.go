@@ -11,7 +11,6 @@ const (
 	ReasonInvalid                       Reason = "invalid"
 	ReasonInvalidPeriod                 Reason = "invalid_period"
 	ReasonNothingToBill                 Reason = "nothing_to_bill"
-	ReasonPriceMissing                  Reason = "price_missing"
 	ReasonCurrencyMismatch              Reason = "currency_mismatch"
 	ReasonDiscountExceedsAmount         Reason = "discount_exceeds_amount"
 	ReasonDiscountReasonWithoutDiscount Reason = "discount_reason_without_discount"

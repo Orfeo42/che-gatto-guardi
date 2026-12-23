@@ -2,6 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'money.dart';
 import 'service_pricing.dart';
 
 part 'service_input.freezed.dart';
@@ -16,7 +17,7 @@ part 'service_input.g.dart';
 class const ServiceInput({
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
-  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the service billing step; daily is one day, counted as end date minus start date in the business time zone.
+  /// How the price is applied and the invoice quantity counted: unit is one appointment, quantity 1; hourly is one hour, billed on the duration rounded to the billing step; daily is one day, counted as end date minus start date in the business time zone.
   @JsonKey(
     required: true,
     disallowNullValue: true,
@@ -25,7 +26,7 @@ class const ServiceInput({
   )
   required final ServicePricing pricing,
 
-  /// Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.
+  /// Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. The step in force when a dog is added to an appointment is saved with its price. A full replace on update, so send the current value to keep it.
   @JsonKey(
     name: "billing_step_minutes",
     required: true,
@@ -35,6 +36,10 @@ class const ServiceInput({
   )
   required final int billingStepMinutes,
 
+  /// Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily. Changing the price, the pricing or the billing step does not change existing appointments.
+  @JsonKey(name: "default_price", required: true, disallowNullValue: true)
+  required final Money defaultPrice,
+
   @JsonKey(
     readValue: ServiceInput._extras,
     fromJson: ServiceInput._readExtras,
@@ -42,7 +47,12 @@ class const ServiceInput({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$ServiceInput {
-  static const _knownKeys = <String>{"name", "pricing", "billing_step_minutes"};
+  static const _knownKeys = <String>{
+    "name",
+    "pricing",
+    "billing_step_minutes",
+    "default_price",
+  };
 
   factory ServiceInput.fromJson(Map<String, Object?> json) =>
       _$ServiceInputFromJson(json);

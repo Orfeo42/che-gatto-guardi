@@ -30,9 +30,9 @@ class EditorDog {
     required this.customerName,
     required this.addresses,
     this.addressId,
-    this.priceOverrideText = '',
+    this.loadedPriceText = '',
     this.discountText = '',
-  });
+  }) : priceOverrideText = loadedPriceText;
 
   final String dogId;
   final String dogName;
@@ -41,7 +41,10 @@ class EditorDog {
   final List<CustomerAddress> addresses;
   String? addressId;
   AppointmentDogInputNewAddress? newAddress;
+  final String loadedPriceText;
   String priceOverrideText;
+  bool priceOverrideEdited = false;
+  int priceOverrideRevision = 0;
   String discountText;
 }
 
@@ -70,6 +73,9 @@ class AppointmentEditorViewModel extends ChangeNotifier
   List<Service> _serviceList = const [];
   List<User> _userList = const [];
   String? _serviceId;
+  String? _savedServiceId;
+  Map<String, AppointmentDog> _savedDogs = const {};
+  Map<String, ServicePricing> _savedPricings = const {};
   String? _userId;
   DateTime _date;
   DateTime _endDate;
@@ -97,6 +103,16 @@ class AppointmentEditorViewModel extends ChangeNotifier
   DateTime? get startAt => _combine(_date, _start);
 
   DateTime? get endAt => _combine(_endDate, _end);
+
+  AppointmentDog? savedDog(String dogId) =>
+      _serviceId == _savedServiceId ? _savedDogs[dogId] : null;
+
+  ServicePricing? amountPricing(String dogId) =>
+      (_serviceId == _savedServiceId ? _savedPricings[dogId] : null) ??
+      _serviceList
+          .where((service) => service.id == _serviceId)
+          .firstOrNull
+          ?.pricing;
 
   DateTime? _combine(DateTime date, Duration? time) {
     if (time == null) {
@@ -139,9 +155,9 @@ class AppointmentEditorViewModel extends ChangeNotifier
                   dog.address,
               ],
               addressId: dog.address.id,
-              priceOverrideText: dog.priceOverride == null
-                  ? ''
-                  : formatAmountInput(dog.priceOverride!.amountMinor),
+              loadedPriceText: dog.priceSource == PriceSource.override
+                  ? formatAmountInput(dog.price.amountMinor)
+                  : '',
               discountText: dog.discount.amountMinor == 0
                   ? ''
                   : formatAmountInput(dog.discount.amountMinor),
@@ -160,6 +176,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
         final startAt = existing.startAt.toLocal();
         final endAt = existing.endAt.toLocal();
         _serviceId = existing.serviceId;
+        _savedServiceId = existing.serviceId;
+        _savedPricings = {
+          for (final dog in existing.dogs) dog.dogId: dog.pricing,
+        };
+        _savedDogs = {
+          for (final dog in existing.dogs)
+            if (dog.priceSource != PriceSource.override) dog.dogId: dog,
+        };
         _userId = existing.userId;
         _date = dayStart(startAt);
         _start = Duration(hours: startAt.hour, minutes: startAt.minute);
@@ -176,6 +200,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
 
   void setService(String? serviceId) {
     _serviceId = serviceId;
+    for (final dog in _dogs.where((dog) => !dog.priceOverrideEdited)) {
+      final text = serviceId == _savedServiceId ? dog.loadedPriceText : '';
+      if (text != dog.priceOverrideText) {
+        dog
+          ..priceOverrideText = text
+          ..priceOverrideRevision += 1;
+      }
+    }
     notifyListeners();
   }
 
@@ -253,7 +285,10 @@ class AppointmentEditorViewModel extends ChangeNotifier
   }
 
   void setPriceOverrideText(int index, String text) {
-    _dogs[index].priceOverrideText = text;
+    _dogs[index]
+      ..priceOverrideText = text
+      ..priceOverrideEdited = true;
+    notifyListeners();
   }
 
   void setDiscountText(int index, String text) {

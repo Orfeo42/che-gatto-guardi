@@ -17,6 +17,7 @@ import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
+import '../core/price_source_label.dart';
 import 'agenda_paths.dart';
 import 'appointment_detail_view_model.dart';
 import 'appointment_status_label.dart';
@@ -207,7 +208,10 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
 
   Widget _buildStop(AppLocalizations l10n, String locale, AppointmentDog dog) {
     final address = dog.address;
-    final override = dog.priceOverride;
+    final price = l10n.pricePerUnit(
+      dog.pricing.name,
+      formatMoney(locale, dog.price),
+    );
     return ListTile(
       leading: CircleAvatar(child: Text('${dog.stopOrder}')),
       title: Text(l10n.appointmentDogLabel(dog.dogName, dog.customerName)),
@@ -215,18 +219,10 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${address.label}: ${address.street}, ${address.city}'),
-          if (override != null)
-            Text(
-              l10n.appointmentPriceOverrideLine(
-                formatMoney(
-                  locale,
-                  Money(
-                    amountMinor: override.amountMinor,
-                    currency: override.currency,
-                  ),
-                ),
-              ),
-            ),
+          Text(
+            '${l10n.appointmentPriceLine(price)}'
+            ' · ${dog.priceSource.label(l10n)}',
+          ),
           if (dog.discount.amountMinor > 0)
             Text(
               l10n.appointmentDiscountLine(formatMoney(locale, dog.discount)),

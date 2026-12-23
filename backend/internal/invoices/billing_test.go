@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -193,16 +192,5 @@ func TestDiscountAmount(t *testing.T) {
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
 		require.Equal(t, apperr.ReasonDiscountExceedsAmount, apperr.ReasonOf(err))
-	})
-}
-
-func TestLocalDate(t *testing.T) {
-	location, err := time.LoadLocation(zoneName)
-	require.NoError(t, err)
-
-	t.Run("uses the local calendar date", func(t *testing.T) {
-		instant := parseLocal(t, location, "2026-03-10 00:30")
-
-		assert.Equal(t, pgtype.Date{Time: time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC), Valid: true}, localDate(instant, location))
 	})
 }

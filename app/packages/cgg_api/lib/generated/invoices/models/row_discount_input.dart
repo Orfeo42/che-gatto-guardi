@@ -2,7 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import '../../prices/models/money.dart';
+import '../../services/models/money.dart';
 
 part 'row_discount_input.freezed.dart';
 part 'row_discount_input.g.dart';
