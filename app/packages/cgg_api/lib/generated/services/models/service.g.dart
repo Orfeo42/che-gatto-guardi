@@ -9,8 +9,20 @@ part of 'service.dart';
 Service _$ServiceFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['id', 'name', 'pricing', 'billing_step_minutes'],
-    disallowNullValues: const ['id', 'name', 'pricing', 'billing_step_minutes'],
+    requiredKeys: const [
+      'id',
+      'name',
+      'pricing',
+      'billing_step_minutes',
+      'default_price',
+    ],
+    disallowNullValues: const [
+      'id',
+      'name',
+      'pricing',
+      'billing_step_minutes',
+      'default_price',
+    ],
   );
   return Service(
     id: json['id'] as String,
@@ -19,6 +31,7 @@ Service _$ServiceFromJson(Map<String, dynamic> json) {
     billingStepMinutes: Service._read_billingStepMinutes(
       json['billing_step_minutes'],
     ),
+    defaultPrice: Money.fromJson(json['default_price'] as Map<String, dynamic>),
     additionalProperties: Service._extras(json, 'additionalProperties') == null
         ? const {}
         : Service._readExtras(Service._extras(json, 'additionalProperties')),
@@ -32,4 +45,5 @@ Map<String, dynamic> _$ServiceToJson(Service instance) => <String, dynamic>{
   'billing_step_minutes': ?Service._write_billingStepMinutes(
     instance.billingStepMinutes,
   ),
+  'default_price': instance.defaultPrice.toJson(),
 };

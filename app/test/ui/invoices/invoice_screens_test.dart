@@ -45,7 +45,6 @@ class _Texts {
     required this.chooseCustomer,
     required this.generate,
     required this.nothingToBill,
-    required this.priceMissing,
     required this.discountExceeds,
     required this.send,
     required this.pay,
@@ -64,6 +63,7 @@ class _Texts {
     required this.rows,
     required this.listPrice,
     required this.fixedPrice,
+    required this.servicePrice,
     required this.quantity,
     required this.rangeFrom,
     required this.rangeTo,
@@ -85,7 +85,6 @@ class _Texts {
   final String chooseCustomer;
   final String generate;
   final String nothingToBill;
-  final String priceMissing;
   final String discountExceeds;
   final String send;
   final String pay;
@@ -104,6 +103,7 @@ class _Texts {
   final String rows;
   final String listPrice;
   final String fixedPrice;
+  final String servicePrice;
   final String quantity;
   final String rangeFrom;
   final String rangeTo;
@@ -126,7 +126,6 @@ const _english = _Texts(
   chooseCustomer: 'Choose a customer',
   generate: 'Generate',
   nothingToBill: 'No completed appointment to bill in the period',
-  priceMissing: 'The dog has no price for this service on that date',
   discountExceeds: 'The discount is larger than the amount it applies to',
   send: 'Mark as sent',
   pay: 'Mark as paid',
@@ -145,6 +144,7 @@ const _english = _Texts(
   rows: 'Rows',
   listPrice: 'Price list',
   fixedPrice: 'Fixed price',
+  servicePrice: 'Service price',
   quantity: '1.25 h ×',
   rangeFrom: 'From',
   rangeTo: 'To',
@@ -167,7 +167,6 @@ const _italian = _Texts(
   chooseCustomer: 'Scegli un cliente',
   generate: 'Genera',
   nothingToBill: 'Nessun appuntamento completato da fatturare nel periodo',
-  priceMissing: 'Manca il prezzo del cane per questo servizio in quella data',
   discountExceeds: "Lo sconto supera l'importo a cui si applica",
   send: 'Segna come inviata',
   pay: 'Segna come pagata',
@@ -186,6 +185,7 @@ const _italian = _Texts(
   rows: 'Righe',
   listPrice: 'Listino',
   fixedPrice: 'Prezzo fisso',
+  servicePrice: 'Prezzo del servizio',
   quantity: '1,25 h ×',
   rangeFrom: 'Dal',
   rangeTo: 'Al',
@@ -400,20 +400,22 @@ void main() {
         expect(find.text(texts.rows), findsNothing);
       });
 
-      testWidgets('a missing price answer is shown in the dialog', (
+      testWidgets('a row priced by the service default says so', (
         tester,
       ) async {
-        final fakes = await _pumpApp(tester, variant);
-        fakes.invoices.failure = ApiFailure.invalid;
-        fakes.invoices.failureCode = ProblemCode.priceMissing;
-        await _tap(tester, find.byType(FloatingActionButton));
-        await _tap(tester, find.text(texts.chooseCustomer));
-        await _tap(tester, _inDialog(find.text(customerOne.name)));
+        await _pumpApp(
+          tester,
+          variant,
+          invoices: [
+            buildInvoice(
+              rows: [buildInvoiceRow(priceSource: PriceSource.default2)],
+            ),
+          ],
+        );
 
-        await _tap(tester, find.widgetWithText(FilledButton, texts.generate));
+        await _openDetail(tester, customerOne.name);
 
-        expect(find.text(texts.priceMissing), findsOneWidget);
-        expect(find.text(texts.nothingToBill), findsNothing);
+        expect(find.text(texts.servicePrice), findsOneWidget);
       });
 
       testWidgets('a discount above the amount shows its own message', (

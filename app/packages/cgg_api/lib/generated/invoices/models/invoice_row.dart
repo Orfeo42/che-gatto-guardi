@@ -2,10 +2,10 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import '../../prices/models/money.dart';
+import '../../appointments/models/price_source.dart';
+import '../../services/models/money.dart';
 import '../../services/models/service_pricing.dart';
 import 'invoice_row_discount.dart';
-import 'price_source.dart';
 import 'quantity.dart';
 
 part 'invoice_row.freezed.dart';
@@ -52,6 +52,7 @@ class const InvoiceRow({
   @JsonKey(name: "unit_price", required: true, disallowNullValue: true)
   required final Money unitPrice,
 
+  /// Where a price comes from. override: set by hand on the appointment. list: the price of the dog for the service, valid on the service date. default: the default price of the service.
   @JsonKey(
     name: "price_source",
     required: true,

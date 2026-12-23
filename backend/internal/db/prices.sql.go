@@ -126,3 +126,41 @@ func (q *Queries) ListDogPrices(ctx context.Context, arg ListDogPricesParams) ([
 	}
 	return items, nil
 }
+
+const listDogPricesOn = `-- name: ListDogPricesOn :many
+SELECT DISTINCT ON (dog_id) dog_id, amount, currency FROM dog_prices
+WHERE dog_id = ANY($1::uuid[]) AND service_id = $2 AND valid_from <= $3
+ORDER BY dog_id, valid_from DESC
+`
+
+type ListDogPricesOnParams struct {
+	DogIds    []uuid.UUID
+	ServiceID uuid.UUID
+	OnDate    pgtype.Date
+}
+
+type ListDogPricesOnRow struct {
+	DogID    uuid.UUID
+	Amount   int64
+	Currency string
+}
+
+func (q *Queries) ListDogPricesOn(ctx context.Context, arg ListDogPricesOnParams) ([]ListDogPricesOnRow, error) {
+	rows, err := q.db.Query(ctx, listDogPricesOn, arg.DogIds, arg.ServiceID, arg.OnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDogPricesOnRow
+	for rows.Next() {
+		var i ListDogPricesOnRow
+		if err := rows.Scan(&i.DogID, &i.Amount, &i.Currency); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
@@ -36,6 +37,7 @@ type booking struct {
 type references struct {
 	userID      uuid.UUID
 	currency    string
+	location    *time.Location
 	customerIDs []uuid.UUID
 	addressIDs  []uuid.UUID
 	dogIDs      []uuid.UUID
@@ -77,7 +79,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, params Params) error {
 		return fmt.Errorf("resolve local identity: %w", err)
 	}
 
-	refs := references{userID: userID, currency: params.Currency}
+	refs := references{userID: userID, currency: params.Currency, location: params.Location}
 	if refs.customerIDs, err = createCustomers(ctx, queries); err != nil {
 		return err
 	}
@@ -87,7 +89,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, params Params) error {
 	if refs.dogIDs, err = createDogs(ctx, queries, refs.customerIDs); err != nil {
 		return err
 	}
-	if refs.serviceIDs, err = createServices(ctx, queries); err != nil {
+	if refs.serviceIDs, err = createServices(ctx, queries, params.Currency); err != nil {
 		return err
 	}
 	if err = createPrices(ctx, queries, refs, params.Now.In(params.Location)); err != nil {
@@ -166,13 +168,15 @@ func createDogs(ctx context.Context, queries *db.Queries, customerIDs []uuid.UUI
 	return ids, nil
 }
 
-func createServices(ctx context.Context, queries *db.Queries) ([]uuid.UUID, error) {
+func createServices(ctx context.Context, queries *db.Queries, currency string) ([]uuid.UUID, error) {
 	ids := make([]uuid.UUID, 0, len(demoServices))
 	for _, item := range demoServices {
 		created, err := queries.CreateService(ctx, db.CreateServiceParams{
 			Name:               item.name,
 			Pricing:            item.pricing,
 			BillingStepMinutes: item.stepMinutes,
+			DefaultPrice:       item.defaultCents,
+			Currency:           currency,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create service: %w", err)
@@ -239,6 +243,26 @@ func createAppointment(ctx context.Context, queries *db.Queries, refs references
 		return fmt.Errorf("create appointment: %w", err)
 	}
 
+	dogIDs := make([]uuid.UUID, 0, len(item.visit.stops))
+	fixed := make(map[uuid.UUID]appointments.Price, len(item.visit.stops))
+	for _, visited := range item.visit.stops {
+		dogIDs = append(dogIDs, refs.dogIDs[visited.dog])
+		if visited.override > 0 {
+			fixed[refs.dogIDs[visited.dog]] = appointments.Price{Amount: visited.override, Source: db.PriceSourceOverride}
+		}
+	}
+	prices, err := appointments.ResolvePrices(ctx, queries, appointments.PriceRequest{
+		ServiceID: created.ServiceID,
+		StartAt:   item.start,
+		Location:  refs.location,
+		Currency:  refs.currency,
+		DogIDs:    dogIDs,
+		Fixed:     fixed,
+	})
+	if err != nil {
+		return fmt.Errorf("resolve appointment prices: %w", err)
+	}
+
 	for index, visited := range item.visit.stops {
 		if err = queries.CreateAppointmentDog(ctx, db.CreateAppointmentDogParams{
 			AppointmentID: created.ID,
@@ -246,7 +270,8 @@ func createAppointment(ctx context.Context, queries *db.Queries, refs references
 			DogID:         refs.dogIDs[visited.dog],
 			AddressID:     refs.addressIDs[visited.address],
 			StopOrder:     int32(index + firstStopOrder),
-			PriceOverride: pgtype.Int8{Int64: visited.override, Valid: visited.override > 0},
+			Price:         prices[refs.dogIDs[visited.dog]].Amount,
+			PriceSource:   prices[refs.dogIDs[visited.dog]].Source,
 			Currency:      refs.currency,
 		}); err != nil {
 			return fmt.Errorf("create appointment dog: %w", err)

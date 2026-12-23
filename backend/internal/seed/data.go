@@ -42,16 +42,18 @@ const (
 	inSevenDays    = 7
 	overdueDaysAgo = 1
 
-	walkPriceBriciola  = 1200
-	walkPricePongo     = 1400
-	walkPriceLuna      = 1500
-	walkPriceArgo      = 1600
-	walkPriceBirba     = 1300
-	visitPriceBriciola = 1000
-	visitPriceNina     = 1100
-	boardingPricePongo = 3000
-	boardingPriceLuna  = 3500
-	overridePrice      = 2000
+	walkDefaultPrice     = 500
+	visitDefaultPrice    = 1000
+	boardingDefaultPrice = 3000
+
+	walkPriceBriciola = 1200
+	walkPricePongo    = 1400
+	walkPriceLuna     = 1500
+	walkPriceArgo     = 1600
+	walkPriceBirba    = 1300
+	visitPriceNina    = 1100
+	boardingPriceLuna = 3500
+	overridePrice     = 2000
 )
 
 const (
@@ -104,9 +106,10 @@ type dog struct {
 }
 
 type service struct {
-	name        string
-	pricing     db.ServicePricing
-	stepMinutes int32
+	name         string
+	pricing      db.ServicePricing
+	stepMinutes  int32
+	defaultCents int64
 }
 
 type price struct {
@@ -158,9 +161,9 @@ var demoDogs = []dog{
 }
 
 var demoServices = []service{
-	serviceWalk:     {name: "Passeggiata", pricing: db.ServicePricingHourly, stepMinutes: walkStepMinutes},
-	serviceVisit:    {name: "Visita a domicilio", pricing: db.ServicePricingUnit, stepMinutes: defaultStepMinutes},
-	serviceBoarding: {name: "Pensione", pricing: db.ServicePricingDaily, stepMinutes: defaultStepMinutes},
+	serviceWalk:     {name: "Passeggiata", pricing: db.ServicePricingHourly, stepMinutes: walkStepMinutes, defaultCents: walkDefaultPrice},
+	serviceVisit:    {name: "Visita a domicilio", pricing: db.ServicePricingUnit, stepMinutes: defaultStepMinutes, defaultCents: visitDefaultPrice},
+	serviceBoarding: {name: "Pensione", pricing: db.ServicePricingDaily, stepMinutes: defaultStepMinutes, defaultCents: boardingDefaultPrice},
 }
 
 var demoPrices = []price{
@@ -169,9 +172,7 @@ var demoPrices = []price{
 	{dog: dogLuna, service: serviceWalk, cents: walkPriceLuna},
 	{dog: dogArgo, service: serviceWalk, cents: walkPriceArgo},
 	{dog: dogBirba, service: serviceWalk, cents: walkPriceBirba},
-	{dog: dogBriciola, service: serviceVisit, cents: visitPriceBriciola},
 	{dog: dogNina, service: serviceVisit, cents: visitPriceNina},
-	{dog: dogPongo, service: serviceBoarding, cents: boardingPricePongo},
 	{dog: dogLuna, service: serviceBoarding, cents: boardingPriceLuna},
 }
 

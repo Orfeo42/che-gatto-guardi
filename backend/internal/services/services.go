@@ -12,11 +12,12 @@ import (
 )
 
 type Handlers struct {
-	queries *db.Queries
+	queries  *db.Queries
+	currency string
 }
 
-func NewHandlers(pool *pgxpool.Pool) *Handlers {
-	return &Handlers{queries: db.New(pool)}
+func NewHandlers(pool *pgxpool.Pool, currency string) *Handlers {
+	return &Handlers{queries: db.New(pool), currency: currency}
 }
 
 func (h *Handlers) ListServices(ctx context.Context, request api.ListServicesRequestObject) (api.ListServicesResponseObject, error) {
@@ -42,10 +43,16 @@ func (h *Handlers) ListServices(ctx context.Context, request api.ListServicesReq
 }
 
 func (h *Handlers) CreateService(ctx context.Context, request api.CreateServiceRequestObject) (api.CreateServiceResponseObject, error) {
+	if request.Body.DefaultPrice.Currency != h.currency {
+		return nil, fmt.Errorf("create service: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+	}
+
 	created, err := h.queries.CreateService(ctx, db.CreateServiceParams{
 		Name:               request.Body.Name,
 		Pricing:            db.ServicePricing(request.Body.Pricing),
 		BillingStepMinutes: int32(request.Body.BillingStepMinutes),
+		DefaultPrice:       request.Body.DefaultPrice.AmountMinor,
+		Currency:           request.Body.DefaultPrice.Currency,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create service: %w", apperr.FromDB(err))
@@ -55,11 +62,17 @@ func (h *Handlers) CreateService(ctx context.Context, request api.CreateServiceR
 }
 
 func (h *Handlers) UpdateService(ctx context.Context, request api.UpdateServiceRequestObject) (api.UpdateServiceResponseObject, error) {
+	if request.Body.DefaultPrice.Currency != h.currency {
+		return nil, fmt.Errorf("update service: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+	}
+
 	updated, err := h.queries.UpdateService(ctx, db.UpdateServiceParams{
 		ID:                 request.ServiceId,
 		Name:               request.Body.Name,
 		Pricing:            db.ServicePricing(request.Body.Pricing),
 		BillingStepMinutes: int32(request.Body.BillingStepMinutes),
+		DefaultPrice:       request.Body.DefaultPrice.AmountMinor,
+		Currency:           request.Body.DefaultPrice.Currency,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update service: %w", apperr.FromDB(err))
@@ -86,5 +99,6 @@ func toService(service db.Service) api.Service {
 		Name:               service.Name,
 		Pricing:            api.ServicePricing(service.Pricing),
 		BillingStepMinutes: int(service.BillingStepMinutes),
+		DefaultPrice:       api.Money{AmountMinor: service.DefaultPrice, Currency: service.Currency},
 	}
 }

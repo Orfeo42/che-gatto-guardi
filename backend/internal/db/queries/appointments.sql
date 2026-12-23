@@ -63,8 +63,8 @@ RETURNING *;
 SELECT name FROM services WHERE id = @id;
 
 -- name: CreateAppointmentDog :exec
-INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price_override, discount, currency)
-VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price_override, @discount, @currency);
+INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, discount, currency)
+VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @discount, @currency);
 
 -- name: DeleteAppointmentDogs :exec
 DELETE FROM appointment_dogs WHERE appointment_id = @appointment_id;

@@ -313,8 +313,8 @@ func (e env) createAppointmentAt(t *testing.T, customerID, addressID uuid.UUID) 
 	t.Helper()
 	serviceID, userID, dogID, appointmentID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 
-	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
-		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "pricing": pricingValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, @pricing, @default_price, @currency)",
+		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "pricing": pricingValue, "default_price": serviceDefaultPrice, "currency": serviceCurrency})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": serviceID}) })
 
 	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",
@@ -329,7 +329,7 @@ func (e env) createAppointmentAt(t *testing.T, customerID, addressID uuid.UUID) 
 		pgx.NamedArgs{"id": appointmentID, "service_id": serviceID, "user_id": userID})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM appointments WHERE id = @id", pgx.NamedArgs{"id": appointmentID}) })
 
-	e.exec(t, "INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, currency) VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @currency)",
-		pgx.NamedArgs{"appointment_id": appointmentID, "customer_id": customerID, "dog_id": dogID, "address_id": addressID, "stop_order": firstStop, "currency": currencyEUR})
+	e.exec(t, "INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, currency) VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @currency)",
+		pgx.NamedArgs{"appointment_id": appointmentID, "customer_id": customerID, "dog_id": dogID, "address_id": addressID, "stop_order": firstStop, "price": serviceDefaultPrice, "price_source": servicePriceSource, "currency": currencyEUR})
 
 }

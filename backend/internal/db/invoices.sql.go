@@ -140,31 +140,6 @@ func (q *Queries) DeleteInvoiceRow(ctx context.Context, arg DeleteInvoiceRowPara
 	return err
 }
 
-const getDogPriceOn = `-- name: GetDogPriceOn :one
-SELECT amount, currency FROM dog_prices
-WHERE dog_id = $1 AND service_id = $2 AND valid_from <= $3
-ORDER BY valid_from DESC
-LIMIT 1
-`
-
-type GetDogPriceOnParams struct {
-	DogID     uuid.UUID
-	ServiceID uuid.UUID
-	OnDate    pgtype.Date
-}
-
-type GetDogPriceOnRow struct {
-	Amount   int64
-	Currency string
-}
-
-func (q *Queries) GetDogPriceOn(ctx context.Context, arg GetDogPriceOnParams) (GetDogPriceOnRow, error) {
-	row := q.db.QueryRow(ctx, getDogPriceOn, arg.DogID, arg.ServiceID, arg.OnDate)
-	var i GetDogPriceOnRow
-	err := row.Scan(&i.Amount, &i.Currency)
-	return i, err
-}
-
 const getInvoice = `-- name: GetInvoice :one
 SELECT id, customer_id, period_from, period_to, subtotal, discount_kind, discount_value, discount_reason, total, currency, status, created_at, sent_at, paid_at FROM invoices WHERE id = $1
 `
@@ -193,7 +168,7 @@ func (q *Queries) GetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error)
 
 const listBillableRows = `-- name: ListBillableRows :many
 SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at, appointments.service_id,
-  appointment_dogs.dog_id, appointment_dogs.price_override, appointment_dogs.discount, appointment_dogs.currency,
+  appointment_dogs.dog_id, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.discount, appointment_dogs.currency,
   services.name AS service_name, services.pricing, services.billing_step_minutes
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
@@ -221,7 +196,8 @@ type ListBillableRowsRow struct {
 	EndAt              pgtype.Timestamptz
 	ServiceID          uuid.UUID
 	DogID              uuid.UUID
-	PriceOverride      pgtype.Int8
+	Price              int64
+	PriceSource        PriceSource
 	Discount           int64
 	Currency           string
 	ServiceName        string
@@ -244,7 +220,8 @@ func (q *Queries) ListBillableRows(ctx context.Context, arg ListBillableRowsPara
 			&i.EndAt,
 			&i.ServiceID,
 			&i.DogID,
-			&i.PriceOverride,
+			&i.Price,
+			&i.PriceSource,
 			&i.Discount,
 			&i.Currency,
 			&i.ServiceName,

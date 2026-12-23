@@ -74,17 +74,23 @@ const dogWithoutPhoto = Dog(
   photoUrl: null,
 );
 const defaultBillingStepMinutes = 15;
+const walkDefaultPriceMinor = 500;
+const boardingDefaultPriceMinor = 3000;
+const firstStopPriceMinor = 1250;
+const secondStopPriceMinor = 2000;
 const walkService = Service(
   id: serviceId,
   name: 'Walk',
   pricing: ServicePricing.hourly,
   billingStepMinutes: defaultBillingStepMinutes,
+  defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
 );
 const boardingService = Service(
   id: 'service-2',
   name: 'Boarding',
   pricing: ServicePricing.daily,
   billingStepMinutes: defaultBillingStepMinutes,
+  defaultPrice: Money(amountMinor: boardingDefaultPriceMinor, currency: 'EUR'),
 );
 const walkPrice = DogPrice(
   id: priceId,
@@ -368,7 +374,8 @@ const firstStop = AppointmentDog(
   customerName: 'Mario Rossi',
   address: defaultAddress,
   stopOrder: 1,
-  priceOverride: null,
+  price: Money(amountMinor: firstStopPriceMinor, currency: 'EUR'),
+  priceSource: PriceSource.list,
   discount: noDiscount,
 );
 const secondStop = AppointmentDog(
@@ -378,10 +385,8 @@ const secondStop = AppointmentDog(
   customerName: 'Mario Rossi',
   address: otherAddress,
   stopOrder: 2,
-  priceOverride: AppointmentDogPriceOverride(
-    amountMinor: 2000,
-    currency: 'EUR',
-  ),
+  price: Money(amountMinor: secondStopPriceMinor, currency: 'EUR'),
+  priceSource: PriceSource.override,
   discount: Money(amountMinor: 300, currency: 'EUR'),
 );
 

@@ -426,6 +426,72 @@ void main() {
       expect(viewModel.dogs[0].discountText, '');
     });
 
+    test('a default price does not fill the custom price', () async {
+      appointments.appointments = [
+        buildAppointment(
+          id: 'existing',
+          startAt: startAt,
+          dogs: [firstStop.copyWith(priceSource: PriceSource.default2)],
+        ),
+      ];
+      final viewModel = editing('existing');
+
+      await viewModel.load();
+
+      expect(viewModel.dogs.single.priceOverrideText, '');
+      expect(viewModel.buildInput().dogs.single.priceOverride, isNull);
+      expect(viewModel.savedPrice(dogId), firstStop.price);
+    });
+
+    test('a saved price is kept only for list and default sources', () async {
+      final viewModel = editing('existing');
+
+      await viewModel.load();
+
+      expect(viewModel.savedPrice(dogId), firstStop.price);
+      expect(viewModel.savedPrice(secondStop.dogId), isNull);
+    });
+
+    test('changing the service clears loaded custom prices', () async {
+      final viewModel = editing('existing');
+      await viewModel.load();
+
+      viewModel.setService(boardingService.id);
+
+      expect(viewModel.dogs[1].priceOverrideText, '');
+      expect(viewModel.dogs[1].priceOverrideRevision, 1);
+      expect(viewModel.buildInput().dogs[1].priceOverride, isNull);
+      expect(viewModel.savedPrice(dogId), isNull);
+    });
+
+    test('selecting the same service keeps the loaded price', () async {
+      final viewModel = editing('existing');
+      await viewModel.load();
+
+      viewModel.setService(serviceId);
+
+      expect(viewModel.dogs[1].priceOverrideText, '20.00');
+    });
+
+    test('changing the service keeps typed custom prices', () async {
+      final viewModel = editing('existing');
+      await viewModel.load();
+      viewModel
+        ..setPriceOverrideText(0, _priceText)
+        ..setPriceOverrideText(1, _priceText);
+
+      viewModel.setService(boardingService.id);
+
+      expect(
+        [for (final dog in viewModel.dogs) dog.priceOverrideText],
+        [_priceText, _priceText],
+      );
+      expect(
+        viewModel.buildInput().dogs[1].priceOverride?.amountMinor,
+        _priceMinor,
+      );
+    });
+
     test(
       'an unchanged edit resends the saved address ids, never new_address',
       () async {
@@ -441,7 +507,7 @@ void main() {
         expect([for (final dog in dogs) dog.newAddress], [null, null]);
         expect(
           dogs[1].priceOverride?.amountMinor,
-          secondStop.priceOverride!.amountMinor,
+          secondStop.price.amountMinor,
         );
         expect(dogs[1].discount?.amountMinor, secondStop.discount.amountMinor);
         expect(appointments.created, isEmpty);

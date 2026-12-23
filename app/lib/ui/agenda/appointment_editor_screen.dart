@@ -26,6 +26,7 @@ import 'dog_picker_dialog.dart';
 const int _defaultStartHour = 9;
 const String _newAddressKey = 'new-address';
 const String _chosenAddressKey = 'chosen-address';
+const int _helperMaxLines = 3;
 
 class AppointmentEditorScreen extends StatefulWidget {
   const AppointmentEditorScreen({
@@ -366,6 +367,13 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     final dog = _viewModel.dogs[index];
     final newAddress = dog.newAddress;
     final selected = newAddress != null ? _chosenAddressKey : dog.addressId;
+    final saved = _viewModel.savedPrice(dog.dogId);
+    final pricing = _viewModel.service?.pricing;
+    final priceHelper = saved == null || pricing == null
+        ? l10n.appointmentPriceLookupHelper
+        : l10n.appointmentSavedPriceHelper(
+            l10n.pricePerUnit(pricing.name, formatMoney(locale, saved)),
+          );
     return Card(
       key: ValueKey(dog.dogId),
       child: Padding(
@@ -431,6 +439,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
             ),
             const SizedBox(height: gap),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: _amountField(
@@ -438,6 +447,10 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                     l10n.appointmentPriceOverrideField(widget.currency),
                     (text) => _viewModel.setPriceOverrideText(index, text),
                     l10n,
+                    key: ValueKey(
+                      'price-${dog.dogId}-${dog.priceOverrideRevision}',
+                    ),
+                    helper: dog.priceOverrideText.isEmpty ? priceHelper : null,
                   ),
                 ),
                 const SizedBox(width: gap),
@@ -461,12 +474,19 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     String initial,
     String label,
     ValueChanged<String> onChanged,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    Key? key,
+    String? helper,
+  }) {
     return TextFormField(
+      key: key,
       initialValue: initial,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helper,
+        helperMaxLines: _helperMaxLines,
+      ),
       onChanged: onChanged,
       validator: (value) {
         final text = (value ?? '').trim();

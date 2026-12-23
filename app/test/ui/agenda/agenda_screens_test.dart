@@ -19,6 +19,7 @@ const _pastDays = 3;
 const _dogLabel = 'Rex (Mario Rossi)';
 const _secondDogLabel = 'Luna (Mario Rossi)';
 const _secondStopOrder = 2;
+const _thirdStopOrder = 3;
 const _noonRange = '12:00–13:00';
 
 class _Texts {
@@ -52,6 +53,12 @@ class _Texts {
     required this.alreadyAdded,
     required this.startDate,
     required this.endDate,
+    required this.boarding,
+    required this.listLine,
+    required this.customLine,
+    required this.defaultLine,
+    required this.lookupHelper,
+    required this.savedHelper,
   });
 
   final String locale;
@@ -83,6 +90,12 @@ class _Texts {
   final String alreadyAdded;
   final String startDate;
   final String endDate;
+  final String boarding;
+  final String listLine;
+  final String customLine;
+  final String defaultLine;
+  final String lookupHelper;
+  final String savedHelper;
 }
 
 const _english = _Texts(
@@ -115,6 +128,12 @@ const _english = _Texts(
   alreadyAdded: 'Already added',
   startDate: 'Start date',
   endDate: 'End date',
+  boarding: 'Boarding',
+  listLine: 'Price: €12.50 / hour · Price list',
+  customLine: 'Price: €20.00 / hour · Fixed price',
+  defaultLine: 'Price: €5.00 / hour · Service price',
+  lookupHelper: "Empty: the dog's price or the service default is used",
+  savedHelper: 'Saved price: €12.50 / hour',
 );
 
 const _italian = _Texts(
@@ -147,6 +166,13 @@ const _italian = _Texts(
   alreadyAdded: 'Già aggiunto',
   startDate: 'Data inizio',
   endDate: 'Data fine',
+  boarding: 'Boarding',
+  listLine: 'Prezzo: 12,50\u00a0€ / ora · Listino',
+  customLine: 'Prezzo: 20,00\u00a0€ / ora · Prezzo fisso',
+  defaultLine: 'Prezzo: 5,00\u00a0€ / ora · Prezzo del servizio',
+  lookupHelper:
+      'Vuoto: si usa il prezzo del cane o quello predefinito del servizio',
+  savedHelper: 'Prezzo salvato: 12,50\u00a0€ / ora',
 );
 
 class _Variant {
@@ -449,6 +475,64 @@ void main() {
         expect(input.dogs[1].stopOrder, _secondStopOrder);
         expect(find.text(texts.editTitle), findsNothing);
         expect(find.text(texts.openRoute), findsOneWidget);
+      });
+
+      testWidgets('detail shows each saved price with unit and source', (
+        tester,
+      ) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: [
+                firstStop,
+                secondStop,
+                firstStop.copyWith(
+                  dogId: 'dog-3',
+                  dogName: 'Fido',
+                  stopOrder: _thirdStopOrder,
+                  price: walkService.defaultPrice,
+                  priceSource: PriceSource.default2,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        expect(find.text(texts.listLine), findsOneWidget);
+        expect(find.text(texts.customLine), findsOneWidget);
+        expect(find.text(texts.defaultLine), findsOneWidget);
+      });
+
+      testWidgets('the editor explains an empty custom price', (tester) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            buildAppointment(
+              startAt: _noonOf(today),
+              dogs: const [firstStop, secondStop],
+            ),
+          ],
+        );
+        await _tap(tester, find.text('$_noonRange · Walk'));
+
+        await _tap(tester, find.byTooltip(texts.edit));
+
+        expect(find.text(texts.savedHelper), findsOneWidget);
+        expect(find.text(texts.lookupHelper), findsNothing);
+        expect(find.text('20.00'), findsOneWidget);
+
+        await _tap(tester, find.text('Walk').last);
+        await _tap(tester, find.text(texts.boarding).last);
+
+        expect(find.text('20.00'), findsNothing);
+        expect(find.text(texts.savedHelper), findsNothing);
+        expect(find.text(texts.lookupHelper), findsNWidgets(2));
       });
 
       testWidgets('the editor labels the amounts with the served currency', (

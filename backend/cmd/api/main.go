@@ -183,10 +183,10 @@ func run(ctx context.Context) error {
 		Users:        users.NewHandlers(queries),
 		Settings:     settings.NewHandlers(cfg.DefaultCurrency()),
 		Customers:    customers.NewHandlers(pool),
-		Services:     services.NewHandlers(pool),
+		Services:     services.NewHandlers(pool, cfg.DefaultCurrency()),
 		Prices:       prices.NewHandlers(pool, cfg.DefaultCurrency()),
 		Dogs:         dogs.NewHandlers(pool, storage.NewS3(cfg.S3())),
-		Appointments: appointments.NewHandlers(pool, calendar.Noop{}, cfg.DefaultCurrency()),
+		Appointments: appointments.NewHandlers(pool, calendar.Noop{}, cfg.DefaultCurrency(), cfg.TimeZone()),
 		Invoices:     invoices.NewHandlers(pool, cfg.DefaultCurrency(), cfg.TimeZone()),
 	}
 	apiServer.Handler, err = server.New(domain, local, cfg.WebOrigin())

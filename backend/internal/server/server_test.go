@@ -323,19 +323,19 @@ func TestServerRejectsInvalidInputBeforeHandlers(t *testing.T) {
 	})
 
 	t.Run("billing step below the minimum", func(t *testing.T) {
-		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","billing_step_minutes":0}`)
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","default_price":{"amount_minor":500,"currency":"EUR"},"billing_step_minutes":0}`)
 	})
 
 	t.Run("billing step missing", func(t *testing.T) {
-		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly"}`)
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","default_price":{"amount_minor":500,"currency":"EUR"}}`)
 	})
 
 	t.Run("billing step missing on update", func(t *testing.T) {
-		assertRejected(t, http.MethodPut, servicesPath+"/"+uuid.NewString(), `{"name":"Walk","pricing":"hourly"}`)
+		assertRejected(t, http.MethodPut, servicesPath+"/"+uuid.NewString(), `{"name":"Walk","pricing":"hourly","default_price":{"amount_minor":500,"currency":"EUR"}}`)
 	})
 
 	t.Run("billing step above the maximum", func(t *testing.T) {
-		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","billing_step_minutes":1441}`)
+		assertRejected(t, http.MethodPost, servicesPath, `{"name":"Walk","pricing":"hourly","default_price":{"amount_minor":500,"currency":"EUR"},"billing_step_minutes":1441}`)
 	})
 
 	t.Run("offset above int32", func(t *testing.T) {
@@ -1063,9 +1063,9 @@ func TestServerWritesReasonCodes(t *testing.T) {
 	})
 
 	t.Run("reason survives wrapping", func(t *testing.T) {
-		wrapped := fmt.Errorf("generate invoice: %w", apperr.With(apperr.ReasonPriceMissing, apperr.ErrInvalid))
+		wrapped := fmt.Errorf("generate invoice: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 
-		assertCode(t, wrapped, http.StatusUnprocessableEntity, "price_missing")
+		assertCode(t, wrapped, http.StatusUnprocessableEntity, "currency_mismatch")
 	})
 
 	t.Run("unclassified error is internal", func(t *testing.T) {

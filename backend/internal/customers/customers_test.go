@@ -34,9 +34,13 @@ const (
 	plainName    = "100x"
 	dogName      = "Rex"
 	pricingValue = "hourly"
-	roleValue    = "sitter"
-	currencyEUR  = "EUR"
-	firstStop    = 1
+
+	serviceDefaultPrice = 500
+	serviceCurrency     = "EUR"
+	servicePriceSource  = "default"
+	roleValue           = "sitter"
+	currencyEUR         = "EUR"
+	firstStop           = 1
 )
 
 type env struct {

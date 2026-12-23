@@ -143,7 +143,7 @@ abstract class ServicesClient {
 
   /// Create a service
   ///
-  /// Error codes: 409 already_exists; 422 invalid.
+  /// Error codes: 409 already_exists; 422 currency_mismatch, invalid.
   @POST('/services')
   @Headers({'Content-Type': 'application/json'})
   Future<Service> createService({
@@ -211,7 +211,7 @@ abstract class ServicesClient {
 
   /// Update a service
   ///
-  /// Error codes: 404 not_found; 409 already_exists; 422 invalid.
+  /// Error codes: 404 not_found; 409 already_exists; 422 currency_mismatch, invalid.
   @PUT('/services/{service_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Service> updateService({

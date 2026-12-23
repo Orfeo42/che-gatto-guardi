@@ -15,6 +15,7 @@ import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
+import '../core/price_source_label.dart';
 import '../core/page_body.dart';
 import '../services/pricing_info_icon.dart';
 import 'invoice_detail_view_model.dart';
@@ -304,10 +305,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               PricingInfoIcon(pricing: row.pricing),
             ],
           ),
-          Text(switch (row.priceSource) {
-            PriceSource.override => l10n.invoicePriceSourceOverride,
-            PriceSource.list => l10n.invoicePriceSourceList,
-          }),
+          Text(row.priceSource.label(l10n)),
           if (discount != null && discount.amountMinor > 0)
             Text(
               l10n.appointmentDiscountLine(

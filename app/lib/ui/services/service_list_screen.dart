@@ -10,6 +10,7 @@ import '../core/confirm_dialog.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/load_status.dart';
+import '../core/money.dart';
 import '../core/page_body.dart';
 import 'pricing_info_icon.dart';
 import 'service_form_dialog.dart';
@@ -17,9 +18,14 @@ import 'service_list_view_model.dart';
 import 'service_pricing_label.dart';
 
 class ServiceListScreen extends StatefulWidget {
-  const ServiceListScreen({super.key, required this.repository});
+  const ServiceListScreen({
+    super.key,
+    required this.repository,
+    required this.currency,
+  });
 
   final ServiceRepository repository;
+  final String currency;
 
   @override
   State<ServiceListScreen> createState() => _ServiceListScreenState();
@@ -43,7 +49,11 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
   }
 
   Future<void> _save(Service? service) async {
-    final input = await showServiceForm(context, service: service);
+    final input = await showServiceForm(
+      context,
+      currency: widget.currency,
+      service: service,
+    );
     if (input == null) {
       return;
     }
@@ -86,6 +96,7 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final locale = Localizations.localeOf(context).toString();
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) => switch (_viewModel.status) {
@@ -112,6 +123,12 @@ class _ServiceListScreenState extends State<ServiceListScreen> {
                     PricingInfoIcon(
                       pricing: service.pricing,
                       stepMinutes: service.billingStepMinutes,
+                    ),
+                    Text(
+                      l10n.pricePerUnit(
+                        service.pricing.name,
+                        formatMoney(locale, service.defaultPrice),
+                      ),
                     ),
                   ],
                 ),

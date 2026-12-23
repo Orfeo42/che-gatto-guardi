@@ -4,10 +4,12 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'price_source.g.dart';
 
+/// Where a price comes from. override: set by hand on the appointment. list: the price of the dog for the service, valid on the service date. default: the default price of the service.
 @JsonEnum(alwaysCreate: true, valueField: 'value')
 enum PriceSource {
   override("override"),
-  list("list");
+  list("list"),
+  default2("default");
 
   const PriceSource(this.value);
 

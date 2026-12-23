@@ -62,6 +62,29 @@
   "priceAmount": "Importo ({currency})",
   "priceValidFrom": "Valido dal",
   "priceFrom": "dal {date}",
+  "pricesExceptionHint": "Il prezzo di un cane è un'eccezione al prezzo predefinito del servizio",
+  "serviceDefaultPrice": "{pricing, select, hourly{Prezzo predefinito all'ora ({currency})} daily{Prezzo predefinito al giorno ({currency})} other{Prezzo predefinito per appuntamento ({currency})}}",
+  "@serviceDefaultPrice": {
+    "placeholders": {
+      "pricing": {
+        "type": "String"
+      },
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "pricePerUnit": "{pricing, select, hourly{{price} / ora} daily{{price} / giorno} other{{price} / appuntamento}}",
+  "@pricePerUnit": {
+    "placeholders": {
+      "pricing": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
   "servicesEmpty": "Nessun servizio",
   "priceNoServices": "Nessun servizio: crea prima un servizio nella sezione Servizi",
   "serviceNew": "Nuovo servizio",
@@ -154,7 +177,16 @@
   "errorNoDogs": "Aggiungi almeno un cane",
   "errorAddressRequired": "Scegli un indirizzo per ogni cane",
   "appointmentDogLabel": "{dog} ({customer})",
-  "appointmentPriceOverrideLine": "Prezzo: {amount}",
+  "appointmentPriceLine": "Prezzo: {amount}",
+  "appointmentPriceLookupHelper": "Vuoto: si usa il prezzo del cane o quello predefinito del servizio",
+  "appointmentSavedPriceHelper": "Prezzo salvato: {price}",
+  "@appointmentSavedPriceHelper": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
   "appointmentDiscountLine": "Sconto: {amount}",
   "appointmentPriceOverrideField": "Prezzo fisso ({currency})",
   "appointmentDiscountField": "Sconto ({currency})",
@@ -169,7 +201,7 @@
       }
     }
   },
-  "@appointmentPriceOverrideLine": {
+  "@appointmentPriceLine": {
     "placeholders": {
       "amount": {
         "type": "String"
@@ -256,8 +288,9 @@
       }
     }
   },
-  "invoicePriceSourceOverride": "Prezzo fisso",
-  "invoicePriceSourceList": "Listino",
+  "priceSourceOverride": "Prezzo fisso",
+  "priceSourceList": "Listino",
+  "priceSourceDefault": "Prezzo del servizio",
   "invoiceSubtotal": "Subtotale",
   "invoiceDiscount": "Sconto",
   "invoiceDiscountPercentLine": "Sconto ({percent})",
@@ -311,7 +344,6 @@
   "problemInvalid": "Questa modifica non è consentita",
   "problemInvalidPeriod": "La data di fine è prima della data di inizio",
   "problemNothingToBill": "Nessun appuntamento completato da fatturare nel periodo",
-  "problemPriceMissing": "Manca il prezzo del cane per questo servizio in quella data",
   "problemCurrencyMismatch": "La valuta non corrisponde a quella richiesta",
   "problemDiscountExceedsAmount": "Lo sconto supera l'importo a cui si applica",
   "problemDiscountReasonWithoutDiscount": "È indicato un motivo ma non c'è nessuno sconto",

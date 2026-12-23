@@ -46,6 +46,7 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                     ),
                     Destination.services => ServiceListScreen(
                       repository: repositories.services,
+                      currency: shellViewModel.currency,
                     ),
                     Destination.invoices => InvoiceListScreen(
                       invoices: repositories.invoices,

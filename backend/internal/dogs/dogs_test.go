@@ -31,6 +31,10 @@ import (
 )
 
 const (
+	serviceDefaultPrice = 500
+	serviceCurrency     = "EUR"
+	servicePriceSource  = "default"
+
 	namePrefix     = "test-dog"
 	dogName        = "Rex"
 	otherName      = "Luna"
@@ -351,8 +355,8 @@ func TestDeleteDogReferencedByAppointment(t *testing.T) {
 
 	e.exec(t, "INSERT INTO customer_addresses (id, customer_id, label, street, city, zip, is_default) VALUES (@id, @customer_id, @label, @street, @city, @zip, true)",
 		pgx.NamedArgs{"id": addressID, "customer_id": customerID, "label": "Home", "street": "Via Roma 1", "city": "Milano", "zip": "20100"})
-	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
-		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "pricing": pricingValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, @pricing, @default_price, @currency)",
+		pgx.NamedArgs{"id": serviceID, "name": "service-" + serviceID.String(), "pricing": pricingValue, "default_price": serviceDefaultPrice, "currency": serviceCurrency})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": serviceID}) })
 	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",
 		pgx.NamedArgs{"id": userID, "subject": "subject-" + userID.String(), "name": namePrefix, "email": emailValue, "role": roleValue})
@@ -360,8 +364,8 @@ func TestDeleteDogReferencedByAppointment(t *testing.T) {
 	e.exec(t, "INSERT INTO appointments (id, start_at, end_at, service_id, user_id) VALUES (@id, now(), now() + interval '1 hour', @service_id, @user_id)",
 		pgx.NamedArgs{"id": appointmentID, "service_id": serviceID, "user_id": userID})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM appointments WHERE id = @id", pgx.NamedArgs{"id": appointmentID}) })
-	e.exec(t, "INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, currency) VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @currency)",
-		pgx.NamedArgs{"appointment_id": appointmentID, "customer_id": customerID, "dog_id": dog.Id, "address_id": addressID, "stop_order": firstStop, "currency": currencyEUR})
+	e.exec(t, "INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, currency) VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @currency)",
+		pgx.NamedArgs{"appointment_id": appointmentID, "customer_id": customerID, "dog_id": dog.Id, "address_id": addressID, "stop_order": firstStop, "price": serviceDefaultPrice, "price_source": servicePriceSource, "currency": currencyEUR})
 
 	_, err := e.handlers.DeleteDog(t.Context(), api.DeleteDogRequestObject{DogId: dog.Id})
 

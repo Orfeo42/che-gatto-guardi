@@ -40,14 +40,11 @@ class AppointmentDetailViewModel extends ChangeNotifier
 
   bool get started => !DateTime.now().isBefore(_appointment!.startAt);
 
-  String get serviceName {
-    for (final service in _serviceList) {
-      if (service.id == _appointment!.serviceId) {
-        return service.name;
-      }
-    }
-    return _appointment!.serviceId;
-  }
+  Service? get service => _serviceList
+      .where((service) => service.id == _appointment!.serviceId)
+      .firstOrNull;
+
+  String get serviceName => service?.name ?? _appointment!.serviceId;
 
   String get userName {
     for (final user in _userList) {

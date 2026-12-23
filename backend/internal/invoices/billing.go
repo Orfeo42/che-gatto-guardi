@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 )
@@ -66,10 +64,4 @@ func discountAmount(kind db.NullDiscountKind, value, subtotal int64) (int64, err
 	}
 
 	return value, nil
-}
-
-func localDate(instant time.Time, location *time.Location) pgtype.Date {
-	local := instant.In(location)
-
-	return pgtype.Date{Time: time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
 }

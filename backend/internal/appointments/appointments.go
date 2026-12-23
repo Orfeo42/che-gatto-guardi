@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,10 +34,11 @@ type Handlers struct {
 	queries  *db.Queries
 	sync     calendar.Sync
 	currency string
+	location *time.Location
 }
 
-func NewHandlers(pool *pgxpool.Pool, sync calendar.Sync, currency string) *Handlers {
-	return &Handlers{pool: pool, queries: db.New(pool), sync: sync, currency: currency}
+func NewHandlers(pool *pgxpool.Pool, sync calendar.Sync, currency string, location *time.Location) *Handlers {
+	return &Handlers{pool: pool, queries: db.New(pool), sync: sync, currency: currency, location: location}
 }
 
 func (h *Handlers) ListAppointments(ctx context.Context, request api.ListAppointmentsRequestObject) (api.ListAppointmentsResponseObject, error) {
@@ -118,7 +120,7 @@ func (h *Handlers) CreateAppointment(ctx context.Context, request api.CreateAppo
 		return nil, fmt.Errorf("create appointment: %w", mapWriteError(err))
 	}
 
-	if err = h.insertDogs(ctx, tx, row.ID, body.Dogs); err != nil {
+	if err = h.insertDogs(ctx, tx, row, body.Dogs, nil); err != nil {
 		return nil, err
 	}
 
@@ -161,6 +163,23 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := db.New(tx)
 
+	locked, err := queries.LockAppointment(ctx, request.AppointmentId)
+	if err != nil {
+		return nil, fmt.Errorf("lock appointment: %w", apperr.FromDB(err))
+	}
+	saved, err := queries.ListAppointmentDogs(ctx, []uuid.UUID{locked.ID})
+	if err != nil {
+		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
+	}
+	kept := make(map[uuid.UUID]Price, len(saved))
+	if locked.ServiceID == body.ServiceId {
+		for _, dog := range saved {
+			if dog.AppointmentDog.PriceSource != db.PriceSourceOverride {
+				kept[dog.AppointmentDog.DogID] = Price{Amount: dog.AppointmentDog.Price, Source: dog.AppointmentDog.PriceSource}
+			}
+		}
+	}
+
 	row, err := queries.UpdateScheduledAppointment(ctx, db.UpdateScheduledAppointmentParams{
 		ID:        request.AppointmentId,
 		StartAt:   pgtype.Timestamptz{Time: body.StartAt, Valid: true},
@@ -178,7 +197,7 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 	if err = queries.DeleteAppointmentDogs(ctx, row.ID); err != nil {
 		return nil, fmt.Errorf("delete appointment dogs: %w", apperr.FromDB(err))
 	}
-	if err = h.insertDogs(ctx, tx, row.ID, body.Dogs); err != nil {
+	if err = h.insertDogs(ctx, tx, row, body.Dogs, kept); err != nil {
 		return nil, err
 	}
 
@@ -361,8 +380,30 @@ func (h *Handlers) validateDogs(inputs []api.AppointmentDogInput) error {
 	return nil
 }
 
-func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointmentID uuid.UUID, inputs []api.AppointmentDogInput) error {
+func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.Appointment, inputs []api.AppointmentDogInput, kept map[uuid.UUID]Price) error {
 	queries := db.New(tx)
+	dogIDs := make([]uuid.UUID, 0, len(inputs))
+	fixed := make(map[uuid.UUID]Price, len(inputs))
+	for _, input := range inputs {
+		dogIDs = append(dogIDs, input.DogId)
+		if input.PriceOverride != nil {
+			fixed[input.DogId] = Price{Amount: input.PriceOverride.AmountMinor, Source: db.PriceSourceOverride}
+		} else if price, ok := kept[input.DogId]; ok {
+			fixed[input.DogId] = price
+		}
+	}
+	prices, err := ResolvePrices(ctx, queries, PriceRequest{
+		ServiceID: appointment.ServiceID,
+		StartAt:   appointment.StartAt.Time,
+		Location:  h.location,
+		Currency:  h.currency,
+		DogIDs:    dogIDs,
+		Fixed:     fixed,
+	})
+	if err != nil {
+		return err
+	}
+
 	for _, input := range inputs {
 		dog, err := queries.GetDog(ctx, input.DogId)
 		if err != nil {
@@ -398,18 +439,15 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointmentID uuid
 		if input.Discount != nil {
 			discount = input.Discount.AmountMinor
 		}
-		var priceOverride pgtype.Int8
-		if input.PriceOverride != nil {
-			priceOverride = pgtype.Int8{Int64: input.PriceOverride.AmountMinor, Valid: true}
-		}
 
 		if err = queries.CreateAppointmentDog(ctx, db.CreateAppointmentDogParams{
-			AppointmentID: appointmentID,
+			AppointmentID: appointment.ID,
 			CustomerID:    dog.CustomerID,
 			DogID:         dog.ID,
 			AddressID:     address.ID,
 			StopOrder:     int32(input.StopOrder),
-			PriceOverride: priceOverride,
+			Price:         prices[input.DogId].Amount,
+			PriceSource:   prices[input.DogId].Source,
 			Discount:      discount,
 			Currency:      h.currency,
 		}); err != nil {
@@ -510,9 +548,8 @@ func toAppointment(row db.Appointment, dogs []db.ListAppointmentDogsRow) api.App
 			Address:      customers.ToAddress(dog.CustomerAddress),
 			StopOrder:    int(dog.AppointmentDog.StopOrder),
 			Discount:     api.Money{AmountMinor: dog.AppointmentDog.Discount, Currency: dog.AppointmentDog.Currency},
-		}
-		if dog.AppointmentDog.PriceOverride.Valid {
-			item.PriceOverride = &api.Money{AmountMinor: dog.AppointmentDog.PriceOverride.Int64, Currency: dog.AppointmentDog.Currency}
+			Price:        api.Money{AmountMinor: dog.AppointmentDog.Price, Currency: dog.AppointmentDog.Currency},
+			PriceSource:  api.PriceSource(dog.AppointmentDog.PriceSource),
 		}
 		items = append(items, item)
 		addresses = append(addresses, formatAddress(dog.CustomerAddress))

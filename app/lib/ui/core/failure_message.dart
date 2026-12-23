@@ -25,7 +25,6 @@ extension ProblemCodeMessage on ProblemCode {
     ProblemCode.invalid => l10n.problemInvalid,
     ProblemCode.invalidPeriod => l10n.problemInvalidPeriod,
     ProblemCode.nothingToBill => l10n.problemNothingToBill,
-    ProblemCode.priceMissing => l10n.problemPriceMissing,
     ProblemCode.currencyMismatch => l10n.problemCurrencyMismatch,
     ProblemCode.discountExceedsAmount => l10n.problemDiscountExceedsAmount,
     ProblemCode.discountReasonWithoutDiscount =>

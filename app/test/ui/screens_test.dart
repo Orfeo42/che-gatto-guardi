@@ -33,6 +33,9 @@ class _Texts {
     required this.dogs,
     required this.prices,
     required this.price,
+    required this.walkDefault,
+    required this.boardingDefault,
+    required this.priceHint,
     required this.delete,
     required this.conflict,
     required this.defaultAddressInUse,
@@ -50,6 +53,9 @@ class _Texts {
   final String dogs;
   final String prices;
   final String price;
+  final String walkDefault;
+  final String boardingDefault;
+  final String priceHint;
   final String delete;
   final String conflict;
   final String defaultAddressInUse;
@@ -68,6 +74,9 @@ const _english = _Texts(
   dogs: 'Dogs',
   prices: 'Prices',
   price: '12.50',
+  walkDefault: '€5.00 / hour',
+  boardingDefault: '€30.00 / day',
+  priceHint: 'A dog price is an exception to the default price of the service',
   delete: 'Delete',
   conflict: 'This conflicts with existing data: the name is already taken or the item is still in use',
   defaultAddressInUse: 'The default address cannot be deleted while the customer has other addresses',
@@ -86,6 +95,10 @@ const _italian = _Texts(
   dogs: 'Cani',
   prices: 'Prezzi',
   price: '12,50',
+  walkDefault: '5,00\u00a0€ / ora',
+  boardingDefault: '30,00\u00a0€ / giorno',
+  priceHint:
+      "Il prezzo di un cane è un'eccezione al prezzo predefinito del servizio",
   delete: 'Elimina',
   conflict: "Conflitto con i dati esistenti: il nome è già in uso o l'elemento è ancora utilizzato",
   defaultAddressInUse: "L'indirizzo predefinito non può essere eliminato finché il cliente ha altri indirizzi",
@@ -174,6 +187,7 @@ void main() {
         final photo = tester.widget<Image>(find.byType(Image));
         expect((photo.image as NetworkImage).url, photoUrl);
         expect(find.text(texts.prices), findsOneWidget);
+        expect(find.text(texts.priceHint), findsOneWidget);
         expect(find.textContaining(texts.price), findsOneWidget);
         expect(find.textContaining('Walk'), findsNWidgets(2));
       });
@@ -184,6 +198,8 @@ void main() {
 
         expect(find.text('Walk'), findsOneWidget);
         expect(find.text(texts.pricingHourly), findsOneWidget);
+        expect(find.text(texts.walkDefault), findsOneWidget);
+        expect(find.text(texts.boardingDefault), findsOneWidget);
         expect(find.text('Boarding'), findsOneWidget);
       });
 

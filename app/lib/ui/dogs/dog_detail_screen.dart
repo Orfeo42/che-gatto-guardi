@@ -121,9 +121,7 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).photoReadError),
-          ),
+          SnackBar(content: Text(AppLocalizations.of(context).photoReadError)),
         );
       }
       return;
@@ -234,6 +232,7 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
         ),
         const SizedBox(height: sectionGap),
         SectionHeader(title: l10n.pricesSection, onAdd: _addPrice),
+        Text(l10n.pricesExceptionHint),
         if (_viewModel.prices.isEmpty) Text(l10n.pricesEmpty),
         for (final price in _viewModel.prices)
           ListTile(

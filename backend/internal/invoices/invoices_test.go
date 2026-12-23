@@ -17,6 +17,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/calendar"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
 )
 
@@ -61,6 +62,7 @@ const (
 	noonNinthMarch = "2026-03-09 12:00"
 	morningTenth   = "2026-03-10 09:00"
 
+	defaultPrice  int64 = 900
 	amountPrice   int64 = 1000
 	perUnitPrice  int64 = 5000
 	dailyPrice    int64 = 4000
@@ -135,8 +137,8 @@ func day(t *testing.T, value string) openapi_types.Date {
 func (e env) newService(t *testing.T, pricing string, step int) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO services (id, name, pricing, billing_step_minutes) VALUES (@id, @name, @pricing, @step)",
-		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricing, "step": step})
+	e.exec(t, "INSERT INTO services (id, name, pricing, billing_step_minutes, default_price, currency) VALUES (@id, @name, @pricing, @step, @default_price, @currency)",
+		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricing, "step": step, "default_price": defaultPrice, "currency": currencyEUR})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": id}) })
 
 	return id
@@ -208,12 +210,29 @@ func (e env) insert(t *testing.T, input appointment) uuid.UUID {
 		CASE WHEN @status = 'done' THEN now() END, CASE WHEN @status = 'done' THEN @user_id::uuid END)`,
 		pgx.NamedArgs{"id": id, "start_at": e.at(t, input.start), "end_at": e.at(t, input.end), "service_id": input.serviceID, "user_id": e.userID, "status": input.status})
 	customerIDs := make([]uuid.UUID, 0, len(input.lines))
+	dogIDs := make([]uuid.UUID, 0, len(input.lines))
+	fixed := make(map[uuid.UUID]appointments.Price, len(input.lines))
+	for _, l := range input.lines {
+		dogIDs = append(dogIDs, l.dog.dogID)
+		if l.override != nil {
+			fixed[l.dog.dogID] = appointments.Price{Amount: *l.override, Source: db.PriceSourceOverride}
+		}
+	}
+	prices, err := appointments.ResolvePrices(t.Context(), db.New(e.pool), appointments.PriceRequest{
+		ServiceID: input.serviceID,
+		StartAt:   e.at(t, input.start),
+		Location:  e.location,
+		Currency:  currencyEUR,
+		DogIDs:    dogIDs,
+		Fixed:     fixed,
+	})
+	require.NoError(t, err)
 	for index, l := range input.lines {
 		customerIDs = append(customerIDs, l.dog.customerID)
-		e.exec(t, `INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price_override, discount, currency)
-			VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price_override, @discount, @currency)`,
+		e.exec(t, `INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, discount, currency)
+			VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @discount, @currency)`,
 			pgx.NamedArgs{"appointment_id": id, "customer_id": l.dog.customerID, "dog_id": l.dog.dogID, "address_id": l.dog.addressID,
-				"stop_order": index + 1, "price_override": l.override, "discount": l.discount, "currency": l.currency})
+				"stop_order": index + 1, "price": prices[l.dog.dogID].Amount, "price_source": prices[l.dog.dogID].Source, "discount": l.discount, "currency": l.currency})
 	}
 	t.Cleanup(func() {
 		e.exec(t, "DELETE FROM invoices WHERE customer_id = ANY(@customer_ids::uuid[])", pgx.NamedArgs{"customer_ids": customerIDs})
@@ -550,34 +569,40 @@ func TestGeneratePrice(t *testing.T) {
 		e.setPrice(t, d, service, newPrice, currencyEUR, tenthMarch)
 		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
 
-		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
-		require.ErrorIs(t, err, apperr.ErrInvalid)
-		require.Equal(t, apperr.ReasonPriceMissing, apperr.ReasonOf(err))
+		require.Len(t, invoice.Rows, 1)
+		assert.Equal(t, eur(defaultPrice), invoice.Rows[0].UnitPrice)
+		assert.Equal(t, api.Default, invoice.Rows[0].PriceSource)
 	})
 
-	t.Run("a missing price is 422 and creates nothing", func(t *testing.T) {
+	t.Run("a dog without its own price is billed at the saved default price", func(t *testing.T) {
 		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
-		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
 
-		require.ErrorIs(t, err, apperr.ErrInvalid)
-		require.Equal(t, apperr.ReasonPriceMissing, apperr.ReasonOf(err))
-		assert.Equal(t, 0, e.countInvoices(t, d.customerID))
+		require.Len(t, invoice.Rows, 1)
+		assert.Equal(t, eur(defaultPrice), invoice.Rows[0].Amount)
+		assert.Equal(t, api.Default, invoice.Rows[0].PriceSource)
 	})
 
-	t.Run("a list price in another currency is 422", func(t *testing.T) {
+	t.Run("later price changes leave the saved price and the invoice unchanged", func(t *testing.T) {
 		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
-		e.setPrice(t, d, service, perUnitPrice, currencyUSD, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
+		e.exec(t, "UPDATE services SET default_price = @price WHERE id = @id", pgx.NamedArgs{"id": service, "price": newPrice})
+		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 
-		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		e.exec(t, "UPDATE services SET default_price = @price WHERE id = @id", pgx.NamedArgs{"id": service, "price": perUnitPrice})
+		again, err := e.get(t, invoice.Id)
 
-		require.ErrorIs(t, err, apperr.ErrInvalid)
-		require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
+		require.NoError(t, err)
+		require.Len(t, again.Rows, 1)
+		assert.Equal(t, eur(defaultPrice), again.Rows[0].UnitPrice)
+		assert.Equal(t, api.Default, again.Rows[0].PriceSource)
 	})
 
 	t.Run("an appointment dog in another currency is 422", func(t *testing.T) {
@@ -1220,7 +1245,7 @@ func TestDeleteInvoice(t *testing.T) {
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		appointmentID := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-		reopen := appointments.NewHandlers(e.pool, calendar.Noop{}, currencyEUR)
+		reopen := appointments.NewHandlers(e.pool, calendar.Noop{}, currencyEUR, e.location)
 		_, blocked := reopen.ReopenAppointment(t.Context(), api.ReopenAppointmentRequestObject{AppointmentId: appointmentID})
 		require.ErrorIs(t, blocked, apperr.ErrConflict)
 		require.Equal(t, apperr.ReasonAppointmentInvoiced, apperr.ReasonOf(blocked))

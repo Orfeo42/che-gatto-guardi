@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	serviceDefaultPrice = 500
+	serviceCurrency     = "EUR"
+
 	namePrefix   = "test-price"
 	currency     = "EUR"
 	otherCoin    = "USD"
@@ -58,8 +61,8 @@ func (e env) exec(t *testing.T, sql string, args pgx.NamedArgs) {
 func (e env) createService(t *testing.T) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO services (id, name, pricing) VALUES (@id, @name, @pricing)",
-		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricingValue})
+	e.exec(t, "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, @pricing, @default_price, @currency)",
+		pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String(), "pricing": pricingValue, "default_price": serviceDefaultPrice, "currency": serviceCurrency})
 	t.Cleanup(func() {
 		e.exec(t, "DELETE FROM dog_prices WHERE service_id = @id", pgx.NamedArgs{"id": id})
 		e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": id})

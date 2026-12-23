@@ -2,6 +2,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'money.dart';
 import 'service_pricing.dart';
 
 part 'service_input.freezed.dart';
@@ -35,6 +36,10 @@ class const ServiceInput({
   )
   required final int billingStepMinutes,
 
+  /// Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily. Changing it does not change the price saved on existing appointments.
+  @JsonKey(name: "default_price", required: true, disallowNullValue: true)
+  required final Money defaultPrice,
+
   @JsonKey(
     readValue: ServiceInput._extras,
     fromJson: ServiceInput._readExtras,
@@ -42,7 +47,12 @@ class const ServiceInput({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$ServiceInput {
-  static const _knownKeys = <String>{"name", "pricing", "billing_step_minutes"};
+  static const _knownKeys = <String>{
+    "name",
+    "pricing",
+    "billing_step_minutes",
+    "default_price",
+  };
 
   factory ServiceInput.fromJson(Map<String, Object?> json) =>
       _$ServiceInputFromJson(json);
