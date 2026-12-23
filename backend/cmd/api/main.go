@@ -83,7 +83,7 @@ func main() {
 		attrs := []slog.Attr{slog.Any("error", err)}
 		var valueErr *config.ValueError
 		if errors.As(err, &valueErr) {
-			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value))
+			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value), slog.Any("reason", valueErr.Err))
 		}
 		switch command {
 		case commandMigrate:

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -293,6 +294,7 @@ type failureLine struct {
 	Error         string   `json:"error"`
 	Variable      string   `json:"variable"`
 	Value         string   `json:"value"`
+	Reason        string   `json:"reason"`
 	Arguments     []string `json:"arguments"`
 	ValidCommands []string `json:"valid_commands"`
 }
@@ -352,6 +354,22 @@ func TestMainFunction(t *testing.T) {
 		assert.Equal(t, "migrate failed", line.Msg)
 		assert.Equal(t, "POSTGRES_PORT", line.Variable)
 		assert.Equal(t, invalidPort, line.Value)
+	})
+
+	t.Run("a wrong service account key reports the reason and not the key", func(t *testing.T) {
+		setDummyEnv(t)
+		for _, name := range []string{"PROJECT_ID", "API_KEY", "WEB_APP_ID", "WEB_VAPID_KEY", "ANDROID_APP_ID"} {
+			t.Setenv("FIREBASE_"+name, dummyValue)
+		}
+		t.Setenv("FIREBASE_SENDER_ID", "123")
+		t.Setenv("FIREBASE_SERVICE_ACCOUNT", "not a key")
+
+		line := runFailing(t, binary, os.Environ())
+
+		assert.Equal(t, "api stopped with error", line.Msg)
+		assert.Equal(t, "FIREBASE_SERVICE_ACCOUNT", line.Variable)
+		assert.Equal(t, config.ErrInvalidServiceAccount.Error(), line.Reason)
+		assert.Empty(t, line.Value)
 	})
 
 	t.Run("seed on a database with customers reports the refusal", func(t *testing.T) {
