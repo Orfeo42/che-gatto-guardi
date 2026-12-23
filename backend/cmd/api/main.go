@@ -208,7 +208,7 @@ func run(ctx context.Context) error {
 	defer jobs.Wait()
 	defer cancelJobs()
 	jobs.Go(func() {
-		overdue.NewJob(queries, notify.NewLog(slog.Default()), cfg.OverdueCheckInterval()).Run(jobCtx)
+		overdue.NewJob(queries, notify.NewLog(slog.Default()), cfg.OverdueCheckInterval(), cfg.OverdueReminderDelay()).Run(jobCtx)
 	})
 	slog.InfoContext(ctx, "servers listening", slog.Int("health_port", cfg.HealthPort()), slog.Int("api_port", cfg.APIPort()))
 

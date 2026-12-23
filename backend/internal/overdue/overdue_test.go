@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbmock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify/notifymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
@@ -40,9 +42,17 @@ const (
 	startedBefore     = time.Hour
 	kindAttr          = "kind"
 	appointmentIDAttr = "appointment_id"
+	reminderDelay     = 2 * time.Hour
+	beforeDelay       = reminderDelay - time.Minute
+	afterDelay        = reminderDelay + time.Minute
+	claimOverdueName  = "ClaimOverdueAppointments"
+	claimReminderName = "ClaimOverdueReminders"
 )
 
-var errSend = errors.New("send failed")
+var (
+	errSend  = errors.New("send failed")
+	errClaim = errors.New("claim failed")
+)
 
 type env struct {
 	pool      *pgxpool.Pool
@@ -103,6 +113,24 @@ func (e env) overdueNotifiedAt(t *testing.T, id uuid.UUID) *time.Time {
 	return notifiedAt
 }
 
+func (e env) createNotified(t *testing.T, notifiedAgo time.Duration, status string) uuid.UUID {
+	t.Helper()
+	id := e.createAppointment(t, -notifiedAgo-startedAgo, -notifiedAgo-endedAgo, status)
+	e.exec(t, "UPDATE appointments SET overdue_notified_at = @notified_at WHERE id = @id",
+		pgx.NamedArgs{"id": id, "notified_at": time.Now().Add(-notifiedAgo)})
+
+	return id
+}
+
+func (e env) overdueRemindedAt(t *testing.T, id uuid.UUID) *time.Time {
+	t.Helper()
+	var remindedAt *time.Time
+	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_reminded_at FROM appointments WHERE id = @id",
+		pgx.NamedArgs{"id": id}).Scan(&remindedAt))
+
+	return remindedAt
+}
+
 type logOutput struct {
 	buffer bytes.Buffer
 }
@@ -113,6 +141,12 @@ func (o *logOutput) notifier() notify.Notifier {
 
 func (o *logOutput) count(t *testing.T, appointmentID uuid.UUID) int {
 	t.Helper()
+
+	return o.countKind(t, notify.KindAppointmentOverdue, appointmentID)
+}
+
+func (o *logOutput) countKind(t *testing.T, kind notify.Kind, appointmentID uuid.UUID) int {
+	t.Helper()
 	count := 0
 	for _, line := range bytes.Split(o.buffer.Bytes(), []byte("\n")) {
 		if len(line) == 0 {
@@ -120,7 +154,7 @@ func (o *logOutput) count(t *testing.T, appointmentID uuid.UUID) int {
 		}
 		var entry map[string]any
 		require.NoError(t, json.Unmarshal(line, &entry))
-		if entry[kindAttr] == string(notify.KindAppointmentOverdue) && entry[appointmentIDAttr] == appointmentID.String() {
+		if entry[kindAttr] == string(kind) && entry[appointmentIDAttr] == appointmentID.String() {
 			count++
 		}
 	}
@@ -134,7 +168,7 @@ func TestRunOnce(t *testing.T) {
 	t.Run("notifies an overdue appointment once", func(t *testing.T) {
 		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
 		output := &logOutput{}
-		job := overdue.NewJob(e.queries, output.notifier(), time.Minute)
+		job := overdue.NewJob(e.queries, output.notifier(), time.Minute, reminderDelay)
 
 		require.NoError(t, job.RunOnce(t.Context()))
 		require.NoError(t, job.RunOnce(t.Context()))
@@ -146,7 +180,7 @@ func TestRunOnce(t *testing.T) {
 	t.Run("two concurrent runs send exactly one notification", func(t *testing.T) {
 		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
 		output := &logOutput{}
-		job := overdue.NewJob(e.queries, output.notifier(), time.Minute)
+		job := overdue.NewJob(e.queries, output.notifier(), time.Minute, reminderDelay)
 		start := make(chan struct{})
 		errs := make(chan error, concurrentRuns)
 		var wg sync.WaitGroup
@@ -172,7 +206,7 @@ func TestRunOnce(t *testing.T) {
 		done := e.createAppointment(t, -startedAgo, -endedAgo, statusDone)
 		cancelled := e.createAppointment(t, -startedAgo, -endedAgo, statusCancelled)
 		output := &logOutput{}
-		job := overdue.NewJob(e.queries, output.notifier(), time.Minute)
+		job := overdue.NewJob(e.queries, output.notifier(), time.Minute, reminderDelay)
 
 		require.NoError(t, job.RunOnce(t.Context()))
 
@@ -191,15 +225,133 @@ func TestRunOnce(t *testing.T) {
 
 			return nil
 		}}
-		failing := overdue.NewJob(e.queries, notifier, time.Minute)
+		failing := overdue.NewJob(e.queries, notifier, time.Minute, reminderDelay)
 
 		require.NoError(t, failing.RunOnce(t.Context()))
 		assert.Nil(t, e.overdueNotifiedAt(t, id))
 
 		output := &logOutput{}
-		require.NoError(t, overdue.NewJob(e.queries, output.notifier(), time.Minute).RunOnce(t.Context()))
+		require.NoError(t, overdue.NewJob(e.queries, output.notifier(), time.Minute, reminderDelay).RunOnce(t.Context()))
 		assert.Equal(t, 1, output.count(t, id))
 	})
+}
+
+func TestRunOnceReminder(t *testing.T) {
+	e := newEnv(t)
+	run := func(t *testing.T, notifier notify.Notifier) {
+		t.Helper()
+		require.NoError(t, overdue.NewJob(e.queries, notifier, time.Minute, reminderDelay).RunOnce(t.Context()))
+	}
+
+	t.Run("reminds exactly once after the delay", func(t *testing.T) {
+		id := e.createNotified(t, afterDelay, statusScheduled)
+		output := &logOutput{}
+
+		run(t, output.notifier())
+		run(t, output.notifier())
+
+		assert.Equal(t, 1, output.countKind(t, notify.KindAppointmentReminder, id))
+		assert.Zero(t, output.count(t, id))
+		assert.NotNil(t, e.overdueRemindedAt(t, id))
+	})
+
+	t.Run("does not remind before the delay", func(t *testing.T) {
+		waiting := e.createNotified(t, beforeDelay, statusScheduled)
+		fresh := e.createAppointment(t, -afterDelay-startedAgo, -afterDelay, statusScheduled)
+		output := &logOutput{}
+
+		run(t, output.notifier())
+
+		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, waiting))
+		assert.Nil(t, e.overdueRemindedAt(t, waiting))
+		assert.Equal(t, 1, output.count(t, fresh))
+		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, fresh))
+	})
+
+	t.Run("does not remind about a closed appointment", func(t *testing.T) {
+		done := e.createNotified(t, afterDelay, statusDone)
+		cancelled := e.createNotified(t, afterDelay, statusCancelled)
+		output := &logOutput{}
+
+		run(t, output.notifier())
+
+		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, done))
+		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, cancelled))
+	})
+
+	t.Run("two concurrent runs send exactly one reminder", func(t *testing.T) {
+		id := e.createNotified(t, afterDelay, statusScheduled)
+		output := &logOutput{}
+		job := overdue.NewJob(e.queries, output.notifier(), time.Minute, reminderDelay)
+		start := make(chan struct{})
+		errs := make(chan error, concurrentRuns)
+		var wg sync.WaitGroup
+		for range concurrentRuns {
+			wg.Go(func() {
+				<-start
+				errs <- job.RunOnce(context.WithoutCancel(t.Context()))
+			})
+		}
+
+		close(start)
+		wg.Wait()
+		close(errs)
+
+		for err := range errs {
+			require.NoError(t, err)
+		}
+		assert.Equal(t, 1, output.countKind(t, notify.KindAppointmentReminder, id))
+	})
+
+	t.Run("a failed reminder is released and retried, and the first notification stays sent", func(t *testing.T) {
+		id := e.createNotified(t, afterDelay, statusScheduled)
+		run(t, &notifymock.MockNotifier{SendFunc: func(context.Context, notify.Notification) error { return errSend }})
+		assert.Nil(t, e.overdueRemindedAt(t, id))
+		assert.NotNil(t, e.overdueNotifiedAt(t, id))
+
+		output := &logOutput{}
+		run(t, output.notifier())
+
+		assert.Equal(t, 1, output.countKind(t, notify.KindAppointmentReminder, id))
+	})
+
+	t.Run("failing first notifications do not stop reminders", func(t *testing.T) {
+		first := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
+		second := e.createNotified(t, afterDelay, statusScheduled)
+		run(t, &notifymock.MockNotifier{SendFunc: func(_ context.Context, n notify.Notification) error {
+			if n.Kind == notify.KindAppointmentOverdue {
+				return errSend
+			}
+
+			return nil
+		}})
+
+		assert.Nil(t, e.overdueNotifiedAt(t, first))
+		assert.NotNil(t, e.overdueRemindedAt(t, second))
+	})
+}
+
+func TestRunOnceClaimFailures(t *testing.T) {
+	for _, failing := range []string{claimOverdueName, claimReminderName} {
+		t.Run(failing+" does not stop the other phase", func(t *testing.T) {
+			dbtx := &dbmock.MockDBTX{QueryFunc: func(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+				if strings.Contains(sql, failing) {
+					return nil, errClaim
+				}
+
+				return &dbmock.MockRows{
+					NextFunc:  func() bool { return false },
+					ErrFunc:   func() error { return nil },
+					CloseFunc: func() {},
+				}, nil
+			}}
+
+			err := overdue.NewJob(db.New(dbtx), &notifymock.MockNotifier{}, time.Minute, reminderDelay).RunOnce(t.Context())
+
+			require.ErrorIs(t, err, errClaim)
+			assert.Len(t, dbtx.QueryCalls(), 2)
+		})
+	}
 }
 
 func TestRun(t *testing.T) {
@@ -209,7 +361,7 @@ func TestRun(t *testing.T) {
 		const tick = 10 * time.Millisecond
 		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
 		output := &logOutput{}
-		job := overdue.NewJob(e.queries, output.notifier(), tick)
+		job := overdue.NewJob(e.queries, output.notifier(), tick, reminderDelay)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
