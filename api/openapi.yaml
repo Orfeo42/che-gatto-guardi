@@ -266,8 +266,8 @@ paths:
     get:
       operationId: listCustomerDogs
       summary: List the dogs of a customer
-      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
-      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Dogs]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -282,7 +282,6 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
-        '502': {$ref: '#/components/responses/BadGateway'}
     post:
       operationId: createCustomerDog
       summary: Create a dog for a customer
@@ -312,8 +311,8 @@ paths:
     get:
       operationId: getDog
       summary: Get a dog
-      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
-      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Dogs]
       responses:
         '200':
@@ -325,12 +324,11 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
-        '502': {$ref: '#/components/responses/BadGateway'}
     put:
       operationId: updateDog
       summary: Update a dog
-      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
-      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
       tags: [Dogs]
       requestBody:
         required: true
@@ -349,7 +347,6 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
-        '502': {$ref: '#/components/responses/BadGateway'}
     delete:
       operationId: deleteDog
       summary: Delete a dog
@@ -368,6 +365,27 @@ paths:
   /dogs/{dog_id}/photo:
     parameters:
       - $ref: '#/components/parameters/DogId'
+    get:
+      operationId: getDogPhoto
+      summary: Get the photo of a dog
+      description: 'Error codes: 404 not_found; 502 storage_unavailable.'
+      x-error-codes: {'404': [not_found], '502': [storage_unavailable]}
+      tags: [Dogs]
+      responses:
+        '200':
+          description: The photo of a dog, as image/jpeg, image/png or image/webp.
+          headers:
+            Cache-Control:
+              description: The photo behind one photo_url never changes, so clients may keep it for a long time.
+              schema: {type: string}
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '502': {$ref: '#/components/responses/BadGateway'}
     put:
       operationId: putDogPhoto
       summary: Upload the photo of a dog
@@ -1187,7 +1205,7 @@ components:
         name: {type: string}
         breed: {type: string, nullable: true}
         notes: {type: string, nullable: true}
-        photo_url: {type: string, format: uri, nullable: true, description: Short-lived URL computed by the server.}
+        photo_url: {type: string, format: uri-reference, nullable: true, description: 'Path of the photo on this server, computed by the server. Its v query parameter changes when the photo is replaced.'}
     DogInput:
       type: object
       required: [name]

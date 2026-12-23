@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"path"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -44,11 +46,7 @@ func (h *Handlers) ListCustomerDogs(ctx context.Context, request api.ListCustome
 
 	items := make([]api.Dog, 0, len(rows))
 	for _, row := range rows {
-		item, err := h.toDog(ctx, row)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
+		items = append(items, toDog(row))
 	}
 
 	return api.ListCustomerDogs200JSONResponse(api.DogList{Items: items, Total: int(total)}), nil
@@ -90,12 +88,7 @@ func (h *Handlers) GetDog(ctx context.Context, request api.GetDogRequestObject) 
 		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
 	}
 
-	dog, err := h.toDog(ctx, row)
-	if err != nil {
-		return nil, err
-	}
-
-	return api.GetDog200JSONResponse(dog), nil
+	return api.GetDog200JSONResponse(toDog(row)), nil
 }
 
 func (h *Handlers) UpdateDog(ctx context.Context, request api.UpdateDogRequestObject) (api.UpdateDogResponseObject, error) {
@@ -110,12 +103,7 @@ func (h *Handlers) UpdateDog(ctx context.Context, request api.UpdateDogRequestOb
 		return nil, fmt.Errorf("update dog: %w", apperr.FromDB(err))
 	}
 
-	dog, err := h.toDog(ctx, updated)
-	if err != nil {
-		return nil, err
-	}
-
-	return api.UpdateDog200JSONResponse(dog), nil
+	return api.UpdateDog200JSONResponse(toDog(updated)), nil
 }
 
 func (h *Handlers) DeleteDog(ctx context.Context, request api.DeleteDogRequestObject) (api.DeleteDogResponseObject, error) {
@@ -129,17 +117,14 @@ func (h *Handlers) DeleteDog(ctx context.Context, request api.DeleteDogRequestOb
 	return api.DeleteDog204Response{}, nil
 }
 
-func (h *Handlers) toDog(ctx context.Context, dog db.Dog) (api.Dog, error) {
+func toDog(dog db.Dog) api.Dog {
 	var photoURL *string
 	if dog.PhotoKey.Valid {
-		signed, err := h.store.PresignGet(ctx, dog.PhotoKey.String)
-		if err != nil {
-			return api.Dog{}, fmt.Errorf("presign dog photo: %w", err)
-		}
-		photoURL = &signed
+		relative := api.BasePath + "/dogs/" + dog.ID.String() + "/photo?v=" + url.QueryEscape(path.Base(dog.PhotoKey.String))
+		photoURL = &relative
 	}
 
-	return dogWithPhoto(dog, photoURL), nil
+	return dogWithPhoto(dog, photoURL)
 }
 
 func dogWithPhoto(dog db.Dog, photoURL *string) api.Dog {

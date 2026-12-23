@@ -7,6 +7,7 @@ import 'package:dio/dio.dart'
         Dio,
         Options,
         ResponseType,
+        ResponseBody,
         CancelToken,
         FormData,
         MultipartFile,
@@ -84,7 +85,7 @@ abstract class DogsClient {
 
   /// List the dogs of a customer
   ///
-  /// Error codes: 404 not_found; 502 storage_unavailable.
+  /// Error codes: 404 not_found.
   @GET('/customers/{customer_id}/dogs')
   Future<DogList> listCustomerDogs({
     @Extras()
@@ -222,7 +223,7 @@ abstract class DogsClient {
 
   /// Get a dog
   ///
-  /// Error codes: 404 not_found; 502 storage_unavailable.
+  /// Error codes: 404 not_found.
   @GET('/dogs/{dog_id}')
   Future<Dog> getDog({
     @Extras()
@@ -291,7 +292,7 @@ abstract class DogsClient {
 
   /// Update a dog
   ///
-  /// Error codes: 404 not_found; 502 storage_unavailable.
+  /// Error codes: 404 not_found.
   @PUT('/dogs/{dog_id}')
   @Headers({'Content-Type': 'application/json'})
   Future<Dog> updateDog({
@@ -378,6 +379,52 @@ abstract class DogsClient {
     /// Dog id.
     @Path('dog_id') required String dogId,
   });
+
+  /// Get the photo of a dog
+  ///
+  /// Error codes: 404 not_found; 502 storage_unavailable.
+  Future<List<int>> getDogPhoto({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// Dog id.
+    required String dogId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(dogId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.stream,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "image/*"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/dogs/" + Uri.encodeComponent(dogId) + "/photo",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return await (response.data as ResponseBody).stream
+        .expand((chunk) => chunk)
+        .toList();
+  }
+
   Future<Dog> _putDogPhotoWithOptions({
     Map<String, Object?> extra = const {
       "openapi.servers": [

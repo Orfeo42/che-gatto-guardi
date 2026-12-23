@@ -23,8 +23,8 @@ var _ storage.Storage = &MockStorage{}
 //			DeleteFunc: func(ctx context.Context, key string) error {
 //				panic("mock out the Delete method")
 //			},
-//			PresignGetFunc: func(ctx context.Context, key string) (string, error) {
-//				panic("mock out the PresignGet method")
+//			GetFunc: func(ctx context.Context, key string) (storage.Object, error) {
+//				panic("mock out the Get method")
 //			},
 //			PutFunc: func(ctx context.Context, key string, body io.Reader, size int64, contentType string) error {
 //				panic("mock out the Put method")
@@ -39,8 +39,8 @@ type MockStorage struct {
 	// DeleteFunc mocks the Delete method.
 	DeleteFunc func(ctx context.Context, key string) error
 
-	// PresignGetFunc mocks the PresignGet method.
-	PresignGetFunc func(ctx context.Context, key string) (string, error)
+	// GetFunc mocks the Get method.
+	GetFunc func(ctx context.Context, key string) (storage.Object, error)
 
 	// PutFunc mocks the Put method.
 	PutFunc func(ctx context.Context, key string, body io.Reader, size int64, contentType string) error
@@ -54,8 +54,8 @@ type MockStorage struct {
 			// Key is the key argument value.
 			Key string
 		}
-		// PresignGet holds details about calls to the PresignGet method.
-		PresignGet []struct {
+		// Get holds details about calls to the Get method.
+		Get []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Key is the key argument value.
@@ -75,9 +75,9 @@ type MockStorage struct {
 			ContentType string
 		}
 	}
-	lockDelete     sync.RWMutex
-	lockPresignGet sync.RWMutex
-	lockPut        sync.RWMutex
+	lockDelete sync.RWMutex
+	lockGet    sync.RWMutex
+	lockPut    sync.RWMutex
 }
 
 // Delete calls DeleteFunc.
@@ -116,10 +116,10 @@ func (mock *MockStorage) DeleteCalls() []struct {
 	return calls
 }
 
-// PresignGet calls PresignGetFunc.
-func (mock *MockStorage) PresignGet(ctx context.Context, key string) (string, error) {
-	if mock.PresignGetFunc == nil {
-		panic("MockStorage.PresignGetFunc: method is nil but Storage.PresignGet was just called")
+// Get calls GetFunc.
+func (mock *MockStorage) Get(ctx context.Context, key string) (storage.Object, error) {
+	if mock.GetFunc == nil {
+		panic("MockStorage.GetFunc: method is nil but Storage.Get was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
@@ -128,17 +128,17 @@ func (mock *MockStorage) PresignGet(ctx context.Context, key string) (string, er
 		Ctx: ctx,
 		Key: key,
 	}
-	mock.lockPresignGet.Lock()
-	mock.calls.PresignGet = append(mock.calls.PresignGet, callInfo)
-	mock.lockPresignGet.Unlock()
-	return mock.PresignGetFunc(ctx, key)
+	mock.lockGet.Lock()
+	mock.calls.Get = append(mock.calls.Get, callInfo)
+	mock.lockGet.Unlock()
+	return mock.GetFunc(ctx, key)
 }
 
-// PresignGetCalls gets all the calls that were made to PresignGet.
+// GetCalls gets all the calls that were made to Get.
 // Check the length with:
 //
-//	len(mockedStorage.PresignGetCalls())
-func (mock *MockStorage) PresignGetCalls() []struct {
+//	len(mockedStorage.GetCalls())
+func (mock *MockStorage) GetCalls() []struct {
 	Ctx context.Context
 	Key string
 } {
@@ -146,9 +146,9 @@ func (mock *MockStorage) PresignGetCalls() []struct {
 		Ctx context.Context
 		Key string
 	}
-	mock.lockPresignGet.RLock()
-	calls = mock.calls.PresignGet
-	mock.lockPresignGet.RUnlock()
+	mock.lockGet.RLock()
+	calls = mock.calls.Get
+	mock.lockGet.RUnlock()
 	return calls
 }
 

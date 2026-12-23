@@ -156,6 +156,8 @@ void main() {
         expect(find.text(texts.dogs), findsOneWidget);
         expect(find.text('Rex'), findsOneWidget);
         expect(find.text('Luna'), findsOneWidget);
+        final thumbnail = tester.widget<Image>(find.byType(Image));
+        expect((thumbnail.image as NetworkImage).url, photoUrl);
       });
 
       testWidgets('dog detail shows the photo section and prices', (
@@ -169,7 +171,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text(texts.removePhoto), findsOneWidget);
-        expect(find.byType(Image), findsOneWidget);
+        final photo = tester.widget<Image>(find.byType(Image));
+        expect((photo.image as NetworkImage).url, photoUrl);
         expect(find.text(texts.prices), findsOneWidget);
         expect(find.textContaining(texts.price), findsOneWidget);
         expect(find.textContaining('Walk'), findsNWidgets(2));

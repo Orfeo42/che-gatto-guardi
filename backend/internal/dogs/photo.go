@@ -25,6 +25,8 @@ const (
 	contentPNG   = "image/png"
 	contentWebP  = "image/webp"
 	oneExtraByte = 1
+
+	photoCacheControl = "private, max-age=31536000, immutable"
 )
 
 var allowedPhotoTypes = map[string]struct{}{
@@ -90,12 +92,30 @@ func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoReque
 	if err != nil {
 		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
 	}
-	dog, err := h.toDog(ctx, row)
+	return api.PutDogPhoto200JSONResponse(toDog(row)), nil
+}
+
+func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoRequestObject) (api.GetDogPhotoResponseObject, error) {
+	row, err := h.queries.GetDog(ctx, request.DogId)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
+	}
+	if !row.PhotoKey.Valid {
+		return nil, fmt.Errorf("dog has no photo: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 
-	return api.PutDogPhoto200JSONResponse(dog), nil
+	object, err := h.store.Get(ctx, row.PhotoKey.String)
+	if err != nil {
+		return nil, fmt.Errorf("get dog photo: %w", err)
+	}
+	cacheControl := photoCacheControl
+
+	return api.GetDogPhoto200ImageResponse{
+		Body:          object.Body,
+		Headers:       api.GetDogPhoto200ResponseHeaders{CacheControl: &cacheControl},
+		ContentType:   object.ContentType,
+		ContentLength: object.Size,
+	}, nil
 }
 
 func (h *Handlers) DeleteDogPhoto(ctx context.Context, request api.DeleteDogPhotoRequestObject) (api.DeleteDogPhotoResponseObject, error) {

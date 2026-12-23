@@ -27,8 +27,6 @@ import (
 )
 
 const (
-	baseURL = "/api/v1"
-
 	multipartOverheadBytes = 64 * 1024
 	MaxBodyBytes           = dogs.MaxPhotoBytes + multipartOverheadBytes
 )
@@ -109,7 +107,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	})
 
 	router := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
-		BaseURL: baseURL,
+		BaseURL: api.BasePath,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.InfoContext(r.Context(), "invalid request parameters", slog.Any("error", err))
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
@@ -118,7 +116,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 	validator := nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
 		Options:              openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
-		Prefix:               baseURL,
+		Prefix:               api.BasePath,
 		DoNotValidateServers: true,
 		ErrorHandlerWithOpts: func(ctx context.Context, err error, w http.ResponseWriter, _ *http.Request, opts nethttpmiddleware.ErrorHandlerOpts) {
 			var maxBytesErr *http.MaxBytesError
