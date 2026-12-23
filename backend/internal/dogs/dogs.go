@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
-	"path"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -79,7 +78,7 @@ func (h *Handlers) CreateCustomerDog(ctx context.Context, request api.CreateCust
 		return nil, fmt.Errorf("commit transaction: %w", err)
 	}
 
-	return api.CreateCustomerDog201JSONResponse(dogWithPhoto(created, nil)), nil
+	return api.CreateCustomerDog201JSONResponse(toDog(created)), nil
 }
 
 func (h *Handlers) GetDog(ctx context.Context, request api.GetDogRequestObject) (api.GetDogResponseObject, error) {
@@ -120,14 +119,10 @@ func (h *Handlers) DeleteDog(ctx context.Context, request api.DeleteDogRequestOb
 func toDog(dog db.Dog) api.Dog {
 	var photoURL *string
 	if dog.PhotoKey.Valid {
-		relative := api.BasePath + "/dogs/" + dog.ID.String() + "/photo?v=" + url.QueryEscape(path.Base(dog.PhotoKey.String))
+		relative := api.BasePath + "/dogs/" + dog.ID.String() + "/photo?v=" + url.QueryEscape(photoVersion(dog.PhotoKey.String))
 		photoURL = &relative
 	}
 
-	return dogWithPhoto(dog, photoURL)
-}
-
-func dogWithPhoto(dog db.Dog, photoURL *string) api.Dog {
 	return api.Dog{
 		Id:         dog.ID,
 		CustomerId: dog.CustomerID,

@@ -375,14 +375,14 @@ paths:
         - name: v
           in: query
           required: false
-          description: Version of the photo, as found in photo_url. It only separates cached copies; the current photo is always returned.
+          description: Version of the photo, as found in photo_url. The current photo is always returned; v only decides how long it may be cached.
           schema: {type: string}
       responses:
         '200':
           description: The photo of a dog, as image/jpeg, image/png or image/webp.
           headers:
             Cache-Control:
-              description: The photo behind one photo_url never changes, so clients may keep it for a long time.
+              description: 'private, max-age=31536000, immutable when v equals the version of the current photo, as found in photo_url; no-cache when v is missing or stale.'
               schema: {type: string}
           content:
             image/*:

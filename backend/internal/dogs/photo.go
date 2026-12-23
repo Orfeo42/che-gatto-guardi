@@ -26,7 +26,8 @@ const (
 	contentWebP  = "image/webp"
 	oneExtraByte = 1
 
-	photoCacheControl = "private, max-age=31536000, immutable"
+	photoCacheImmutable  = "private, max-age=31536000, immutable"
+	photoCacheRevalidate = "no-cache"
 )
 
 var allowedPhotoTypes = map[string]struct{}{
@@ -108,7 +109,10 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 	if err != nil {
 		return nil, fmt.Errorf("get dog photo: %w", err)
 	}
-	cacheControl := photoCacheControl
+	cacheControl := photoCacheRevalidate
+	if request.Params.V != nil && *request.Params.V == photoVersion(row.PhotoKey.String) {
+		cacheControl = photoCacheImmutable
+	}
 
 	return api.GetDogPhoto200ImageResponse{
 		Body:          object.Body,
@@ -116,6 +120,10 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 		ContentType:   object.ContentType,
 		ContentLength: object.Size,
 	}, nil
+}
+
+func photoVersion(key string) string {
+	return path.Base(key)
 }
 
 func (h *Handlers) DeleteDogPhoto(ctx context.Context, request api.DeleteDogPhotoRequestObject) (api.DeleteDogPhotoResponseObject, error) {

@@ -57,7 +57,10 @@ const (
 	storedBytes    = "stored photo bytes"
 	contentPNG     = "image/png"
 	contentJPEG    = "image/jpeg"
-	cacheControl   = "private, max-age=31536000, immutable"
+	storedVersion  = "stored"
+	staleVersion   = "replaced"
+	immutableCache = "private, max-age=31536000, immutable"
+	revalidate     = "no-cache"
 	photoPathStart = "/api/v1/dogs/"
 	photoPathEnd   = "/photo?v="
 )
@@ -214,34 +217,6 @@ func (e env) createDogWithPhotoKey(t *testing.T, customerID uuid.UUID) api.Dog {
 	return dog
 }
 
-func TestGetDogPhotoURL(t *testing.T) {
-	e := newEnv(t)
-	customerID := e.createCustomer(t)
-
-	t.Run("relative path versioned by the stored object", func(t *testing.T) {
-		dog := e.createDogWithPhotoKey(t, customerID)
-
-		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
-
-		require.NoError(t, err)
-		got, ok := resp.(api.GetDog200JSONResponse)
-		require.True(t, ok)
-		require.NotNil(t, got.PhotoUrl)
-		assert.Equal(t, photoPathStart+dog.Id.String()+photoPathEnd+path.Base(storedPhotoKey), *got.PhotoUrl)
-	})
-
-	t.Run("absent without a photo", func(t *testing.T) {
-		dog := e.createDog(t, customerID, dogName)
-
-		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
-
-		require.NoError(t, err)
-		got, ok := resp.(api.GetDog200JSONResponse)
-		require.True(t, ok)
-		assert.Nil(t, got.PhotoUrl)
-	})
-}
-
 func TestDogCRUD(t *testing.T) {
 	e := newEnv(t)
 	customerID := e.createCustomer(t)
@@ -273,6 +248,29 @@ func TestDogCRUD(t *testing.T) {
 	_, err = e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: created.Id})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
 	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+
+	t.Run("photo_url is a relative path versioned by the stored object", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+
+		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
+
+		require.NoError(t, err)
+		got, ok := resp.(api.GetDog200JSONResponse)
+		require.True(t, ok)
+		require.NotNil(t, got.PhotoUrl)
+		assert.Equal(t, photoPathStart+dog.Id.String()+photoPathEnd+storedVersion, *got.PhotoUrl)
+	})
+
+	t.Run("photo_url is absent without a photo", func(t *testing.T) {
+		dog := e.createDog(t, customerID, dogName)
+
+		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
+
+		require.NoError(t, err)
+		got, ok := resp.(api.GetDog200JSONResponse)
+		require.True(t, ok)
+		assert.Nil(t, got.PhotoUrl)
+	})
 }
 
 func TestDogNotFound(t *testing.T) {
@@ -381,7 +379,7 @@ func TestDogPhoto(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, served.Code)
 		assert.Equal(t, contentPNG, served.Header().Get("Content-Type"))
-		assert.Equal(t, cacheControl, served.Header().Get("Cache-Control"))
+		assert.Equal(t, revalidate, served.Header().Get("Cache-Control"))
 		assert.Equal(t, original, served.Body.Bytes())
 		firstKey, found := e.photoKey(t, dog.Id)
 		require.True(t, found)
@@ -540,6 +538,7 @@ func TestGetDogPhoto(t *testing.T) {
 	e := newEnv(t)
 	customerID := e.createCustomer(t)
 	withPhoto := api.GetDogPhotoRequestObject{DogId: e.createDogWithPhotoKey(t, customerID).Id}
+	matching, stale := storedVersion, staleVersion
 
 	t.Run("streams the object with its type and cache header, then closes it", func(t *testing.T) {
 		body := &trackedBody{Reader: strings.NewReader(storedBytes)}
@@ -547,18 +546,46 @@ func TestGetDogPhoto(t *testing.T) {
 			return storage.Object{Body: body, ContentType: contentPNG, Size: int64(len(storedBytes))}, nil
 		}}
 
-		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: withPhoto.DogId, Params: api.GetDogPhotoParams{V: &matching}})
 
 		require.NoError(t, err)
 		rec := httptest.NewRecorder()
 		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, contentPNG, rec.Header().Get("Content-Type"))
-		assert.Equal(t, cacheControl, rec.Header().Get("Cache-Control"))
+		assert.Equal(t, immutableCache, rec.Header().Get("Cache-Control"))
 		assert.Equal(t, storedBytes, rec.Body.String())
 		assert.True(t, body.closed)
 		require.Len(t, store.GetCalls(), 1)
 		assert.Equal(t, storedPhotoKey, store.GetCalls()[0].Key)
+	})
+
+	t.Run("a stale version gets the current photo, to be revalidated", func(t *testing.T) {
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: withPhoto.DogId, Params: api.GetDogPhotoParams{V: &stale}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, revalidate, rec.Header().Get("Cache-Control"))
+		assert.Equal(t, storedBytes, rec.Body.String())
+	})
+
+	t.Run("a missing version gets the current photo, to be revalidated", func(t *testing.T) {
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, revalidate, rec.Header().Get("Cache-Control"))
+		assert.Equal(t, storedBytes, rec.Body.String())
 	})
 
 	t.Run("dog does not exist", func(t *testing.T) {

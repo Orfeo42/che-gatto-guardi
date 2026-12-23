@@ -405,7 +405,7 @@ abstract class DogsClient {
     /// Dog id.
     required String dogId,
 
-    /// Version of the photo, as found in photo_url. It only separates cached copies; the current photo is always returned.
+    /// Version of the photo, as found in photo_url. The current photo is always returned; v only decides how long it may be cached.
     String? v,
   }) async {
     if (const {'', '.', '..'}.contains(Uri.encodeComponent(dogId))) {
