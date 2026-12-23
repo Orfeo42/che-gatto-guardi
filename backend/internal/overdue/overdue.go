@@ -23,6 +23,13 @@ type Job struct {
 	reminderDelay time.Duration
 }
 
+type JobParams struct {
+	Queries       *db.Queries
+	Notifier      notify.Notifier
+	Interval      time.Duration
+	ReminderDelay time.Duration
+}
+
 type claim struct {
 	appointmentID uuid.UUID
 	userID        uuid.UUID
@@ -31,8 +38,13 @@ type claim struct {
 
 type releaseFunc func(ctx context.Context, c claim) error
 
-func NewJob(queries *db.Queries, notifier notify.Notifier, interval, reminderDelay time.Duration) *Job {
-	return &Job{queries: queries, notifier: notifier, interval: interval, reminderDelay: reminderDelay}
+func NewJob(params JobParams) *Job {
+	return &Job{
+		queries:       params.Queries,
+		notifier:      params.Notifier,
+		interval:      params.Interval,
+		reminderDelay: params.ReminderDelay,
+	}
 }
 
 func (j *Job) Run(ctx context.Context) {

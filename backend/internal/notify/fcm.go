@@ -10,17 +10,11 @@ import (
 	"net/url"
 	"strconv"
 	"time"
-
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/jwt"
-
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 )
 
 const (
 	FirebaseBaseURL = "https://fcm.googleapis.com"
 
-	messagingScope   = "https://www.googleapis.com/auth/firebase.messaging"
 	messageTTL       = 24 * time.Hour
 	androidPriority  = "HIGH"
 	webpushUrgency   = "high"
@@ -28,11 +22,10 @@ const (
 	headerUrgency    = "Urgency"
 	maxResponseBytes = 64 * 1024
 
-	fcmErrorType         = "type.googleapis.com/google.firebase.fcm.v1.FcmError"
-	codeUnregistered     = "UNREGISTERED"
-	codeInvalidArgument  = "INVALID_ARGUMENT"
-	codeSenderIDMismatch = "SENDER_ID_MISMATCH"
-	tokenField           = "message.token"
+	fcmErrorType        = "type.googleapis.com/google.firebase.fcm.v1.FcmError"
+	codeUnregistered    = "UNREGISTERED"
+	codeInvalidArgument = "INVALID_ARGUMENT"
+	tokenField          = "message.token"
 )
 
 type fcmRequest struct {
@@ -80,19 +73,6 @@ func (e *fcmError) Error() string {
 	return fmt.Sprintf("fcm answered with status %d (%s)", e.httpStatus, e.code)
 }
 
-// NewFirebaseClient returns an HTTP client that authenticates with the service account key.
-func NewFirebaseClient(ctx context.Context, account config.ServiceAccount, timeout time.Duration) *http.Client {
-	credentials := &jwt.Config{
-		Email:        account.ClientEmail,
-		PrivateKey:   []byte(account.PrivateKey),
-		PrivateKeyID: account.PrivateKeyID,
-		Scopes:       []string{messagingScope},
-		TokenURL:     account.TokenURI,
-	}
-
-	return credentials.Client(context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: timeout}))
-}
-
 func newFCMRequest(token string, data map[string]string) fcmRequest {
 	ttl := strconv.Itoa(int(messageTTL.Seconds()))
 
@@ -108,7 +88,7 @@ func sendURL(baseURL, projectID string) string {
 	return baseURL + "/v1/projects/" + url.PathEscape(projectID) + "/messages:send"
 }
 
-func postMessage(ctx context.Context, client *http.Client, endpoint string, message fcmRequest) error {
+func postMessage(ctx context.Context, client *http.Client, endpoint, accessToken string, message fcmRequest) error {
 	payload, err := json.Marshal(message)
 	if err != nil {
 		return fmt.Errorf("encode message: %w", err)
@@ -118,6 +98,7 @@ func postMessage(ctx context.Context, client *http.Client, endpoint string, mess
 		return fmt.Errorf("build request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+accessToken)
 
 	response, err := client.Do(request)
 	if err != nil {
@@ -161,7 +142,7 @@ func errorCode(details []fcmErrorDetail) string {
 
 func isDeadToken(code string, details []fcmErrorDetail) bool {
 	switch code {
-	case codeUnregistered, codeSenderIDMismatch:
+	case codeUnregistered:
 		return true
 	case codeInvalidArgument:
 		return !blamesPayload(details)

@@ -3,19 +3,18 @@ package notify_test
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,7 +23,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config/configtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify/notifymock"
@@ -32,6 +31,8 @@ import (
 
 const (
 	projectID    = "test-project"
+	baseURL      = "https://fcm.example.com"
+	retries      = 4
 	sendPath     = "/v1/projects/test-project/messages:send"
 	timezone     = "Europe/Rome"
 	serviceName  = "Passeggiata"
@@ -45,7 +46,6 @@ const (
 	secondToken = "second-secret-token"
 	accessToken = "access-secret-token"
 
-	keyBits          = 2048
 	maxMessageBytes  = 4096
 	longestNameRunes = 200
 	manyDogs         = 40
@@ -57,6 +57,7 @@ const (
 var (
 	appointmentID = uuid.MustParse("0190a5a0-0000-7000-8000-000000000001")
 	errStore      = errors.New("store failed")
+	errToken      = errors.New("token failed")
 
 	accepted     = answer{status: http.StatusOK, body: `{"name":"projects/test-project/messages/1"}`}
 	unregistered = fcmAnswer(http.StatusNotFound, "NOT_FOUND", "UNREGISTERED", "")
@@ -66,7 +67,6 @@ var (
 type answer struct {
 	status int
 	body   string
-	hang   bool
 }
 
 func fcmAnswer(httpStatus int, status, code, details string) answer {
@@ -92,7 +92,6 @@ type fakeFCM struct {
 func newFakeFCM(t *testing.T, answers map[string]answer) *fakeFCM {
 	t.Helper()
 	fake := &fakeFCM{}
-	stop := make(chan struct{})
 	fake.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent := sentRequest{method: r.Method, path: r.URL.Path, header: r.Header.Clone()}
 		var buffer bytes.Buffer
@@ -107,17 +106,11 @@ func newFakeFCM(t *testing.T, answers map[string]answer) *fakeFCM {
 		fake.mu.Unlock()
 
 		reply := answers[token]
-		if reply.hang {
-			<-stop
-
-			return
-		}
 		w.WriteHeader(reply.status)
 		_, err = w.Write([]byte(reply.body))
 		assert.NoError(t, err)
 	}))
 	t.Cleanup(fake.Close)
-	t.Cleanup(func() { close(stop) })
 
 	return fake
 }
@@ -152,7 +145,8 @@ func newStore(appointment db.GetOverdueAppointmentRow, devices ...db.Device) *no
 
 type sender struct {
 	*notify.Firebase
-	logs *bytes.Buffer
+	tokens *notifymock.MockAccessTokens
+	logs   *bytes.Buffer
 }
 
 func newSender(t *testing.T, store notify.Store, baseURL string, client *http.Client, timeout time.Duration) sender {
@@ -161,9 +155,14 @@ func newSender(t *testing.T, store notify.Store, baseURL string, client *http.Cl
 	require.NoError(t, err)
 	logs := &bytes.Buffer{}
 
-	return sender{logs: logs, Firebase: notify.NewFirebase(notify.FirebaseParams{
+	tokens := &notifymock.MockAccessTokens{
+		AccessTokenFunc: func(context.Context) (string, error) { return accessToken, nil },
+	}
+
+	return sender{logs: logs, tokens: tokens, Firebase: notify.NewFirebase(notify.FirebaseParams{
 		Store:     store,
 		Client:    client,
+		Tokens:    tokens,
 		BaseURL:   baseURL,
 		ProjectID: projectID,
 		Location:  location,
@@ -347,7 +346,7 @@ func TestFirebaseTokenErrors(t *testing.T) {
 		wantDead bool
 	}{
 		{name: "unregistered", answer: unregistered, wantDead: true},
-		{name: "token of another sender", answer: fcmAnswer(http.StatusForbidden, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", ""), wantDead: true},
+		{name: "token of another sender", answer: fcmAnswer(http.StatusForbidden, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", "")},
 		{name: "malformed token", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, ""), wantDead: true},
 		{name: "malformed token named as the bad field", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.token")), wantDead: true},
 		{name: "invalid payload", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.data[0].value"))},
@@ -376,29 +375,70 @@ func TestFirebaseTokenErrors(t *testing.T) {
 	}
 }
 
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(request *http.Request) (*http.Response, error) { return f(request) }
+
+func hangingClient(t *testing.T, hanging ...string) *http.Client {
+	t.Helper()
+
+	return &http.Client{Transport: roundTripper(func(request *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			return nil, err
+		}
+		for _, token := range hanging {
+			if strings.Contains(string(body), token) {
+				<-request.Context().Done()
+
+				return nil, request.Context().Err()
+			}
+		}
+
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})}
+}
+
 func TestFirebaseSlowDevice(t *testing.T) {
 	first, second := device(firstToken, db.DeviceLocaleIt), device(secondToken, db.DeviceLocaleIt)
 
 	t.Run("does not stop the other devices", func(t *testing.T) {
-		fake := newFakeFCM(t, map[string]answer{firstToken: {hang: true}, secondToken: accepted})
-		firebase := newSender(t, newStore(overdueAppointment(fido), first, second), fake.URL, fake.Client(), shortTimeout)
+		synctest.Test(t, func(t *testing.T) {
+			firebase := newSender(t, newStore(overdueAppointment(fido), first, second), baseURL, hangingClient(t, firstToken), sendTimeout)
 
-		require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
+			require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
+		})
 	})
 
-	t.Run("alone is a transient failure", func(t *testing.T) {
-		fake := newFakeFCM(t, map[string]answer{firstToken: {hang: true}})
-		store := newStore(overdueAppointment(fido), first)
-		firebase := newSender(t, store, fake.URL, fake.Client(), shortTimeout)
+	t.Run("slow devices time out together with a transient failure", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			store := newStore(overdueAppointment(fido), first, second)
+			firebase := newSender(t, store, baseURL, hangingClient(t, firstToken, secondToken), sendTimeout)
+			start := time.Now()
 
-		err := firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue))
+			err := firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue))
 
-		require.ErrorIs(t, err, context.DeadlineExceeded)
-		assert.Empty(t, store.DeleteDeviceCalls())
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			assert.Equal(t, sendTimeout, time.Since(start))
+			assert.Empty(t, store.DeleteDeviceCalls())
+		})
 	})
 }
 
 func TestFirebaseStore(t *testing.T) {
+	t.Run("reads the devices of the user and the notified appointment", func(t *testing.T) {
+		fake := newFakeFCM(t, map[string]answer{firstToken: accepted})
+		store := newStore(overdueAppointment(fido), device(firstToken, db.DeviceLocaleIt))
+		sent := notification(notify.KindAppointmentOverdue)
+
+		require.NoError(t, newSender(t, store, fake.URL, fake.Client(), sendTimeout).Send(t.Context(), sent))
+
+		require.Len(t, store.ListUserDevicesCalls(), 1)
+		assert.Equal(t, sent.UserID, store.ListUserDevicesCalls()[0].UserID)
+		require.Len(t, store.GetOverdueAppointmentCalls(), 1)
+		assert.Equal(t, db.GetOverdueAppointmentParams{ID: sent.AppointmentID, UserID: sent.UserID}, store.GetOverdueAppointmentCalls()[0].Arg)
+	})
+
 	newFailing := func(t *testing.T, change func(store *notifymock.MockStore)) (sender, *fakeFCM) {
 		t.Helper()
 		fake := newFakeFCM(t, map[string]answer{firstToken: unregistered})
@@ -448,18 +488,10 @@ func TestFirebaseStore(t *testing.T) {
 	})
 }
 
-func newServiceAccount(t *testing.T, tokenURL string) config.ServiceAccount {
-	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, keyBits)
-	require.NoError(t, err)
-	encoded := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-
-	return config.ServiceAccount{ClientEmail: "push@example.com", PrivateKeyID: "key-id", PrivateKey: string(encoded), TokenURI: tokenURL}
-}
-
-func newTokenServer(t *testing.T, reply answer) *httptest.Server {
+func newTokenServer(t *testing.T, requests *atomic.Int32, reply answer) *httptest.Server {
 	t.Helper()
 	tokens := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(reply.status)
 		_, err := w.Write([]byte(reply.body))
@@ -470,31 +502,113 @@ func newTokenServer(t *testing.T, reply answer) *httptest.Server {
 	return tokens
 }
 
-func TestFirebaseClient(t *testing.T) {
-	t.Run("sends the access token obtained with the service account", func(t *testing.T) {
-		tokens := newTokenServer(t, answer{status: http.StatusOK, body: `{"access_token":"` + accessToken + `","token_type":"Bearer","expires_in":3600}`})
-		fake := newFakeFCM(t, map[string]answer{firstToken: accepted})
-		client := notify.NewFirebaseClient(t.Context(), newServiceAccount(t, tokens.URL), sendTimeout)
-		firebase := newSender(t, newStore(overdueAppointment(fido), device(firstToken, db.DeviceLocaleIt)), fake.URL, client, sendTimeout)
+type hangingTokenServer struct {
+	*httptest.Server
+	reached chan struct{}
+	active  atomic.Int32
+}
 
-		require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
+func newHangingTokenServer(t *testing.T) *hangingTokenServer {
+	t.Helper()
+	server := &hangingTokenServer{reached: make(chan struct{}, retries)}
+	server.Server = httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		server.active.Add(1)
+		defer server.active.Add(-1)
+		_, err := io.Copy(io.Discard, r.Body)
+		assert.NoError(t, err)
+		server.reached <- struct{}{}
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
 
-		require.Len(t, fake.requests, 1)
-		assert.Equal(t, "Bearer "+accessToken, fake.requests[0].header.Get("Authorization"))
+	return server
+}
+
+func (s *hangingTokenServer) assertAbandoned(t *testing.T) {
+	t.Helper()
+	assert.Eventually(t, func() bool { return s.active.Load() == 0 }, sendTimeout, time.Millisecond)
+}
+
+func TestServiceAccountTokens(t *testing.T) {
+	const goodToken = `{"access_token":"` + accessToken + `","token_type":"Bearer","expires_in":3600}`
+
+	t.Run("fetches a token once and reuses it", func(t *testing.T) {
+		var requests atomic.Int32
+		server := newTokenServer(t, &requests, answer{status: http.StatusOK, body: goodToken})
+		tokens := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), sendTimeout)
+
+		for range retries {
+			token, err := tokens.AccessToken(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, accessToken, token)
+		}
+
+		assert.EqualValues(t, 1, requests.Load())
 	})
 
-	t.Run("a refused service account is a retryable error that keeps the devices", func(t *testing.T) {
-		tokens := newTokenServer(t, answer{status: http.StatusUnauthorized, body: `{"error":"invalid_grant"}`})
-		fake := newFakeFCM(t, nil)
-		account := newServiceAccount(t, tokens.URL)
-		store := newStore(overdueAppointment(fido), device(firstToken, db.DeviceLocaleIt))
-		firebase := newSender(t, store, fake.URL, notify.NewFirebaseClient(t.Context(), account, sendTimeout), sendTimeout)
+	t.Run("a refused service account is an error without the key", func(t *testing.T) {
+		var requests atomic.Int32
+		server := newTokenServer(t, &requests, answer{status: http.StatusUnauthorized, body: `{"error":"invalid_grant"}`})
+		account := configtest.NewServiceAccount(t, server.URL)
 
-		err := firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue))
+		_, err := notify.NewServiceAccountTokens(account, server.Client(), sendTimeout).AccessToken(t.Context())
 
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), account.PrivateKey)
-		assert.NotContains(t, err.Error(), firstToken)
+	})
+
+	t.Run("a hanging server is abandoned at the timeout on every retry", func(t *testing.T) {
+		server := newHangingTokenServer(t)
+		tokens := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), shortTimeout)
+
+		for range retries {
+			_, err := tokens.AccessToken(t.Context())
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		}
+
+		server.assertAbandoned(t)
+	})
+
+	t.Run("a hanging server is abandoned when the context is cancelled", func(t *testing.T) {
+		server := newHangingTokenServer(t)
+		tokens := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), time.Hour)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() {
+			<-server.reached
+			cancel()
+		}()
+
+		_, err := tokens.AccessToken(ctx)
+
+		require.ErrorIs(t, err, context.Canceled)
+		server.assertAbandoned(t)
+	})
+}
+
+func TestFirebaseAccessToken(t *testing.T) {
+	devices := []db.Device{device(firstToken, db.DeviceLocaleIt), device(secondToken, db.DeviceLocaleIt)}
+
+	t.Run("is requested once and sent for every device", func(t *testing.T) {
+		fake := newFakeFCM(t, map[string]answer{firstToken: accepted, secondToken: accepted})
+		firebase := newSender(t, newStore(overdueAppointment(fido), devices...), fake.URL, fake.Client(), sendTimeout)
+
+		require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
+
+		assert.Len(t, firebase.tokens.AccessTokenCalls(), 1)
+		require.Len(t, fake.requests, len(devices))
+		for _, request := range fake.requests {
+			assert.Equal(t, "Bearer "+accessToken, request.header.Get("Authorization"))
+		}
+	})
+
+	t.Run("failing to get it is a retryable error that keeps the devices", func(t *testing.T) {
+		fake := newFakeFCM(t, nil)
+		store := newStore(overdueAppointment(fido), devices...)
+		firebase := newSender(t, store, fake.URL, fake.Client(), sendTimeout)
+		firebase.tokens.AccessTokenFunc = func(context.Context) (string, error) { return "", errToken }
+
+		require.ErrorIs(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)), errToken)
 		assert.Empty(t, fake.requests)
 		assert.Empty(t, store.DeleteDeviceCalls())
 	})

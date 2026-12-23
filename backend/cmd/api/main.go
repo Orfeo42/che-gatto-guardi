@@ -209,7 +209,12 @@ func run(ctx context.Context) error {
 	defer jobs.Wait()
 	defer cancelJobs()
 	jobs.Go(func() {
-		overdue.NewJob(queries, newNotifier(ctx, cfg, queries), cfg.OverdueCheckInterval(), cfg.OverdueReminderDelay()).Run(jobCtx)
+		overdue.NewJob(overdue.JobParams{
+			Queries:       queries,
+			Notifier:      newNotifier(cfg, queries),
+			Interval:      cfg.OverdueCheckInterval(),
+			ReminderDelay: cfg.OverdueReminderDelay(),
+		}).Run(jobCtx)
 	})
 	slog.InfoContext(ctx, "servers listening", slog.Int("health_port", cfg.HealthPort()), slog.Int("api_port", cfg.APIPort()))
 
@@ -237,15 +242,18 @@ func run(ctx context.Context) error {
 	return nil
 }
 
-func newNotifier(ctx context.Context, cfg config.Config, queries *db.Queries) notify.Notifier {
+func newNotifier(cfg config.Config, queries *db.Queries) notify.Notifier {
 	firebase := cfg.Firebase()
 	if firebase == nil {
 		return notify.NewLog(slog.Default())
 	}
 
+	client := &http.Client{}
+
 	return notify.NewFirebase(notify.FirebaseParams{
 		Store:     queries,
-		Client:    notify.NewFirebaseClient(ctx, firebase.ServiceAccount, pushTimeout),
+		Client:    client,
+		Tokens:    notify.NewServiceAccountTokens(firebase.ServiceAccount, client, pushTimeout),
 		BaseURL:   notify.FirebaseBaseURL,
 		ProjectID: firebase.ProjectID,
 		Location:  cfg.TimeZone(),
