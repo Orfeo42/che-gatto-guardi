@@ -43,19 +43,22 @@ Integrations sit behind interfaces, so the first implementation can run without 
 
 | Layer | Choice |
 |---|---|
-| API contract | OpenAPI first (`api/openapi.yaml`): Go server generated with `oapi-codegen`, Dart client with `openapi-generator` |
+| API contract | OpenAPI first (`api/openapi.yaml`): Go server generated with `oapi-codegen`, Dart client with `swagger_parser` |
 | Backend | Go |
 | Database | PostgreSQL, queries with `sqlc`, migrations with `goose` |
 | Frontend | Flutter: web and Android first, Windows and Linux later |
 | Authentication | Keycloak (or a similar identity provider), with Google as a login option |
 | File storage | S3-compatible object storage |
 
-## Repository layout (planned)
+## Repository layout
 
 ```text
 api/openapi.yaml   API contract shared by backend and frontend
 backend/           Go service: cmd/, internal/, migrations/
 app/               Flutter application
+build/             Dockerfiles and nginx config of the API and web images
+deploy/            Helm chart (deploy/chart)
+infra/             Garage configuration of the local stack
 compose.yaml       local PostgreSQL and S3-compatible storage
 ```
 
@@ -105,7 +108,7 @@ The cluster must provide:
 
 The app has no authentication until [issue #26](https://github.com/Orfeo42/che-gatto-guardi/issues/26): every request acts as the local user, so anyone who reaches the host can read and change all data. Restrict access at the network, or add an authentication middleware through `ingress.main.annotations` (`traefik.ingress.kubernetes.io/router.middlewares`).
 
-After the first release, make the GHCR packages `che-gatto-guardi-api`, `che-gatto-guardi-web` and `charts/che-gatto-guardi` public: new GHCR packages are private and the cluster pulls without credentials.
+After the first release, check that the GHCR packages `che-gatto-guardi-api`, `che-gatto-guardi-web` and `charts/che-gatto-guardi` are public and change the visibility of any that is not, because the cluster pulls without credentials.
 
 Override image tags only through the `api.image.tag` and `web.image.tag` values (empty means the chart's `appVersion`), so that the `migrate` initContainer and the API container always run the same image.
 

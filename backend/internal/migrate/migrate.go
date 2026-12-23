@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -42,39 +43,8 @@ func Up(ctx context.Context, pg config.Postgres, wait Wait) error {
 	conn := stdlib.OpenDB(*connConfig)
 	defer func() { _ = conn.Close() }()
 
-	waitCtx, cancel := context.WithTimeout(ctx, wait.Limit)
-	defer cancel()
-	for {
-		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, wait.AttemptTimeout)
-		err = conn.PingContext(attemptCtx)
-		attemptErr := attemptCtx.Err()
-		cancelAttempt()
-		if err == nil {
-			break
-		}
-
-		var opErr *net.OpError
-		var dnsErr *net.DNSError
-		transient := errors.Is(attemptErr, context.DeadlineExceeded) || errors.As(err, &opErr) || errors.As(err, &dnsErr)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
-			transient = pgErr.Code == sqlStateCannotConnectNow
-		}
-		if !transient && ctx.Err() == nil {
-			return fmt.Errorf("connect to database: %w", err)
-		}
-		slog.LogAttrs(ctx, slog.LevelInfo, "waiting for database", slog.Any("error", err))
-
-		select {
-		case <-waitCtx.Done():
-		case <-time.After(wait.Interval):
-		}
-		if ctx.Err() != nil {
-			return fmt.Errorf("wait for database: %w", ctx.Err())
-		}
-		if waitCtx.Err() != nil {
-			return fmt.Errorf("wait for database: %w", err)
-		}
+	if err = waitForDatabase(ctx, conn, wait); err != nil {
+		return err
 	}
 
 	locker, err := lock.NewPostgresSessionLocker(
@@ -99,4 +69,41 @@ func Up(ctx context.Context, pg config.Postgres, wait Wait) error {
 	}
 
 	return nil
+}
+
+func waitForDatabase(ctx context.Context, conn *sql.DB, wait Wait) error {
+	waitCtx, cancel := context.WithTimeout(ctx, wait.Limit)
+	defer cancel()
+	for {
+		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, wait.AttemptTimeout)
+		err := conn.PingContext(attemptCtx)
+		attemptErr := attemptCtx.Err()
+		cancelAttempt()
+		if err == nil {
+			return nil
+		}
+
+		var opErr *net.OpError
+		var dnsErr *net.DNSError
+		transient := errors.Is(attemptErr, context.DeadlineExceeded) || errors.As(err, &opErr) || errors.As(err, &dnsErr)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			transient = pgErr.Code == sqlStateCannotConnectNow
+		}
+		if !transient && ctx.Err() == nil {
+			return fmt.Errorf("connect to database: %w", err)
+		}
+
+		select {
+		case <-waitCtx.Done():
+		case <-time.After(wait.Interval):
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("wait for database: %w", ctx.Err())
+		}
+		if waitCtx.Err() != nil {
+			return fmt.Errorf("wait for database: %w", err)
+		}
+		slog.LogAttrs(ctx, slog.LevelWarn, "waiting for database", slog.Any("error", err))
+	}
 }

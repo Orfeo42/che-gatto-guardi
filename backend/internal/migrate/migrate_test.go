@@ -1,8 +1,11 @@
 package migrate_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,6 +46,7 @@ const (
 	sslRefused       = "N"
 	unresolvableHost = "nonexistent.invalid"
 	postgresPort     = 5432
+	retryLogLine     = `level=WARN msg="waiting for database" error=`
 )
 
 var (
@@ -50,6 +54,11 @@ var (
 		Interval:       50 * time.Millisecond,
 		AttemptTimeout: 100 * time.Millisecond,
 		Limit:          600 * time.Millisecond,
+	}
+	spacedWait = migrate.Wait{
+		Interval:       400 * time.Millisecond,
+		AttemptTimeout: 100 * time.Millisecond,
+		Limit:          time.Second,
 	}
 	patientWait = migrate.Wait{Interval: time.Minute, AttemptTimeout: time.Minute, Limit: time.Minute}
 )
@@ -222,6 +231,10 @@ func TestUp(t *testing.T) {
 	})
 
 	t.Run("server that is starting up is retried until the limit", func(t *testing.T) {
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(previous) })
 		listener, err := net.Listen("tcp", loopbackHost+":0")
 		require.NoError(t, err)
 		address, ok := listener.Addr().(*net.TCPAddr)
@@ -251,17 +264,18 @@ func TestUp(t *testing.T) {
 		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
 		started := time.Now()
 
-		err = migrate.Up(context.Background(), pg, briefWait)
+		err = migrate.Up(context.Background(), pg, spacedWait)
 
 		elapsed := time.Since(started)
 		var pgErr *pgconn.PgError
 		require.ErrorAs(t, err, &pgErr)
 		assert.Equal(t, codeCannotConnect, pgErr.Code)
-		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
-		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+		assert.GreaterOrEqual(t, elapsed, spacedWait.Limit)
+		assert.Less(t, elapsed, spacedWait.Limit+promptReturn)
 		require.NoError(t, listener.Close())
 		serving.Wait()
 		assert.GreaterOrEqual(t, accepted, minAttempts)
+		assert.Equal(t, accepted-1, strings.Count(logs.String(), retryLogLine))
 	})
 
 	t.Run("unresolvable host is retried until the limit", func(t *testing.T) {
