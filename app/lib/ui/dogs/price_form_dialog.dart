@@ -2,6 +2,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../core/amount_field.dart';
 import '../core/date_picker.dart';
 import '../core/form_dialog.dart';
 import '../core/money.dart';
@@ -66,6 +67,8 @@ class _PriceFormDialogState extends State<_PriceFormDialog> {
         fields: [Text(l10n.priceNoServices)],
       );
     }
+    final locale = Localizations.localeOf(context).toString();
+    final service = _service;
     return FormDialog(
       title: l10n.priceNew,
       onSave: () => Navigator.pop(
@@ -91,14 +94,19 @@ class _PriceFormDialogState extends State<_PriceFormDialog> {
           onChanged: (value) => setState(() => _service = value),
           validator: (value) => value == null ? l10n.errorRequired : null,
         ),
-        TextFormField(
+        AmountField(
           controller: _amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: l10n.priceAmount(widget.currency),
-          ),
-          validator: (value) =>
-              parseAmountMinor(value ?? '') == null ? l10n.errorAmount : null,
+          label: l10n.priceAmount,
+          unit: service == null
+              ? null
+              : l10n.pricePerUnit(
+                  service.pricing.name,
+                  currencySymbol(locale, widget.currency),
+                ),
+          hint: service == null
+              ? null
+              : formatAmountInput(service.defaultPrice.amountMinor),
+          required: true,
         ),
         TextFormField(
           controller: _validFrom,

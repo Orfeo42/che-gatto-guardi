@@ -17,6 +17,9 @@ String formatMoney(String locale, Money money) {
   return format.format(money.amountMinor / minorUnitsPerMajor);
 }
 
+String currencySymbol(String locale, String currency) =>
+    NumberFormat.simpleCurrency(locale: locale, name: currency).currencySymbol;
+
 int? parseAmountMinor(String text) {
   final match = _amountShape.firstMatch(text.trim());
   if (match == null) {

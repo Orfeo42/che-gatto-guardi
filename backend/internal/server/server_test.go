@@ -28,6 +28,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbmock"
@@ -56,6 +57,8 @@ const (
 	headerAllowOrigin   = "Access-Control-Allow-Origin"
 
 	streamedBytes = 64 * 1024
+
+	previewPrice = 900
 )
 
 var boundExemptFormats = []string{"uuid", "date", "date-time", "binary"}
@@ -533,6 +536,8 @@ func TestSpecBoundsRequestText(t *testing.T) {
 }
 
 func TestSpecDocumentsMappedStatuses(t *testing.T) {
+	const readOnlyExtension = "x-read-only"
+
 	spec, err := api.GetSpec()
 	require.NoError(t, err)
 
@@ -540,7 +545,7 @@ func TestSpecDocumentsMappedStatuses(t *testing.T) {
 		var missing []string
 		for path, item := range spec.Paths.Map() {
 			for method, operation := range item.Operations() {
-				if method == http.MethodGet {
+				if method == http.MethodGet || operation.Extensions[readOnlyExtension] == true {
 					continue
 				}
 				for _, status := range []int{http.StatusConflict, http.StatusUnprocessableEntity} {
@@ -1303,4 +1308,32 @@ func TestServerLogsErrorContext(t *testing.T) {
 		assert.Contains(t, logs, `level=INFO msg="resource not found"`)
 		assert.Contains(t, logs, "subject=the-subject")
 	})
+}
+
+func TestServerRoutesAppointmentPreview(t *testing.T) {
+	pool, dogID := createDogWithPhoto(t)
+	serviceID := uuid.New()
+	_, err := pool.Exec(t.Context(), "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, 'unit', @default_price, @currency)",
+		pgx.NamedArgs{"id": serviceID, "name": "preview-" + serviceID.String(), "default_price": previewPrice, "currency": currency})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, execErr := pool.Exec(context.WithoutCancel(t.Context()), "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": serviceID})
+		require.NoError(t, execErr)
+	})
+	handler, err := server.New(server.Handlers{Appointments: appointments.NewHandlers(pool, nil, currency, time.UTC)}, fixedResolver(uuid.New()), webOrigin)
+	require.NoError(t, err)
+	body := fmt.Sprintf(`{"appointment_id":null,"start_at":"2026-03-10T09:00:00Z","end_at":null,"service_id":%q,"dogs":[{"dog_id":%q,"price_override":null}]}`, serviceID, dogID)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/appointments/preview", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var preview api.AppointmentPreview
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
+	require.Len(t, preview.Dogs, 1)
+	assert.Equal(t, dogID, preview.Dogs[0].DogId)
+	assert.Equal(t, api.Money{AmountMinor: previewPrice, Currency: currency}, preview.Dogs[0].Applied.Price)
+	assert.Nil(t, preview.Dogs[0].Billing)
 }

@@ -1,5 +1,6 @@
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
+import 'package:che_gatto_guardi/ui/core/amount_field.dart';
 import 'package:che_gatto_guardi/ui/core/limits.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,8 @@ import '../fake_user_repository.dart';
 const phoneSize = Size(390, 1600);
 const desktopSize = Size(1280, 800);
 const pixelRatio = 1.0;
+const _walkHint = '5.00';
+const _boardingHint = '30.00';
 
 class _Variant {
   const _Variant(this.name, this.size, this.locale, this.texts);
@@ -44,6 +47,10 @@ class _Texts {
     required this.save,
     required this.removePhoto,
     required this.pricingHourly,
+    required this.listedPrices,
+    required this.amount,
+    required this.hourUnit,
+    required this.dayUnit,
   });
 
   final String customers;
@@ -64,6 +71,10 @@ class _Texts {
   final String save;
   final String removePhoto;
   final String pricingHourly;
+  final List<String> listedPrices;
+  final String amount;
+  final String hourUnit;
+  final String dayUnit;
 }
 
 const _english = _Texts(
@@ -85,6 +96,10 @@ const _english = _Texts(
   save: 'Save',
   removePhoto: 'Remove photo',
   pricingHourly: 'Hourly price',
+  listedPrices: ['Walk: €15.00 / hour', 'Walk: €12.50 / hour'],
+  amount: 'Amount',
+  hourUnit: '€ / hour',
+  dayUnit: '€ / day',
 );
 
 const _italian = _Texts(
@@ -107,6 +122,10 @@ const _italian = _Texts(
   save: 'Salva',
   removePhoto: 'Rimuovi foto',
   pricingHourly: 'Prezzo orario',
+  listedPrices: ['Walk: 15,00\u00a0€ / ora', 'Walk: 12,50\u00a0€ / ora'],
+  amount: 'Importo',
+  hourUnit: '€ / ora',
+  dayUnit: '€ / giorno',
 );
 
 const _variants = [
@@ -190,6 +209,59 @@ void main() {
         expect(find.text(texts.priceHint), findsOneWidget);
         expect(find.textContaining(texts.price), findsOneWidget);
         expect(find.textContaining('Walk'), findsNWidgets(2));
+      });
+
+      testWidgets('dog prices show the unit of their service', (tester) async {
+        await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.text('Mario Rossi'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rex'));
+        await tester.pumpAndSettle();
+
+        for (final listed in texts.listedPrices) {
+          expect(find.text(listed), findsOneWidget);
+        }
+      });
+
+      testWidgets('the price form follows the selected service', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _openTab(tester, texts.customers);
+        await tester.tap(find.text('Mario Rossi'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rex'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        InputDecoration decoration() => tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.widgetWithText(AmountField, texts.amount),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration!;
+
+        expect(decoration().hintText, isNull);
+        expect(decoration().suffixText, isNull);
+
+        await tester.tap(find.byType(DropdownButtonFormField<Service>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Walk').last);
+        await tester.pumpAndSettle();
+
+        expect(decoration().hintText, _walkHint);
+        expect(decoration().suffixText, texts.hourUnit);
+
+        await tester.tap(find.byType(DropdownButtonFormField<Service>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Boarding').last);
+        await tester.pumpAndSettle();
+
+        expect(decoration().hintText, _boardingHint);
+        expect(decoration().suffixText, texts.dayUnit);
       });
 
       testWidgets('services list shows name and pricing', (tester) async {

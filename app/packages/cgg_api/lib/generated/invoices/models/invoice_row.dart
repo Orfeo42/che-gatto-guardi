@@ -3,10 +3,10 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../appointments/models/price_source.dart';
+import '../../appointments/models/quantity.dart';
 import '../../services/models/money.dart';
 import '../../services/models/service_pricing.dart';
 import 'invoice_row_discount.dart';
-import 'quantity.dart';
 
 part 'invoice_row.freezed.dart';
 part 'invoice_row.g.dart';

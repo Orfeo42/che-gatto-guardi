@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
+import 'package:che_gatto_guardi/ui/core/amount_field.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
+import 'package:che_gatto_guardi/ui/core/limits.dart';
+import 'package:che_gatto_guardi/ui/core/money.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -22,6 +27,9 @@ const _secondStopOrder = 2;
 const _thirdStopOrder = 3;
 const _typedPrice = '6';
 const _singleLineMaxHeight = 24.0;
+const _discountText = '1';
+const _tooHighDiscountText = '20';
+const _discountMinor = 100;
 const _groomingService = Service(
   id: 'service-3',
   name: 'Grooming',
@@ -71,6 +79,20 @@ class _Texts {
     required this.hourUnit,
     required this.dayUnit,
     required this.appointmentUnit,
+    required this.priceLabel,
+    required this.discountLabel,
+    required this.dogSource,
+    required this.serviceSource,
+    required this.instead,
+    required this.insteadDaily,
+    required this.chooseService,
+    required this.totalPending,
+    required this.totalLoading,
+    required this.tooHigh,
+    required this.price,
+    required this.plainCalculations,
+    required this.total,
+    required this.discountedTotal,
   });
 
   final String locale;
@@ -111,6 +133,20 @@ class _Texts {
   final String hourUnit;
   final String dayUnit;
   final String appointmentUnit;
+  final String priceLabel;
+  final String discountLabel;
+  final String dogSource;
+  final String serviceSource;
+  final String instead;
+  final String insteadDaily;
+  final String chooseService;
+  final String totalPending;
+  final String totalLoading;
+  final String tooHigh;
+  final String price;
+  final Map<ServicePricing, String> plainCalculations;
+  final String total;
+  final String discountedTotal;
 }
 
 const _english = _Texts(
@@ -148,10 +184,28 @@ const _english = _Texts(
   customLine: 'Price: €20.00 / hour · Fixed price',
   defaultLine: 'Price: €5.00 / hour · Service price',
   lookupHelper: "Empty: the dog's price or the service default is used",
-  savedHelper: 'Saved price: €12.50 / day',
+  savedHelper: 'Saved price · Dog price',
   hourUnit: '$testCurrency / hour',
   dayUnit: '$testCurrency / day',
   appointmentUnit: '$testCurrency / appointment',
+  priceLabel: 'Price',
+  discountLabel: 'Discount',
+  dogSource: 'Dog price',
+  serviceSource: 'Service price',
+  instead: 'Instead of €5.00 / hour',
+  insteadDaily: 'Instead of €5.00 / day',
+  chooseService: 'Choose a service first',
+  totalPending: 'The total appears when start and end are set',
+  totalLoading: 'Calculating the total…',
+  tooHigh: 'The discount is larger than the amount it applies to',
+  price: '5.00',
+  plainCalculations: {
+    ServicePricing.unit: '2 × €5.00',
+    ServicePricing.hourly: '2 h × €5.00',
+    ServicePricing.daily: '2 d × €5.00',
+  },
+  total: 'Total €10.00',
+  discountedTotal: 'Total €9.00',
 );
 
 const _italian = _Texts(
@@ -190,10 +244,28 @@ const _italian = _Texts(
   defaultLine: 'Prezzo: 5,00\u00a0€ / ora · Prezzo del servizio',
   lookupHelper:
       'Vuoto: si usa il prezzo del cane o quello predefinito del servizio',
-  savedHelper: 'Prezzo salvato: 12,50\u00a0€ / giorno',
+  savedHelper: 'Prezzo salvato · Prezzo del cane',
   hourUnit: '$testCurrency / ora',
   dayUnit: '$testCurrency / giorno',
   appointmentUnit: '$testCurrency / appuntamento',
+  priceLabel: 'Prezzo',
+  discountLabel: 'Sconto',
+  dogSource: 'Prezzo del cane',
+  serviceSource: 'Prezzo del servizio',
+  instead: 'Al posto di 5,00\u00a0€ / ora',
+  insteadDaily: 'Al posto di 5,00\u00a0€ / giorno',
+  chooseService: 'Scegli prima un servizio',
+  totalPending: 'Il totale compare quando inizio e fine sono impostati',
+  totalLoading: 'Calcolo del totale…',
+  tooHigh: "Lo sconto supera l'importo a cui si applica",
+  price: '5.00',
+  plainCalculations: {
+    ServicePricing.unit: '2 × 5,00\u00a0€',
+    ServicePricing.hourly: '2 h × 5,00\u00a0€',
+    ServicePricing.daily: '2 gg × 5,00\u00a0€',
+  },
+  total: 'Totale 10,00\u00a0€',
+  discountedTotal: 'Totale 9,00\u00a0€',
 );
 
 class _Variant {
@@ -238,6 +310,50 @@ Future<FakeRepositories> _pumpApp(
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Finder _amountField(String label) => find.widgetWithText(AmountField, label);
+
+InputDecoration _decoration(WidgetTester tester, Finder field) => tester
+    .widget<TextField>(
+      find.descendant(of: field, matching: find.byType(TextField)),
+    )
+    .decoration!;
+
+double _opacityOf(WidgetTester tester, String text) => tester
+    .widget<Opacity>(
+      find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first,
+    )
+    .opacity;
+
+Future<FakeRepositories> _openEditor(
+  WidgetTester tester,
+  _Variant variant, {
+  required List<AppointmentDog> dogs,
+  ServicePricing pricing = ServicePricing.hourly,
+  PriceSource source = PriceSource.list,
+}) async {
+  final fakes = await _pumpApp(
+    tester,
+    variant,
+    appointments: [
+      buildAppointment(startAt: _noonOf(dayStart(DateTime.now())), dogs: dogs),
+    ],
+  );
+  fakes.appointments.previewPricing = pricing;
+  fakes.appointments.previewSource = source;
+  await _tap(tester, find.text('$_noonRange · Walk'));
+  await _tap(tester, find.byTooltip(variant.texts.edit));
+  return fakes;
+}
+
+Future<void> _type(WidgetTester tester, Finder field, String text) async {
+  await tester.enterText(
+    find.descendant(of: field, matching: find.byType(TextFormField)),
+    text,
+  );
+  await tester.pump(previewDebounce);
   await tester.pumpAndSettle();
 }
 
@@ -530,132 +646,252 @@ void main() {
       });
 
       testWidgets('the editor explains an empty custom price', (tester) async {
-        await _pumpApp(
+        await _openEditor(
           tester,
           variant,
-          appointments: [
-            buildAppointment(
-              startAt: _noonOf(today),
-              dogs: [
-                firstStop.copyWith(pricing: ServicePricing.daily),
-                secondStop,
-              ],
-            ),
+          dogs: [
+            firstStop.copyWith(pricing: ServicePricing.daily),
+            secondStop,
           ],
+          pricing: ServicePricing.daily,
         );
-        await _tap(tester, find.text('$_noonRange · Walk'));
-
-        await _tap(tester, find.byTooltip(texts.edit));
+        final firstPrice = _amountField(texts.priceLabel).first;
 
         expect(find.text(texts.savedHelper), findsOneWidget);
+        expect(find.text(texts.insteadDaily), findsOneWidget);
         expect(find.text(texts.lookupHelper), findsNothing);
         expect(find.text('20.00'), findsOneWidget);
+        expect(_decoration(tester, firstPrice).hintText, texts.price);
+        expect(_decoration(tester, firstPrice).suffixText, texts.dayUnit);
 
         await _tap(tester, find.text('Walk').last);
         await _tap(tester, find.text(texts.boarding).last);
 
         expect(find.text('20.00'), findsNothing);
         expect(find.text(texts.savedHelper), findsNothing);
-        expect(find.text(texts.lookupHelper), findsNWidgets(2));
+        expect(find.text(texts.dogSource), findsNWidgets(2));
 
         await _tap(tester, find.text(texts.boarding).last);
         await _tap(tester, find.text('Walk').last);
 
         expect(find.text('20.00'), findsOneWidget);
         expect(find.text(texts.savedHelper), findsOneWidget);
-        expect(find.text(texts.lookupHelper), findsNothing);
       });
 
       testWidgets('a typed custom price says what it refers to', (
+        tester,
+      ) async {
+        final fakes = await _openEditor(
+          tester,
+          variant,
+          dogs: [secondStop.copyWith(pricing: ServicePricing.daily)],
+          pricing: ServicePricing.daily,
+          source: PriceSource.default2,
+        );
+        fakes.services.services = [walkService, _groomingService];
+        final price = _amountField(texts.priceLabel);
+
+        expect(find.text(texts.dayUnit), findsOneWidget);
+        expect(
+          tester.getSize(find.text(texts.dayUnit)).height,
+          lessThanOrEqualTo(_singleLineMaxHeight),
+        );
+        expect(find.text(texts.insteadDaily), findsOneWidget);
+
+        await _type(tester, price, '');
+
+        expect(find.text(texts.dayUnit), findsOneWidget);
+        expect(find.text(texts.serviceSource), findsOneWidget);
+        expect(_decoration(tester, price).hintText, texts.price);
+
+        await _type(tester, price, _typedPrice);
+
+        expect(find.text(texts.insteadDaily), findsOneWidget);
+        expect(find.text(texts.dayUnit), findsOneWidget);
+      });
+
+      testWidgets('a new dog shows the unit of the selected service', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.add));
+        await _tap(tester, find.text('Mario Rossi'));
+        await _tap(tester, find.text('Rex'));
+        final price = _amountField(texts.priceLabel);
+
+        expect(find.text(texts.chooseService), findsOneWidget);
+        expect(_decoration(tester, price).hintText, isNull);
+        expect(_decoration(tester, price).suffixText, isNull);
+        expect(fakes.appointments.previewed, isEmpty);
+
+        await _tap(tester, find.byType(DropdownButtonFormField<String>).first);
+        await _tap(tester, find.text('Walk').last);
+
+        expect(find.text(texts.hourUnit), findsOneWidget);
+        expect(find.text(texts.serviceSource), findsOneWidget);
+        expect(find.text(texts.totalPending), findsOneWidget);
+        expect(_decoration(tester, price).hintText, texts.price);
+
+        await _type(tester, price, _typedPrice);
+
+        expect(find.text(texts.instead), findsOneWidget);
+        expect(find.text(texts.hourUnit), findsOneWidget);
+      });
+
+      testWidgets('the editor labels the amounts with the served currency', (
+        tester,
+      ) async {
+        await _openEditor(tester, variant, dogs: const [firstStop]);
+        final discount = _amountField(texts.discountLabel);
+
+        expect(_decoration(tester, discount).suffixText, testCurrency);
+        expect(find.textContaining('($testCurrency)'), findsNothing);
+        expect(find.textContaining('(EUR)'), findsNothing);
+      });
+
+      for (final pricing in ServicePricing.values) {
+        testWidgets('the total is shown for the ${pricing.name} pricing', (
+          tester,
+        ) async {
+          await _openEditor(
+            tester,
+            variant,
+            dogs: const [firstStop],
+            pricing: pricing,
+          );
+
+          expect(find.text(texts.plainCalculations[pricing]!), findsOneWidget);
+          expect(find.text(texts.total), findsOneWidget);
+
+          await _type(tester, _amountField(texts.discountLabel), _discountText);
+
+          final discount = formatMoney(
+            texts.locale,
+            const Money(amountMinor: _discountMinor, currency: testCurrency),
+          );
+          expect(
+            find.text('${texts.plainCalculations[pricing]!} − $discount'),
+            findsOneWidget,
+          );
+          expect(find.text(texts.discountedTotal), findsOneWidget);
+        });
+      }
+
+      testWidgets('a discount larger than the amount is reported in red', (
+        tester,
+      ) async {
+        await _openEditor(tester, variant, dogs: const [firstStop]);
+
+        await _type(
+          tester,
+          _amountField(texts.discountLabel),
+          _tooHighDiscountText,
+        );
+
+        final message = tester.widget<Text>(find.text(texts.tooHigh));
+        expect(
+          message.style?.color,
+          Theme.of(tester.element(find.text(texts.tooHigh))).colorScheme.error,
+        );
+        expect(find.text(texts.total), findsNothing);
+      });
+
+      testWidgets('the old total is dimmed while waiting for an answer', (
+        tester,
+      ) async {
+        final fakes = await _openEditor(
+          tester,
+          variant,
+          dogs: [
+            firstStop.copyWith(
+              discount: const Money(
+                amountMinor: _discountMinor,
+                currency: 'EUR',
+              ),
+            ),
+          ],
+        );
+        final gate = Completer<void>();
+        fakes.appointments.previewGates.add(gate);
+        final size = tester.getSize(find.byType(Card));
+        expect(_opacityOf(tester, texts.discountedTotal), 1);
+
+        await _type(tester, _amountField(texts.discountLabel), '');
+
+        expect(_opacityOf(tester, texts.discountedTotal), staleOpacity);
+        expect(tester.getSize(find.byType(Card)), size);
+
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.discountedTotal), findsNothing);
+        expect(_opacityOf(tester, texts.total), 1);
+      });
+
+      testWidgets('a waiting new dog shows that the total is coming', (
+        tester,
+      ) async {
+        final fakes = await _openEditor(
+          tester,
+          variant,
+          dogs: const [firstStop],
+        );
+        final gate = Completer<void>();
+        fakes.appointments.previewGates.add(gate);
+
+        await _tap(tester, find.text(texts.add));
+        await _tap(tester, find.text('Mario Rossi'));
+        await _tap(tester, find.text('Luna'));
+
+        expect(find.text(texts.totalLoading), findsOneWidget);
+
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.totalLoading), findsNothing);
+        expect(find.text(texts.total), findsNWidgets(2));
+      });
+
+      testWidgets('a failed preview shows no price and still saves', (
         tester,
       ) async {
         final fakes = await _pumpApp(
           tester,
           variant,
           appointments: [
-            buildAppointment(
-              startAt: _noonOf(today),
-              dogs: [secondStop.copyWith(pricing: ServicePricing.daily)],
-            ),
-          ],
-        );
-        fakes.services.services = [walkService, _groomingService];
-        await _tap(tester, find.text('$_noonRange · Walk'));
-        await _tap(tester, find.byTooltip(texts.edit));
-        final customPrice = find.widgetWithText(TextFormField, '20.00');
-
-        expect(find.text(texts.dayUnit), findsOneWidget);
-        expect(
-          tester.getSize(find.text(texts.dayUnit)).height,
-          lessThan(_singleLineMaxHeight),
-        );
-
-        await tester.enterText(customPrice, '');
-        await tester.pumpAndSettle();
-        expect(find.text(texts.dayUnit), findsNothing);
-        expect(find.text(texts.lookupHelper), findsOneWidget);
-
-        await _tap(tester, find.text('Walk').last);
-        await _tap(tester, find.text(_groomingService.name).last);
-        final priceIndex =
-            tester.widgetList(find.byType(TextFormField)).length - 2;
-        await tester.enterText(
-          find.byType(TextFormField).at(priceIndex),
-          _typedPrice,
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text(texts.appointmentUnit), findsOneWidget);
-        expect(
-          tester.getSize(find.text(texts.appointmentUnit)).height,
-          lessThan(_singleLineMaxHeight),
-        );
-      });
-
-      testWidgets('a new dog shows the unit of the selected service', (
-        tester,
-      ) async {
-        await _pumpApp(tester, variant);
-        await _tap(tester, find.byType(FloatingActionButton));
-        await _tap(tester, find.text(texts.add));
-        await _tap(tester, find.text('Mario Rossi'));
-        await _tap(tester, find.text('Rex'));
-        Finder customPrice() => find
-            .byType(TextFormField)
-            .at(tester.widgetList(find.byType(TextFormField)).length - 2);
-
-        await tester.enterText(customPrice(), _typedPrice);
-        await tester.pumpAndSettle();
-        expect(find.textContaining('$testCurrency / '), findsNothing);
-
-        await _tap(tester, find.byType(DropdownButtonFormField<String>).first);
-        await _tap(tester, find.text('Walk').last);
-
-        expect(find.text(texts.hourUnit), findsOneWidget);
-
-        await tester.enterText(customPrice(), '');
-        await tester.pumpAndSettle();
-
-        expect(find.text(texts.hourUnit), findsNothing);
-        expect(find.text(texts.lookupHelper), findsOneWidget);
-      });
-
-      testWidgets('the editor labels the amounts with the served currency', (
-        tester,
-      ) async {
-        await _pumpApp(
-          tester,
-          variant,
-          appointments: [
             buildAppointment(startAt: _noonOf(today), dogs: const [firstStop]),
           ],
         );
+        fakes.appointments.previewFailure = ApiFailure.server;
         await _tap(tester, find.text('$_noonRange · Walk'));
-
         await _tap(tester, find.byTooltip(texts.edit));
+        final price = _amountField(texts.priceLabel);
 
-        expect(find.textContaining('($testCurrency)'), findsWidgets);
-        expect(find.textContaining('(EUR)'), findsNothing);
+        expect(find.text(texts.lookupHelper), findsOneWidget);
+        expect(_decoration(tester, price).hintText, isNull);
+        expect(_decoration(tester, price).suffixText, texts.hourUnit);
+        expect(find.text(texts.total), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+
+        await _tap(tester, find.text(texts.save));
+
+        expect(fakes.appointments.updated, hasLength(1));
+      });
+
+      testWidgets('price and discount stack only on a narrow screen', (
+        tester,
+      ) async {
+        await _openEditor(tester, variant, dogs: const [firstStop]);
+
+        final price = tester.getTopLeft(_amountField(texts.priceLabel));
+        final discount = tester.getTopLeft(_amountField(texts.discountLabel));
+
+        if (variant.size == phoneSize) {
+          expect(discount.dy, greaterThan(price.dy));
+        } else {
+          expect(discount.dy, price.dy);
+        }
       });
 
       testWidgets('a new appointment requires the times', (tester) async {

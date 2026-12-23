@@ -12,11 +12,14 @@ import '../../data/dog_repository.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
+import '../core/amount_field.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
+import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
+import '../core/price_source_label.dart';
 import '../core/date_picker.dart';
 import '../core/date_time_format.dart';
 import '../customers/address_form_dialog.dart';
@@ -26,7 +29,6 @@ import 'dog_picker_dialog.dart';
 const int _defaultStartHour = 9;
 const String _newAddressKey = 'new-address';
 const String _chosenAddressKey = 'chosen-address';
-const int _helperMaxLines = 3;
 
 class AppointmentEditorScreen extends StatefulWidget {
   const AppointmentEditorScreen({
@@ -367,19 +369,57 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     final dog = _viewModel.dogs[index];
     final newAddress = dog.newAddress;
     final selected = newAddress != null ? _chosenAddressKey : dog.addressId;
-    final saved = _viewModel.savedDog(dog.dogId);
-    final priceHelper = saved == null
-        ? l10n.appointmentPriceLookupHelper
-        : l10n.appointmentSavedPriceHelper(
-            l10n.pricePerUnit(
-              saved.pricing.name,
-              formatMoney(locale, saved.price),
-            ),
-          );
-    final pricing = _viewModel.amountPricing(dog.dogId);
-    final unitHelper = pricing == null
-        ? null
-        : l10n.pricePerUnit(pricing.name, widget.currency);
+    final symbol = currencySymbol(locale, widget.currency);
+    final quoted = _viewModel.quotedPrice(dog.dogId);
+    final unitPricing = quoted?.pricing ?? _viewModel.selectedPricing;
+    final String helper;
+    if (_viewModel.serviceId == null) {
+      helper = l10n.appointmentChooseServiceHelper;
+    } else if (quoted == null) {
+      helper = l10n.appointmentPriceLookupHelper;
+    } else if (dog.priceOverrideText.trim().isNotEmpty) {
+      helper = l10n.appointmentPriceInsteadHelper(
+        l10n.pricePerUnit(
+          quoted.pricing.name,
+          formatMoney(locale, quoted.price),
+        ),
+      );
+    } else if (_viewModel.hasSavedPrice(dog.dogId)) {
+      helper = l10n.appointmentSavedPriceHelper(quoted.priceSource.label(l10n));
+    } else {
+      helper = quoted.priceSource.label(l10n);
+    }
+    final preview = _viewModel.preview(dog.dogId);
+    final billing = preview?.billing;
+    final awaiting = _viewModel.awaitingPreview;
+    var calculation = '';
+    String? totalText;
+    var tooHigh = false;
+    if (preview != null && billing != null) {
+      calculation = l10n.invoiceRowQuantity(
+        formatQuantity(locale, billing.qty.value),
+        preview.applied.pricing.name,
+        formatMoney(locale, preview.applied.price),
+      );
+      final discount = _viewModel.previewDiscount(dog.dogId);
+      if (discount != null && discount.amountMinor > 0) {
+        calculation = '$calculation − ${formatMoney(locale, discount)}';
+      }
+      final total = billing.total;
+      tooHigh = total == null;
+      totalText = total == null
+          ? l10n.problemDiscountExceedsAmount
+          : l10n.appointmentTotalLine(
+              formatMoney(
+                locale,
+                Money(amountMinor: total.amountMinor, currency: total.currency),
+              ),
+            );
+    } else if (awaiting) {
+      totalText = l10n.appointmentTotalLoading;
+    } else if (preview != null) {
+      totalText = l10n.appointmentTotalPending;
+    }
     return Card(
       key: ValueKey(dog.dogId),
       child: Padding(
@@ -443,65 +483,74 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: gap),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _amountField(
-                    dog.priceOverrideText,
-                    l10n.appointmentPriceOverrideField(widget.currency),
-                    (text) => _viewModel.setPriceOverrideText(index, text),
-                    l10n,
-                    key: ValueKey(
-                      'price-${dog.dogId}-${dog.priceOverrideRevision}',
-                    ),
-                    helper: dog.priceOverrideText.isEmpty
-                        ? priceHelper
-                        : unitHelper,
+            const SizedBox(height: dialogFieldGap),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final price = AmountField(
+                  key: ValueKey(
+                    'price-${dog.dogId}-${dog.priceOverrideRevision}',
                   ),
-                ),
-                const SizedBox(width: gap),
-                Expanded(
-                  child: _amountField(
-                    dog.discountText,
-                    l10n.appointmentDiscountField(widget.currency),
-                    (text) => _viewModel.setDiscountText(index, text),
-                    l10n,
-                  ),
-                ),
-              ],
+                  initialValue: dog.priceOverrideText,
+                  label: l10n.appointmentPriceField,
+                  unit: unitPricing == null
+                      ? null
+                      : l10n.pricePerUnit(unitPricing.name, symbol),
+                  hint: quoted == null
+                      ? null
+                      : formatAmountInput(quoted.price.amountMinor),
+                  helper: helper,
+                  onChanged: (text) =>
+                      _viewModel.setPriceOverrideText(index, text),
+                );
+                final discount = AmountField(
+                  initialValue: dog.discountText,
+                  label: l10n.appointmentDiscountField,
+                  unit: symbol,
+                  onChanged: (text) => _viewModel.setDiscountText(index, text),
+                );
+                if (constraints.maxWidth < amountRowBreakpoint) {
+                  return Column(
+                    children: [
+                      price,
+                      const SizedBox(height: dialogFieldGap),
+                      discount,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: price),
+                    const SizedBox(width: gap),
+                    Expanded(child: discount),
+                  ],
+                );
+              },
             ),
+            if (totalText != null) ...[
+              const SizedBox(height: gap),
+              Opacity(
+                opacity: awaiting && billing != null ? staleOpacity : 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(calculation),
+                    Text(
+                      totalText,
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: tooHigh
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
-    );
-  }
-
-  Widget _amountField(
-    String initial,
-    String label,
-    ValueChanged<String> onChanged,
-    AppLocalizations l10n, {
-    Key? key,
-    String? helper,
-  }) {
-    return TextFormField(
-      key: key,
-      initialValue: initial,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(
-        labelText: label,
-        helperText: helper,
-        helperMaxLines: _helperMaxLines,
-      ),
-      onChanged: onChanged,
-      validator: (value) {
-        final text = (value ?? '').trim();
-        return text.isNotEmpty && parseAmountMinor(text) == null
-            ? l10n.errorAmount
-            : null;
-      },
     );
   }
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/billing"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 )
 
@@ -126,7 +127,7 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		if item.Currency != h.currency {
 			return nil, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 		}
-		quantity, gross := billedLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, item.Price, h.location)
+		quantity, gross := billing.BilledLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, item.Price, h.location)
 		if item.Discount > gross {
 			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 		}

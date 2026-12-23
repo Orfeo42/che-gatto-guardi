@@ -6,6 +6,9 @@ RETURNING *;
 -- name: GetDog :one
 SELECT * FROM dogs WHERE id = @id;
 
+-- name: CountDogsByID :one
+SELECT count(*) FROM dogs WHERE id = ANY(@dog_ids::uuid[]);
+
 -- name: UpdateDog :one
 UPDATE dogs
 SET name = @name, breed = @breed, notes = @notes

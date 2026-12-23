@@ -38,6 +38,17 @@ func (q *Queries) CountCustomerDogs(ctx context.Context, customerID uuid.UUID) (
 	return count, err
 }
 
+const countDogsByID = `-- name: CountDogsByID :one
+SELECT count(*) FROM dogs WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) CountDogsByID(ctx context.Context, dogIds []uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDogsByID, dogIds)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createDog = `-- name: CreateDog :one
 INSERT INTO dogs (customer_id, name, breed, notes)
 VALUES ($1, $2, $3, $4)

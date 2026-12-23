@@ -18,6 +18,7 @@ abstract class AppointmentRepository {
   Future<Appointment> done(String id);
   Future<Appointment> noShow(String id);
   Future<Appointment> reopen(String id);
+  Future<AppointmentPreview> preview(AppointmentPreviewInput input);
 }
 
 class ApiAppointmentRepository implements AppointmentRepository {
@@ -113,6 +114,15 @@ class ApiAppointmentRepository implements AppointmentRepository {
   Future<Appointment> reopen(String id) async {
     try {
       return await _client.reopenAppointment(appointmentId: id);
+    } on Object catch (error) {
+      throw ApiException.from(error);
+    }
+  }
+
+  @override
+  Future<AppointmentPreview> preview(AppointmentPreviewInput input) async {
+    try {
+      return await _client.previewAppointment(body: input);
     } on Object catch (error) {
       throw ApiException.from(error);
     }
