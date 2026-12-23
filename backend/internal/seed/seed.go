@@ -175,6 +175,10 @@ func Run(ctx context.Context, pool *pgxpool.Pool, params Params) error {
 			}
 		}
 
+		if _, err = queries.SetCalendarSynced(ctx, db.SetCalendarSyncedParams{ID: created.ID}); err != nil {
+			return fmt.Errorf("set calendar synced: %w", err)
+		}
+
 		switch item.status {
 		case db.AppointmentStatusDone:
 			_, err = queries.MarkScheduledAppointmentDone(ctx, db.MarkScheduledAppointmentDoneParams{
@@ -184,7 +188,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, params Params) error {
 		case db.AppointmentStatusNoShow:
 			_, err = queries.MarkScheduledAppointmentNoShow(ctx, created.ID)
 		case db.AppointmentStatusCancelled:
-			_, err = queries.CancelScheduledAppointment(ctx, created.ID)
+			if _, err = queries.CancelScheduledAppointment(ctx, created.ID); err == nil {
+				_, err = queries.SetCalendarEventDeleted(ctx, created.ID)
+			}
 		case db.AppointmentStatusScheduled:
 		}
 		if err != nil {

@@ -187,13 +187,13 @@ func TestDispatch(t *testing.T) {
 		setDummyEnv(t)
 		t.Setenv(healthPortEnv, "abc")
 
-		err := dispatch(context.Background(), nil)
+		_, err := dispatch(context.Background(), nil)
 
 		require.ErrorIs(t, err, config.ErrInvalidHealthPort)
 	})
 
 	t.Run("unknown command returns error", func(t *testing.T) {
-		err := dispatch(context.Background(), []string{"unknown"})
+		_, err := dispatch(context.Background(), []string{"unknown"})
 
 		var commandErr *unknownCommandError
 		require.ErrorAs(t, err, &commandErr)
@@ -202,7 +202,7 @@ func TestDispatch(t *testing.T) {
 	})
 
 	t.Run("extra argument returns error", func(t *testing.T) {
-		err := dispatch(context.Background(), []string{commandMigrate, "now"})
+		_, err := dispatch(context.Background(), []string{commandMigrate, "now"})
 
 		var commandErr *unknownCommandError
 		require.ErrorAs(t, err, &commandErr)
@@ -214,7 +214,7 @@ func TestDispatch(t *testing.T) {
 		t.Setenv("S3_HOST", "")
 		t.Setenv("POSTGRES_PORT", strconv.Itoa(freePort(t)))
 
-		err := dispatch(context.Background(), []string{commandMigrate})
+		_, err := dispatch(context.Background(), []string{commandMigrate})
 
 		require.Error(t, err)
 		var valueErr *config.ValueError
@@ -225,7 +225,7 @@ func TestDispatch(t *testing.T) {
 		setDummyEnv(t)
 		t.Setenv("POSTGRES_HOST", "")
 
-		err := dispatch(context.Background(), []string{commandMigrate})
+		_, err := dispatch(context.Background(), []string{commandMigrate})
 
 		require.ErrorIs(t, err, config.ErrMissingValue)
 	})
@@ -235,7 +235,7 @@ func TestDispatch(t *testing.T) {
 		t.Setenv("S3_HOST", "")
 		t.Setenv("POSTGRES_PORT", strconv.Itoa(freePort(t)))
 
-		err := dispatch(context.Background(), []string{commandSeed})
+		_, err := dispatch(context.Background(), []string{commandSeed})
 
 		require.Error(t, err)
 		var valueErr *config.ValueError
@@ -246,7 +246,7 @@ func TestDispatch(t *testing.T) {
 		setDummyEnv(t)
 		t.Setenv("LOCAL_USER_NAME", "")
 
-		err := dispatch(context.Background(), []string{commandSeed})
+		_, err := dispatch(context.Background(), []string{commandSeed})
 
 		require.ErrorIs(t, err, config.ErrMissingValue)
 	})
@@ -293,6 +293,20 @@ func TestMainFunction(t *testing.T) {
 		assert.Equal(t, "unknown command", line.Msg)
 		assert.Equal(t, []string{"sed", "now"}, line.Arguments)
 		assert.Equal(t, []string{commandMigrate, commandSeed}, line.ValidCommands)
+	})
+
+	t.Run("empty argument is an unknown command", func(t *testing.T) {
+		line := runFailing(t, binary, []string{}, "")
+
+		assert.Equal(t, "unknown command", line.Msg)
+		assert.Equal(t, []string{""}, line.Arguments)
+	})
+
+	t.Run("extra argument is an unknown command", func(t *testing.T) {
+		line := runFailing(t, binary, []string{}, commandSeed, "extra")
+
+		assert.Equal(t, "unknown command", line.Msg)
+		assert.Equal(t, []string{commandSeed, "extra"}, line.Arguments)
 	})
 
 	t.Run("migrate with an invalid port reports the variable and value", func(t *testing.T) {

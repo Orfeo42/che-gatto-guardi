@@ -48,6 +48,7 @@ const (
 	wantNoShow          = 1
 	wantCancelled       = 1
 	wantScheduled       = 7
+	wantUnsynced        = 0
 
 	countRows = `SELECT
   (SELECT count(*) FROM users),
@@ -62,7 +63,8 @@ const (
   (SELECT count(*) FROM appointments WHERE status = 'done'),
   (SELECT count(*) FROM appointments WHERE status = 'no_show'),
   (SELECT count(*) FROM appointments WHERE status = 'cancelled'),
-  (SELECT count(*) FROM appointments WHERE status = 'scheduled')`
+  (SELECT count(*) FROM appointments WHERE status = 'scheduled'),
+  (SELECT count(*) FROM appointments WHERE calendar_sync_status <> 'synced')`
 	selectBillableCustomers = `SELECT DISTINCT appointment_dogs.customer_id FROM appointment_dogs
 JOIN appointments ON appointments.id = appointment_dogs.appointment_id WHERE appointments.status = 'done'`
 	countInvoiceRows = "SELECT count(*) FROM invoice_rows"
@@ -87,7 +89,7 @@ AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
 
 type rowCounts struct {
 	users, customers, addresses, dogs, services, prices, appointments, appointmentDogs, invoices int
-	done, noShow, cancelled, scheduled                                                           int
+	done, noShow, cancelled, scheduled, unsynced                                                 int
 }
 
 var wantCounts = rowCounts{
@@ -103,6 +105,7 @@ var wantCounts = rowCounts{
 	noShow:          wantNoShow,
 	cancelled:       wantCancelled,
 	scheduled:       wantScheduled,
+	unsynced:        wantUnsynced,
 }
 
 func newDatabase(t *testing.T) *pgxpool.Pool {
@@ -135,7 +138,7 @@ func counts(t *testing.T, pool *pgxpool.Pool) rowCounts {
 	var c rowCounts
 	require.NoError(t, pool.QueryRow(context.Background(), countRows).Scan(
 		&c.users, &c.customers, &c.addresses, &c.dogs, &c.services, &c.prices, &c.appointments, &c.appointmentDogs, &c.invoices,
-		&c.done, &c.noShow, &c.cancelled, &c.scheduled,
+		&c.done, &c.noShow, &c.cancelled, &c.scheduled, &c.unsynced,
 	))
 
 	return c

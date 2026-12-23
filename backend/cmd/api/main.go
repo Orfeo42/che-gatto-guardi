@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -63,7 +62,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 
-	err := dispatch(ctx, os.Args[1:])
+	command, err := dispatch(ctx, os.Args[1:])
 	stop()
 	if err != nil {
 		var commandErr *unknownCommandError
@@ -80,7 +79,7 @@ func main() {
 		if errors.As(err, &valueErr) {
 			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value))
 		}
-		switch strings.Join(os.Args[1:], " ") {
+		switch command {
 		case commandMigrate:
 			slog.LogAttrs(context.Background(), slog.LevelError, "migrate failed", attrs...)
 		case commandSeed:
@@ -92,28 +91,28 @@ func main() {
 	}
 }
 
-func dispatch(ctx context.Context, args []string) error {
-	switch strings.Join(args, " ") {
-	case commandServe:
-		return run(ctx)
-	case commandMigrate:
+func dispatch(ctx context.Context, args []string) (string, error) {
+	switch {
+	case len(args) == 0:
+		return commandServe, run(ctx)
+	case len(args) == 1 && args[0] == commandMigrate:
 		cfg := config.Load()
 		if err := cfg.ValidateMigrate(); err != nil {
-			return fmt.Errorf("validate config: %w", err)
+			return commandMigrate, fmt.Errorf("validate config: %w", err)
 		}
 		if err := migrate.Up(ctx, cfg.Postgres()); err != nil {
-			return fmt.Errorf("migrate database: %w", err)
+			return commandMigrate, fmt.Errorf("migrate database: %w", err)
 		}
 
-		return nil
-	case commandSeed:
+		return commandMigrate, nil
+	case len(args) == 1 && args[0] == commandSeed:
 		cfg := config.Load()
 		if err := cfg.ValidateSeed(); err != nil {
-			return fmt.Errorf("validate config: %w", err)
+			return commandSeed, fmt.Errorf("validate config: %w", err)
 		}
 		pool, err := db.NewPool(ctx, cfg.Postgres())
 		if err != nil {
-			return fmt.Errorf("connect database: %w", err)
+			return commandSeed, fmt.Errorf("connect database: %w", err)
 		}
 		defer pool.Close()
 		if err = seed.Run(ctx, pool, seed.Params{
@@ -122,12 +121,12 @@ func dispatch(ctx context.Context, args []string) error {
 			Location: cfg.TimeZone(),
 			Now:      time.Now(),
 		}); err != nil {
-			return fmt.Errorf("seed database: %w", err)
+			return commandSeed, fmt.Errorf("seed database: %w", err)
 		}
 
-		return nil
+		return commandSeed, nil
 	default:
-		return &unknownCommandError{arguments: args, validCommands: []string{commandMigrate, commandSeed}}
+		return "", &unknownCommandError{arguments: args, validCommands: []string{commandMigrate, commandSeed}}
 	}
 }
 
