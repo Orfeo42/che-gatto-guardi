@@ -36,7 +36,10 @@ class _RowDiscountDialog extends StatefulWidget {
 
 class _RowDiscountDialogState extends State<_RowDiscountDialog> {
   late final _amount = TextEditingController(
-    text: formatAmountInput(widget.row.discount?.amountMinor ?? 0),
+    text: formatAmountInput(
+      Localizations.localeOf(context).toString(),
+      widget.row.discount?.amountMinor ?? 0,
+    ),
   );
 
   @override
@@ -58,9 +61,12 @@ class _RowDiscountDialogState extends State<_RowDiscountDialog> {
       fields: [
         TextFormField(
           controller: _amount,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: l10n.appointmentDiscountField(currency),
+            labelText: l10n.appointmentDiscountField,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            suffixText: currencySymbol(locale, currency),
           ),
           validator: (value) {
             final parsed = parseAmountMinor(value ?? '');
@@ -100,8 +106,14 @@ class _GlobalDiscountDialogState extends State<_GlobalDiscountDialog> {
   };
   late final _value = TextEditingController(
     text: switch (widget.invoice.discount) {
-      PercentDiscount(:final basisPoints) => formatAmountInput(basisPoints),
-      AmountDiscount(:final amount) => formatAmountInput(amount.amountMinor),
+      PercentDiscount(:final basisPoints) => formatAmountInput(
+        Localizations.localeOf(context).toString(),
+        basisPoints,
+      ),
+      AmountDiscount(:final amount) => formatAmountInput(
+        Localizations.localeOf(context).toString(),
+        amount.amountMinor,
+      ),
       null => '',
     },
   );
@@ -182,12 +194,18 @@ class _GlobalDiscountDialogState extends State<_GlobalDiscountDialog> {
         ),
         if (_kind != DiscountKind.none)
           TextFormField(
+            key: ValueKey(_kind),
             controller: _value,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: _kind == DiscountKind.percent
                   ? l10n.invoiceDiscountPercentField
-                  : l10n.priceAmount(currency),
+                  : l10n.priceAmount,
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              suffixText: _kind == DiscountKind.percent
+                  ? null
+                  : currencySymbol(locale, currency),
             ),
             validator: (_) => _valueMessage(l10n, locale),
           ),

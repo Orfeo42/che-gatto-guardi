@@ -2,6 +2,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../core/amount_field.dart';
 import '../core/form_dialog.dart';
 import '../core/layout.dart';
 import '../core/limits.dart';
@@ -47,7 +48,10 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
   late final _price = TextEditingController(
     text: widget.service == null
         ? ''
-        : formatAmountInput(widget.service!.defaultPrice.amountMinor),
+        : formatAmountInput(
+            Localizations.localeOf(context).toString(),
+            widget.service!.defaultPrice.amountMinor,
+          ),
   );
 
   @override
@@ -109,14 +113,17 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
             ),
           ],
         ),
-        TextFormField(
+        AmountField(
           controller: _price,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: l10n.serviceDefaultPrice(_pricing.name, widget.currency),
+          label: l10n.serviceDefaultPrice,
+          unit: l10n.pricePerUnit(
+            _pricing.name,
+            currencySymbol(
+              Localizations.localeOf(context).toString(),
+              widget.currency,
+            ),
           ),
-          validator: (value) =>
-              parseAmountMinor(value ?? '') == null ? l10n.errorAmount : null,
+          required: true,
         ),
         if (_pricing == ServicePricing.hourly)
           TextFormField(

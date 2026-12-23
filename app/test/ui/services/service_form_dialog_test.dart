@@ -20,19 +20,28 @@ const _enteredPriceMinor = 550;
 const _zeroPrice = '0';
 const _currentPrice = Money(amountMinor: 1234, currency: testCurrency);
 const _currentPriceText = '12.34';
-const _priceLabels = {
-  ServicePricing.unit: 'Default price per appointment ($testCurrency)',
-  ServicePricing.hourly: 'Default price per hour ($testCurrency)',
-  ServicePricing.daily: 'Default price per day ($testCurrency)',
+const _italianPriceText = '12,34';
+const _priceLabel = 'Default price';
+const _priceUnits = {
+  ServicePricing.unit: '$testCurrency / appointment',
+  ServicePricing.hourly: '$testCurrency / hour',
+  ServicePricing.daily: '$testCurrency / day',
 };
 
 class _StepVariant {
-  const _StepVariant(this.name, this.size, this.locale, this.stepLabel);
+  const _StepVariant(
+    this.name,
+    this.size,
+    this.locale,
+    this.stepLabel,
+    this.priceText,
+  );
 
   final String name;
   final Size size;
   final Locale locale;
   final String stepLabel;
+  final String priceText;
 }
 
 const _phoneSize = Size(390, 1600);
@@ -43,15 +52,29 @@ const _stepVariants = [
     _phoneSize,
     Locale('it'),
     'Passo di fatturazione (minuti)',
+    _italianPriceText,
   ),
-  _StepVariant('phone english', _phoneSize, Locale('en'), _stepLabel),
+  _StepVariant(
+    'phone english',
+    _phoneSize,
+    Locale('en'),
+    _stepLabel,
+    _currentPriceText,
+  ),
   _StepVariant(
     'desktop italian',
     _desktopSize,
     Locale('it'),
     'Passo di fatturazione (minuti)',
+    _italianPriceText,
   ),
-  _StepVariant('desktop english', _desktopSize, Locale('en'), _stepLabel),
+  _StepVariant(
+    'desktop english',
+    _desktopSize,
+    Locale('en'),
+    _stepLabel,
+    _currentPriceText,
+  ),
 ];
 const _pricingLabels = {
   ServicePricing.unit: 'Unit price',
@@ -107,10 +130,7 @@ Future<ServiceInput?> _saveForm(
   final entered = price ?? (service == null ? _enteredPrice : null);
   if (entered != null) {
     await tester.enterText(
-      find.widgetWithText(
-        TextFormField,
-        _priceLabels[pricing ?? service?.pricing ?? ServicePricing.unit]!,
-      ),
+      find.widgetWithText(TextFormField, _priceLabel),
       entered,
     );
   }
@@ -187,6 +207,7 @@ void main() {
 
       expect(find.text(variant.stepLabel), findsOneWidget);
       expect(find.text('$_customBillingStepMinutes'), findsOneWidget);
+      expect(find.text(variant.priceText), findsOneWidget);
     });
   }
 
@@ -264,12 +285,13 @@ void main() {
   }
 
   for (final pricing in ServicePricing.values) {
-    testWidgets('the price label follows the pricing: ${pricing.name}', (
+    testWidgets('the price unit follows the pricing: ${pricing.name}', (
       tester,
     ) async {
       await _saveForm(tester, null, pricing: pricing, price: '');
 
-      expect(find.text(_priceLabels[pricing]!), findsOneWidget);
+      expect(find.text(_priceLabel), findsOneWidget);
+      expect(find.text(_priceUnits[pricing]!), findsOneWidget);
     });
   }
 

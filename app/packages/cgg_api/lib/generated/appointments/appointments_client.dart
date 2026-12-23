@@ -20,6 +20,8 @@ import 'package:retrofit/retrofit.dart'
 import 'models/appointment.dart' show Appointment;
 import 'models/appointment_input.dart' show AppointmentInput;
 import 'models/appointment_list.dart' as models show AppointmentList;
+import 'models/appointment_preview.dart' show AppointmentPreview;
+import 'models/appointment_preview_input.dart' show AppointmentPreviewInput;
 import 'models/appointment_status.dart' as models show AppointmentStatus;
 
 part 'appointments_client.g.dart';
@@ -165,6 +167,73 @@ abstract class AppointmentsClient {
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Body() required AppointmentInput body,
+  });
+  Future<AppointmentPreview> _previewAppointmentWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required AppointmentPreviewInput body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+    );
+    final response = await _transport.request<dynamic>(
+      "/appointments/preview",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return AppointmentPreview.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Preview the prices of an appointment
+  ///
+  /// Returns, for each dog, the price that saving the same data would save and the total an invoice would bill for it. Writes nothing. Uses the rules of createAppointment, or of updateAppointment when appointment_id is given. Error codes: 404 not_found; 422 duplicate_dog, currency_mismatch, invalid.
+  @POST('/appointments/preview')
+  @Headers({'Content-Type': 'application/json'})
+  Future<AppointmentPreview> previewAppointment({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+    @Body() required AppointmentPreviewInput body,
   });
   Future<Appointment> _getAppointmentWithOptions({
     Map<String, Object?> extra = const {
@@ -576,6 +645,42 @@ class _AppointmentsClientWithOptions extends _AppointmentsClient {
             body: body,
           )
         : _createAppointmentWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            body: body,
+          );
+  }
+
+  @override
+  Future<AppointmentPreview> previewAppointment({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required AppointmentPreviewInput body,
+  }) {
+    return options == null
+        ? super.previewAppointment(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            body: body,
+          )
+        : _previewAppointmentWithOptions(
             extra: extra,
             cancelToken: cancelToken,
             options: options,

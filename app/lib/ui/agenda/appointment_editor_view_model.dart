@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cgg_api/generated/exports.dart';
 import 'package:flutter/foundation.dart';
 
@@ -7,6 +9,7 @@ import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../core/calendar.dart';
+import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/safe_change_notifier.dart';
@@ -32,6 +35,8 @@ class EditorDog {
     this.addressId,
     this.loadedPriceText = '',
     this.discountText = '',
+    this.savedPricing,
+    this.savedSource,
   }) : priceOverrideText = loadedPriceText;
 
   final String dogId;
@@ -46,6 +51,13 @@ class EditorDog {
   bool priceOverrideEdited = false;
   int priceOverrideRevision = 0;
   String discountText;
+  final ServicePricing? savedPricing;
+  final PriceSource? savedSource;
+
+  bool get hasInvalidAmount => [
+    priceOverrideText,
+    discountText,
+  ].any((text) => text.trim().isNotEmpty && parseAmountMinor(text) == null);
 }
 
 class AppointmentEditorViewModel extends ChangeNotifier
@@ -57,12 +69,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
     this._users,
     this._addresses, {
     required this.currency,
+    required this.locale,
     DateTime? today,
   }) : _date = dayStart(today ?? DateTime.now()),
        _endDate = dayStart(today ?? DateTime.now());
 
   final String? appointmentId;
   final String currency;
+  final String locale;
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
   final UserRepository _users;
@@ -75,7 +89,11 @@ class AppointmentEditorViewModel extends ChangeNotifier
   String? _serviceId;
   String? _savedServiceId;
   Map<String, AppointmentDog> _savedDogs = const {};
-  Map<String, ServicePricing> _savedPricings = const {};
+  AppointmentPreviewInput? _wantedPreview;
+  AppointmentPreviewInput? _sentPreview;
+  AppointmentPreviewInput? _answeredPreview;
+  Map<String, AppointmentPreviewDog> _previews = const {};
+  Timer? _previewTimer;
   String? _userId;
   DateTime _date;
   DateTime _endDate;
@@ -104,15 +122,142 @@ class AppointmentEditorViewModel extends ChangeNotifier
 
   DateTime? get endAt => _combine(_endDate, _end);
 
-  AppointmentDog? savedDog(String dogId) =>
-      _serviceId == _savedServiceId ? _savedDogs[dogId] : null;
+  bool get endBeforeStart {
+    final startAt = this.startAt;
+    final endAt = this.endAt;
+    return startAt != null && endAt != null && !endAt.isAfter(startAt);
+  }
 
-  ServicePricing? amountPricing(String dogId) =>
-      (_serviceId == _savedServiceId ? _savedPricings[dogId] : null) ??
-      _serviceList
-          .where((service) => service.id == _serviceId)
-          .firstOrNull
-          ?.pricing;
+  bool hasSavedPrice(String dogId) {
+    final source = _savedDogs[dogId]?.priceSource;
+    return _serviceId == _savedServiceId &&
+        source != null &&
+        source != PriceSource.override;
+  }
+
+  ServicePricing? get selectedPricing => _serviceList
+      .where((service) => service.id == _serviceId)
+      .firstOrNull
+      ?.pricing;
+
+  bool get awaitingPreview =>
+      _wantedPreview != null && _wantedPreview != _answeredPreview;
+
+  AppointmentPreviewDog? preview(String dogId) => _previews[dogId];
+
+  ServicePricing? unitPricing(EditorDog dog) {
+    final applied = awaitingPreview || dog.hasInvalidAmount
+        ? null
+        : _previews[dog.dogId]?.applied;
+    if (applied != null) {
+      return applied.pricing;
+    }
+    final keepsSavedPricing =
+        _serviceId == _savedServiceId &&
+        (dog.priceOverrideText.trim().isNotEmpty ||
+            dog.savedSource != PriceSource.override);
+    return (keepsSavedPricing ? dog.savedPricing : null) ?? selectedPricing;
+  }
+
+  AppliedPrice? quotedPrice(String dogId) {
+    final answered =
+        _answeredPreview?.serviceId == _wantedPreview?.serviceId &&
+            _answeredPreview?.startAt == _wantedPreview?.startAt
+        ? _previews[dogId]?.withoutOverride
+        : null;
+    if (answered != null) {
+      return answered;
+    }
+    final saved = _savedDogs[dogId];
+    if (saved == null || !hasSavedPrice(dogId)) {
+      return null;
+    }
+    return AppliedPrice(
+      price: saved.price,
+      priceSource: saved.priceSource,
+      pricing: saved.pricing,
+    );
+  }
+
+  Money? previewDiscount(String dogId) => _answeredPreview?.dogs
+      .where((dog) => dog.dogId == dogId)
+      .firstOrNull
+      ?.discount;
+
+  AppointmentPreviewInput? _previewInput() {
+    final serviceId = _serviceId;
+    if (serviceId == null || _dogs.isEmpty) {
+      return null;
+    }
+    final startAt = this.startAt;
+    return AppointmentPreviewInput(
+      appointmentId: appointmentId,
+      startAt: (startAt ?? _date).toUtc(),
+      endAt: startAt == null || endBeforeStart ? null : endAt?.toUtc(),
+      serviceId: serviceId,
+      dogs: [for (final dog in _dogs) _previewDogInput(dog)],
+    );
+  }
+
+  AppointmentPreviewDogInput _previewDogInput(EditorDog dog) {
+    final override = parseAmountMinor(dog.priceOverrideText);
+    final discount = parseAmountMinor(dog.discountText);
+    return AppointmentPreviewDogInput(
+      dogId: dog.dogId,
+      priceOverride: override == null
+          ? null
+          : AppointmentPreviewDogInputPriceOverride(
+              amountMinor: override,
+              currency: currency,
+            ),
+      discount: discount == null
+          ? null
+          : Money(amountMinor: discount, currency: currency),
+    );
+  }
+
+  void _refreshPreview({bool typing = false}) {
+    final input = _previewInput();
+    if (input == _wantedPreview) {
+      return;
+    }
+    _wantedPreview = input;
+    _previewTimer?.cancel();
+    if (input == null) {
+      _sentPreview = null;
+      _answeredPreview = null;
+      _previews = const {};
+    } else if (input == _sentPreview) {
+      return;
+    } else if (typing) {
+      _previewTimer = Timer(previewDebounce, () => _requestPreview(input));
+    } else {
+      unawaited(_requestPreview(input));
+    }
+  }
+
+  Future<void> _requestPreview(AppointmentPreviewInput input) async {
+    _sentPreview = input;
+    var previews = const <String, AppointmentPreviewDog>{};
+    try {
+      final answer = await _appointments.preview(input);
+      previews = {for (final dog in answer.dogs) dog.dogId: dog};
+    } on ApiException {
+      previews = const {};
+    }
+    if (input != _sentPreview) {
+      return;
+    }
+    _answeredPreview = input;
+    _previews = previews;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _previewTimer?.cancel();
+    super.dispose();
+  }
 
   DateTime? _combine(DateTime date, Duration? time) {
     if (time == null) {
@@ -156,11 +301,13 @@ class AppointmentEditorViewModel extends ChangeNotifier
               ],
               addressId: dog.address.id,
               loadedPriceText: dog.priceSource == PriceSource.override
-                  ? formatAmountInput(dog.price.amountMinor)
+                  ? formatAmountInput(locale, dog.price.amountMinor)
                   : '',
               discountText: dog.discount.amountMinor == 0
                   ? ''
-                  : formatAmountInput(dog.discount.amountMinor),
+                  : formatAmountInput(locale, dog.discount.amountMinor),
+              savedPricing: dog.pricing,
+              savedSource: dog.priceSource,
             ),
           );
         }
@@ -177,19 +324,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
         final endAt = existing.endAt.toLocal();
         _serviceId = existing.serviceId;
         _savedServiceId = existing.serviceId;
-        _savedPricings = {
-          for (final dog in existing.dogs) dog.dogId: dog.pricing,
-        };
-        _savedDogs = {
-          for (final dog in existing.dogs)
-            if (dog.priceSource != PriceSource.override) dog.dogId: dog,
-        };
+        _savedDogs = {for (final dog in existing.dogs) dog.dogId: dog};
         _userId = existing.userId;
         _date = dayStart(startAt);
         _start = Duration(hours: startAt.hour, minutes: startAt.minute);
         _endDate = dayStart(endAt);
         _end = Duration(hours: endAt.hour, minutes: endAt.minute);
       }
+      _refreshPreview();
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
       _failure = error.failure;
@@ -208,6 +350,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
           ..priceOverrideRevision += 1;
       }
     }
+    _refreshPreview();
     notifyListeners();
   }
 
@@ -220,21 +363,25 @@ class AppointmentEditorViewModel extends ChangeNotifier
     final newDate = dayStart(date);
     _endDate = addDays(_endDate, calendarDaysBetween(_date, newDate));
     _date = newDate;
+    _refreshPreview();
     notifyListeners();
   }
 
   void setEndDate(DateTime date) {
     _endDate = dayStart(date);
+    _refreshPreview();
     notifyListeners();
   }
 
   void setStart(Duration start) {
     _start = start;
+    _refreshPreview();
     notifyListeners();
   }
 
   void setEnd(Duration end) {
     _end = end;
+    _refreshPreview();
     notifyListeners();
   }
 
@@ -255,18 +402,23 @@ class AppointmentEditorViewModel extends ChangeNotifier
         customerName: customer.name,
         addresses: addresses,
         addressId: (defaultAddress.firstOrNull ?? addresses.firstOrNull)?.id,
+        savedPricing: _savedDogs[dog.id]?.pricing,
+        savedSource: _savedDogs[dog.id]?.priceSource,
       ),
     );
+    _refreshPreview();
     notifyListeners();
   }
 
   void removeDog(int index) {
     _dogs.removeAt(index);
+    _refreshPreview();
     notifyListeners();
   }
 
   void moveDog(int oldIndex, int newIndex) {
     _dogs.insert(newIndex, _dogs.removeAt(oldIndex));
+    _refreshPreview();
     notifyListeners();
   }
 
@@ -288,11 +440,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
     _dogs[index]
       ..priceOverrideText = text
       ..priceOverrideEdited = true;
+    _refreshPreview(typing: true);
     notifyListeners();
   }
 
   void setDiscountText(int index, String text) {
     _dogs[index].discountText = text;
+    _refreshPreview(typing: true);
+    notifyListeners();
   }
 
   EditorError? validate() {
@@ -304,7 +459,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
     if (endAt == null) {
       return EditorError.endRequired;
     }
-    if (!endAt.isAfter(startAt)) {
+    if (endBeforeStart) {
       return EditorError.endNotAfterStart;
     }
     if (_serviceId == null) {
@@ -320,10 +475,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
       if (dog.addressId == null && dog.newAddress == null) {
         return EditorError.addressRequired;
       }
-      final override = dog.priceOverrideText.trim();
-      final discount = dog.discountText.trim();
-      if ((override.isNotEmpty && parseAmountMinor(override) == null) ||
-          (discount.isNotEmpty && parseAmountMinor(discount) == null)) {
+      if (dog.hasInvalidAmount) {
         return EditorError.invalidAmount;
       }
     }
