@@ -110,7 +110,7 @@ func (f *Firebase) settle(ctx context.Context, devices []db.Device, results []er
 		switch {
 		case err == nil:
 			accepted = true
-		case errors.As(err, &rejection) && rejection.deadToken:
+		case errors.As(err, &rejection) && rejection.deadDevice:
 			f.forget(ctx, devices[i].ID, rejection)
 		default:
 			failures = append(failures, fmt.Errorf("send to device %s: %w", devices[i].ID, err))

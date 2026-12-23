@@ -15,7 +15,7 @@ part 'device_input.g.dart';
   disallowUnrecognizedKeys: false,
 )
 class const DeviceInput({
-  /// Firebase registration token of the device.
+  /// Firebase installation ID (FID) of the device, opaque to the server.
   @JsonKey(required: true, disallowNullValue: true) required final String token,
 
   @JsonKey(

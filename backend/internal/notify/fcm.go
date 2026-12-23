@@ -25,7 +25,7 @@ const (
 	fcmErrorType        = "type.googleapis.com/google.firebase.fcm.v1.FcmError"
 	codeUnregistered    = "UNREGISTERED"
 	codeInvalidArgument = "INVALID_ARGUMENT"
-	tokenField          = "message.token"
+	fidField            = "message.fid"
 )
 
 type fcmRequest struct {
@@ -33,7 +33,7 @@ type fcmRequest struct {
 }
 
 type fcmMessage struct {
-	Token   string            `json:"token"`
+	FID     string            `json:"fid"`
 	Data    map[string]string `json:"data"`
 	Android fcmAndroid        `json:"android"`
 	Webpush fcmWebpush        `json:"webpush"`
@@ -66,18 +66,18 @@ type fcmErrorDetail struct {
 type fcmError struct {
 	httpStatus int
 	code       string
-	deadToken  bool
+	deadDevice bool
 }
 
 func (e *fcmError) Error() string {
 	return fmt.Sprintf("fcm answered with status %d (%s)", e.httpStatus, e.code)
 }
 
-func newFCMRequest(token string, data map[string]string) fcmRequest {
+func newFCMRequest(fid string, data map[string]string) fcmRequest {
 	ttl := strconv.Itoa(int(messageTTL.Seconds()))
 
 	return fcmRequest{Message: fcmMessage{
-		Token:   token,
+		FID:     fid,
 		Data:    data,
 		Android: fcmAndroid{Priority: androidPriority, TTL: ttl + "s"},
 		Webpush: fcmWebpush{Headers: map[string]string{headerUrgency: webpushUrgency, headerTTL: ttl}},
@@ -127,7 +127,7 @@ func readFCMError(response *http.Response) error {
 		return &fcmError{httpStatus: response.StatusCode, code: parsed.Error.Status}
 	}
 
-	return &fcmError{httpStatus: response.StatusCode, code: code, deadToken: isDeadToken(code, parsed.Error.Details)}
+	return &fcmError{httpStatus: response.StatusCode, code: code, deadDevice: isDeadDevice(code, parsed.Error.Details)}
 }
 
 func errorCode(details []fcmErrorDetail) string {
@@ -140,25 +140,27 @@ func errorCode(details []fcmErrorDetail) string {
 	return ""
 }
 
-func isDeadToken(code string, details []fcmErrorDetail) bool {
+func isDeadDevice(code string, details []fcmErrorDetail) bool {
 	switch code {
 	case codeUnregistered:
 		return true
 	case codeInvalidArgument:
-		return !blamesPayload(details)
+		return blamesOnlyDevice(details)
 	default:
 		return false
 	}
 }
 
-func blamesPayload(details []fcmErrorDetail) bool {
+func blamesOnlyDevice(details []fcmErrorDetail) bool {
+	blamed := false
 	for _, detail := range details {
 		for _, violation := range detail.FieldViolations {
-			if violation.Field != tokenField {
-				return true
+			if violation.Field != fidField {
+				return false
 			}
+			blamed = true
 		}
 	}
 
-	return false
+	return blamed
 }
