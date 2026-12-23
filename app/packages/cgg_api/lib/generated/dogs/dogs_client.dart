@@ -382,7 +382,7 @@ abstract class DogsClient {
 
   /// Get the photo of a dog
   ///
-  /// Error codes: 404 not_found; 502 storage_unavailable.
+  /// 409 photo_changing means the photo was replaced repeatedly while it was read; the client may retry. Error codes: 404 not_found; 409 photo_changing; 502 storage_unavailable.
   Future<List<int>> getDogPhoto({
     Map<String, Object?> extra = const {
       "openapi.servers": [

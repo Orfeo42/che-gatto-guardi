@@ -687,7 +687,7 @@ func TestGetDogPhoto(t *testing.T) {
 		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
 	})
 
-	t.Run("a photo that keeps changing past the attempts is not found", func(t *testing.T) {
+	t.Run("a photo that keeps changing past the attempts is a conflict", func(t *testing.T) {
 		dog := e.createDogWithPhotoKey(t, customerID)
 		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
 			e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": changingPrefix + uuid.NewString(), "id": dog.Id})
@@ -697,8 +697,9 @@ func TestGetDogPhoto(t *testing.T) {
 
 		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
 
-		require.ErrorIs(t, err, apperr.ErrNotFound)
-		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		require.ErrorIs(t, err, apperr.ErrConflict)
+		require.Equal(t, apperr.ReasonPhotoChanging, apperr.ReasonOf(err))
+		require.NotErrorIs(t, err, apperr.ErrNotFound)
 		var missing *dogs.MissingPhotoObjectError
 		assert.NotErrorAs(t, err, &missing)
 		assert.Len(t, store.GetCalls(), photoReadAttempts)

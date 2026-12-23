@@ -144,7 +144,7 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 			return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
 		}
 		if attempt == maxPhotoReadAttempts {
-			return nil, fmt.Errorf("get dog photo: %w", err)
+			return nil, fmt.Errorf("dog photo kept changing: %w", apperr.With(apperr.ReasonPhotoChanging, apperr.ErrConflict))
 		}
 		key = current.PhotoKey.String
 	}
