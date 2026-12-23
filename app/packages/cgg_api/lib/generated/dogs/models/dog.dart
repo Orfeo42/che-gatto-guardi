@@ -23,7 +23,7 @@ class const Dog({
 
   @JsonKey(required: true) required final String? notes,
 
-  /// Short-lived URL computed by the server.
+  /// Path of the photo on this server, computed by the server. Its v query parameter changes when the photo is replaced.
   @JsonKey(name: "photo_url", required: true) required final String? photoUrl,
 
   @JsonKey(

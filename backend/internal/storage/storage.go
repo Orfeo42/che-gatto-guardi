@@ -7,11 +7,11 @@ import (
 	"io"
 	"net"
 	"strconv"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
@@ -19,7 +19,6 @@ import (
 
 const (
 	endpointScheme = "http://"
-	presignExpires = 15 * time.Minute
 	portBase       = 10
 )
 
@@ -27,13 +26,31 @@ const (
 type Storage interface {
 	Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error
 	Delete(ctx context.Context, key string) error
-	PresignGet(ctx context.Context, key string) (string, error)
+	Get(ctx context.Context, key string) (Object, error)
+}
+
+type Object struct {
+	Body        io.ReadCloser
+	ContentType string
+	Size        int64
+}
+
+type upstreamBody struct {
+	io.ReadCloser
+}
+
+func (b upstreamBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || errors.Is(err, io.EOF) {
+		return n, err
+	}
+
+	return n, fmt.Errorf("read object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
 }
 
 type S3 struct {
-	client    *s3.Client
-	presigner *s3.PresignClient
-	bucket    string
+	client *s3.Client
+	bucket string
 }
 
 var _ Storage = (*S3)(nil)
@@ -46,11 +63,7 @@ func NewS3(cfg config.S3) *S3 {
 		Credentials:  credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, ""),
 	})
 
-	return &S3{
-		client:    client,
-		presigner: s3.NewPresignClient(client, func(o *s3.PresignOptions) { o.Expires = presignExpires }),
-		bucket:    cfg.Bucket,
-	}
+	return &S3{client: client, bucket: cfg.Bucket}
 }
 
 func (s *S3) Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error {
@@ -80,14 +93,18 @@ func (s *S3) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-func (s *S3) PresignGet(ctx context.Context, key string) (string, error) {
-	request, err := s.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
+func (s *S3) Get(ctx context.Context, key string) (Object, error) {
+	output, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 	})
+	var noSuchKey *types.NoSuchKey
+	if errors.As(err, &noSuchKey) {
+		return Object{}, fmt.Errorf("get object: %w", apperr.With(apperr.ReasonNotFound, errors.Join(apperr.ErrNotFound, err)))
+	}
 	if err != nil {
-		return "", fmt.Errorf("presign object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
+		return Object{}, fmt.Errorf("get object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
 	}
 
-	return request.URL, nil
+	return Object{Body: upstreamBody{output.Body}, ContentType: aws.ToString(output.ContentType), Size: aws.ToInt64(output.ContentLength)}, nil
 }

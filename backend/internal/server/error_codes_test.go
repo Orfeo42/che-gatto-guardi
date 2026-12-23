@@ -51,7 +51,7 @@ const (
 
 var assertIdents = []string{"assert", "require"}
 
-var storeMethods = []string{"Put", "PresignGet"}
+var storeMethods = []string{"Put", "Get"}
 
 var handlerPackages = []string{"users", "settings", "customers", "services", "prices", "dogs", "appointments", "invoices"}
 

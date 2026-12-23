@@ -35,6 +35,7 @@ const _$ProblemCodeEnumMap = {
   ProblemCode.payloadTooLarge: 'payload_too_large',
   ProblemCode.unsupportedMediaType: 'unsupported_media_type',
   ProblemCode.storageUnavailable: 'storage_unavailable',
+  ProblemCode.photoChanging: 'photo_changing',
   ProblemCode.validationFailed: 'validation_failed',
   ProblemCode.internal: 'internal',
 };

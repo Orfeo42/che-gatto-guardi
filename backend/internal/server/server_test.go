@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"maps"
 	"mime/multipart"
 	"net/http"
@@ -13,10 +15,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -31,6 +35,8 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/problem"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage/storagemock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/users"
 )
 
@@ -46,11 +52,21 @@ const (
 	headerOrigin        = "Origin"
 	headerRequestMethod = "Access-Control-Request-Method"
 	headerAllowOrigin   = "Access-Control-Allow-Origin"
+
+	streamedBytes = 64 * 1024
 )
 
 var boundExemptFormats = []string{"uuid", "date", "date-time", "binary"}
 
 var errUnclassified = errors.New("unclassified failure")
+
+type contextError struct{}
+
+func (contextError) Error() string { return "failure with context" }
+
+func (contextError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.String("subject", "the-subject")}
+}
 
 func fixedResolver(id uuid.UUID) *identitymock.MockResolver {
 	return &identitymock.MockResolver{
@@ -742,5 +758,173 @@ func TestServerWritesCodesForRequestFailures(t *testing.T) {
 
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 		assert.Equal(t, "not_found", problemCode(t, rec))
+	})
+}
+
+type cancellingReader struct {
+	cancel context.CancelFunc
+}
+
+func (r cancellingReader) Read([]byte) (int, error) {
+	r.cancel()
+
+	return 0, context.Canceled
+}
+
+func createDogWithPhoto(t *testing.T) (*pgxpool.Pool, uuid.UUID) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("integration test needs Postgres")
+	}
+	pool, err := pgxpool.New(t.Context(), "")
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+
+	exec := func(sql string, args pgx.NamedArgs) {
+		_, execErr := pool.Exec(context.WithoutCancel(t.Context()), sql, args)
+		require.NoError(t, execErr)
+	}
+	customerID, dogID := uuid.New(), uuid.New()
+	exec("INSERT INTO customers (id, name) VALUES (@id, @name)", pgx.NamedArgs{"id": customerID, "name": "stream-" + customerID.String()})
+	t.Cleanup(func() { exec("DELETE FROM customers WHERE id = @id", pgx.NamedArgs{"id": customerID}) })
+	exec("INSERT INTO dogs (id, customer_id, name, photo_key) VALUES (@id, @customer_id, @name, @photo_key)",
+		pgx.NamedArgs{"id": dogID, "customer_id": customerID, "name": userName, "photo_key": "dogs/stream/photo"})
+	t.Cleanup(func() { exec("DELETE FROM dogs WHERE id = @id", pgx.NamedArgs{"id": dogID}) })
+
+	return pool, dogID
+}
+
+func photoHandler(t *testing.T, pool *pgxpool.Pool, body io.Reader, size int64) http.Handler {
+	t.Helper()
+	store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+		return storage.Object{Body: io.NopCloser(body), ContentType: "image/png", Size: size}, nil
+	}}
+	handler, err := server.New(server.Handlers{Dogs: dogs.NewHandlers(pool, store)}, fixedResolver(uuid.New()), webOrigin)
+	require.NoError(t, err)
+
+	return handler
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	return &logs
+}
+
+func abortedPhotoLogs(t *testing.T, pool *pgxpool.Pool, dogID uuid.UUID, failure error, size int64) string {
+	t.Helper()
+	partial := strings.Repeat("x", streamedBytes)
+	logs := captureLogs(t)
+	backend := httptest.NewUnstartedServer(photoHandler(t, pool, io.MultiReader(strings.NewReader(partial), iotest.ErrReader(failure)), size))
+	backend.Config.ErrorLog = slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)
+	backend.Start()
+	defer backend.Close()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, backend.URL+"/api/v1/dogs/"+dogID.String()+"/photo", nil)
+	require.NoError(t, err)
+	resp, err := backend.Client().Do(req)
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, resp.Body.Close()) }()
+	body, err := io.ReadAll(resp.Body)
+	backend.Close()
+
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.True(t, strings.HasPrefix(partial, string(body)))
+	assert.Equal(t, 1, strings.Count(logs.String(), "level="))
+
+	return logs.String()
+}
+
+func TestServerFailureAfterResponseStarted(t *testing.T) {
+	pool, dogID := createDogWithPhoto(t)
+
+	t.Run("client went away", func(t *testing.T) {
+		const partial = "partial image bytes"
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		logs := captureLogs(t)
+		handler := photoHandler(t, pool, io.MultiReader(strings.NewReader(partial), cancellingReader{cancel: cancel}), 0)
+		rec := httptest.NewRecorder()
+
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/dogs/"+dogID.String()+"/photo?v=photo", nil))
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, partial, rec.Body.String())
+		assert.Equal(t, 1, strings.Count(logs.String(), "level="))
+		assert.Contains(t, logs.String(), `level=INFO msg="client went away during the response"`)
+	})
+
+	upstream := apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errUnclassified))
+
+	t.Run("storage read fails mid-stream without a content length", func(t *testing.T) {
+		logs := abortedPhotoLogs(t, pool, dogID, upstream, 0)
+
+		assert.Contains(t, logs, `level=WARN msg="response interrupted after it started"`)
+		assert.NotContains(t, logs, "stack=")
+	})
+
+	t.Run("storage read fails mid-stream with a content length", func(t *testing.T) {
+		logs := abortedPhotoLogs(t, pool, dogID, upstream, streamedBytes+1)
+
+		assert.Contains(t, logs, `level=WARN msg="response interrupted after it started"`)
+		assert.NotContains(t, logs, "stack=")
+	})
+
+	t.Run("own fault mid-stream", func(t *testing.T) {
+		logs := abortedPhotoLogs(t, pool, dogID, errUnclassified, 0)
+
+		assert.Contains(t, logs, `level=ERROR msg="response failed after it started"`)
+		assert.Contains(t, logs, "stack=")
+	})
+}
+
+func TestServerMissingPhotoObject(t *testing.T) {
+	pool, dogID := createDogWithPhoto(t)
+	store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+		return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+	}}
+	handler, err := server.New(server.Handlers{Dogs: dogs.NewHandlers(pool, store)}, fixedResolver(uuid.New()), webOrigin)
+	require.NoError(t, err)
+	logs := captureLogs(t)
+
+	rec := do(t, handler, http.MethodGet, "/api/v1/dogs/"+dogID.String()+"/photo", nil)
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Equal(t, "internal", problemCode(t, rec))
+	assert.Equal(t, 1, strings.Count(logs.String(), "level="))
+	assert.Contains(t, logs.String(), `level=ERROR msg="handle request failed"`)
+	assert.Contains(t, logs.String(), "dog_id="+dogID.String())
+	assert.Contains(t, logs.String(), "key=dogs/stream/photo")
+}
+
+func TestServerLogsErrorContext(t *testing.T) {
+	serveFailure := func(t *testing.T, failure error) string {
+		t.Helper()
+		logs := captureLogs(t)
+
+		do(t, newHandler(t, newFailingDB(failure), uuid.New()), http.MethodGet, "/api/v1/me", nil)
+
+		assert.Equal(t, 1, strings.Count(logs.String(), "level="))
+
+		return logs.String()
+	}
+
+	t.Run("internal error", func(t *testing.T) {
+		logs := serveFailure(t, fmt.Errorf("get me: %w", contextError{}))
+
+		assert.Contains(t, logs, `level=ERROR msg="handle request failed"`)
+		assert.Contains(t, logs, "subject=the-subject")
+	})
+
+	t.Run("classified error", func(t *testing.T) {
+		logs := serveFailure(t, apperr.With(apperr.ReasonNotFound, errors.Join(apperr.ErrNotFound, contextError{})))
+
+		assert.Contains(t, logs, `level=INFO msg="resource not found"`)
+		assert.Contains(t, logs, "subject=the-subject")
 	})
 }

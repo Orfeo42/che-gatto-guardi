@@ -1,8 +1,12 @@
 package storage_test
 
 import (
+	"context"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,6 +24,15 @@ const (
 	payload     = "photo bytes"
 	contentType = "image/png"
 	unusedPort  = 1
+	portBase    = 10
+	portBits    = 16
+	testBucket  = "bucket"
+	missingKey  = "missing"
+	deniedKey   = "denied"
+	shortKey    = "short"
+
+	noSuchKeyBody    = "<Error><Code>NoSuchKey</Code></Error>"
+	accessDeniedBody = "<Error><Code>AccessDenied</Code></Error>"
 )
 
 func newStore(t *testing.T) *storage.S3 {
@@ -33,48 +46,152 @@ func newStore(t *testing.T) *storage.S3 {
 	return storage.NewS3(cfg.S3())
 }
 
-func get(t *testing.T, url string) (int, string) {
+func newFakeStore(t *testing.T) *storage.S3 {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/" + testBucket + "/" + missingKey:
+			w.WriteHeader(http.StatusNotFound)
+			_, err := io.WriteString(w, noSuchKeyBody)
+			assert.NoError(t, err)
+		case "/" + testBucket + "/" + deniedKey:
+			w.WriteHeader(http.StatusForbidden)
+			_, err := io.WriteString(w, accessDeniedBody)
+			assert.NoError(t, err)
+		case "/" + testBucket + "/" + shortKey:
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)+1))
+			_, err := io.WriteString(w, payload)
+			assert.NoError(t, err)
+		default:
+			w.Header().Set("Content-Type", contentType)
+			_, err := io.WriteString(w, payload)
+			assert.NoError(t, err)
+		}
+	}))
+	t.Cleanup(server.Close)
+	host, portText, err := net.SplitHostPort(server.Listener.Addr().String())
 	require.NoError(t, err)
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer func() { assert.NoError(t, resp.Body.Close()) }()
-	body, err := io.ReadAll(resp.Body)
+	port, err := strconv.ParseUint(portText, portBase, portBits)
 	require.NoError(t, err)
 
-	return resp.StatusCode, string(body)
+	return storage.NewS3(config.S3{Host: host, Port: uint16(port), Region: "garage", AccessKeyID: "id", SecretAccessKey: "secret", Bucket: testBucket})
 }
 
-func TestS3PutPresignDelete(t *testing.T) {
-	store := newStore(t)
-	key := keyPrefix + uuid.NewString()
-	t.Cleanup(func() { _ = store.Delete(t.Context(), key) })
-
-	require.NoError(t, store.Put(t.Context(), key, strings.NewReader(payload), int64(len(payload)), contentType))
-
-	url, err := store.PresignGet(t.Context(), key)
-	require.NoError(t, err)
-	status, body := get(t, url)
-	assert.Equal(t, http.StatusOK, status)
-	assert.Equal(t, payload, body)
-
-	require.NoError(t, store.Delete(t.Context(), key))
-	status, _ = get(t, url)
-	assert.Equal(t, http.StatusNotFound, status)
-}
-
-func TestS3UpstreamFailure(t *testing.T) {
+func newUnreachableStore(t *testing.T) *storage.S3 {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test needs a closed port")
 	}
-	store := storage.NewS3(config.S3{Host: "127.0.0.1", Port: unusedPort, Region: "garage", AccessKeyID: "id", SecretAccessKey: "secret", Bucket: "bucket"})
 
-	err := store.Put(t.Context(), keyPrefix+"x", strings.NewReader(payload), int64(len(payload)), contentType)
-	require.ErrorIs(t, err, apperr.ErrUpstream)
-	require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	return storage.NewS3(config.S3{Host: "127.0.0.1", Port: unusedPort, Region: "garage", AccessKeyID: "id", SecretAccessKey: "secret", Bucket: testBucket})
+}
 
-	err = store.Delete(t.Context(), keyPrefix+"x")
-	require.ErrorIs(t, err, apperr.ErrUpstream)
-	require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+func TestS3Put(t *testing.T) {
+	t.Run("stores the object with its type", func(t *testing.T) {
+		store := newStore(t)
+		key := keyPrefix + uuid.NewString()
+		t.Cleanup(func() { _ = store.Delete(context.WithoutCancel(t.Context()), key) })
+
+		err := store.Put(t.Context(), key, strings.NewReader(payload), int64(len(payload)), contentType)
+
+		require.NoError(t, err)
+		object, err := store.Get(t.Context(), key)
+		require.NoError(t, err)
+		require.NoError(t, object.Body.Close())
+		assert.Equal(t, contentType, object.ContentType)
+		assert.Equal(t, int64(len(payload)), object.Size)
+	})
+
+	t.Run("unreachable storage", func(t *testing.T) {
+		store := newUnreachableStore(t)
+
+		err := store.Put(t.Context(), keyPrefix+"x", strings.NewReader(payload), int64(len(payload)), contentType)
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+}
+
+func TestS3Get(t *testing.T) {
+	t.Run("returns the body, type and size", func(t *testing.T) {
+		object, err := newFakeStore(t).Get(t.Context(), keyPrefix+"x")
+
+		require.NoError(t, err)
+		body, err := io.ReadAll(object.Body)
+		require.NoError(t, err)
+		require.NoError(t, object.Body.Close())
+		assert.Equal(t, payload, string(body))
+		assert.Equal(t, contentType, object.ContentType)
+		assert.Equal(t, int64(len(payload)), object.Size)
+	})
+
+	t.Run("returns what was put in the real storage", func(t *testing.T) {
+		store := newStore(t)
+		key := keyPrefix + uuid.NewString()
+		t.Cleanup(func() { _ = store.Delete(context.WithoutCancel(t.Context()), key) })
+		require.NoError(t, store.Put(t.Context(), key, strings.NewReader(payload), int64(len(payload)), contentType))
+
+		object, err := store.Get(t.Context(), key)
+
+		require.NoError(t, err)
+		body, err := io.ReadAll(object.Body)
+		require.NoError(t, err)
+		require.NoError(t, object.Body.Close())
+		assert.Equal(t, payload, string(body))
+	})
+
+	t.Run("a body cut short is unavailable storage", func(t *testing.T) {
+		object, err := newFakeStore(t).Get(t.Context(), shortKey)
+		require.NoError(t, err)
+
+		_, err = io.ReadAll(object.Body)
+
+		require.NoError(t, object.Body.Close())
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+
+	t.Run("no such key is not found", func(t *testing.T) {
+		_, err := newFakeStore(t).Get(t.Context(), missingKey)
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+	})
+
+	t.Run("another failure is unavailable storage", func(t *testing.T) {
+		_, err := newFakeStore(t).Get(t.Context(), deniedKey)
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+
+	t.Run("unreachable storage", func(t *testing.T) {
+		_, err := newUnreachableStore(t).Get(t.Context(), keyPrefix+"x")
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
+}
+
+func TestS3Delete(t *testing.T) {
+	t.Run("removes the object", func(t *testing.T) {
+		store := newStore(t)
+		key := keyPrefix + uuid.NewString()
+		require.NoError(t, store.Put(t.Context(), key, strings.NewReader(payload), int64(len(payload)), contentType))
+
+		err := store.Delete(t.Context(), key)
+
+		require.NoError(t, err)
+		_, err = store.Get(t.Context(), key)
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+	})
+
+	t.Run("unreachable storage", func(t *testing.T) {
+		err := newUnreachableStore(t).Delete(t.Context(), keyPrefix+"x")
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
+	})
 }

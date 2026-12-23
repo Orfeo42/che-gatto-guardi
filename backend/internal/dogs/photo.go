@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 )
 
 const (
@@ -25,12 +27,31 @@ const (
 	contentPNG   = "image/png"
 	contentWebP  = "image/webp"
 	oneExtraByte = 1
+
+	maxPhotoReadAttempts = 3
+
+	photoCacheImmutable  = "private, max-age=31536000, immutable"
+	photoCacheRevalidate = "no-cache"
 )
 
 var allowedPhotoTypes = map[string]struct{}{
 	contentJPEG: {},
 	contentPNG:  {},
 	contentWebP: {},
+}
+
+type MissingPhotoObjectError struct {
+	DogID uuid.UUID
+	Key   string
+	Cause error
+}
+
+func (e *MissingPhotoObjectError) Error() string {
+	return "dog photo object is missing from storage: " + e.Cause.Error()
+}
+
+func (e *MissingPhotoObjectError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.String("dog_id", e.DogID.String()), slog.String("key", e.Key)}
 }
 
 func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoRequestObject) (api.PutDogPhotoResponseObject, error) {
@@ -90,12 +111,58 @@ func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoReque
 	if err != nil {
 		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
 	}
-	dog, err := h.toDog(ctx, row)
+	return api.PutDogPhoto200JSONResponse(toDog(row)), nil
+}
+
+func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoRequestObject) (api.GetDogPhotoResponseObject, error) {
+	row, err := h.queries.GetDog(ctx, request.DogId)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get dog: %w", apperr.FromDB(err))
+	}
+	if !row.PhotoKey.Valid {
+		return nil, fmt.Errorf("dog has no photo: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 
-	return api.PutDogPhoto200JSONResponse(dog), nil
+	key := row.PhotoKey.String
+	var object storage.Object
+	for attempt := 1; ; attempt++ {
+		object, err = h.store.Get(ctx, key)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, apperr.ErrNotFound) {
+			return nil, fmt.Errorf("get dog photo: %w", err)
+		}
+		current, currentErr := h.queries.GetDog(ctx, request.DogId)
+		if currentErr != nil {
+			return nil, fmt.Errorf("get dog: %w", apperr.FromDB(currentErr))
+		}
+		if !current.PhotoKey.Valid {
+			return nil, fmt.Errorf("dog has no photo: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
+		}
+		if current.PhotoKey.String == key {
+			return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
+		}
+		if attempt == maxPhotoReadAttempts {
+			return nil, fmt.Errorf("dog photo kept changing: %w", apperr.With(apperr.ReasonPhotoChanging, apperr.ErrConflict))
+		}
+		key = current.PhotoKey.String
+	}
+	cacheControl := photoCacheRevalidate
+	if request.Params.V != nil && *request.Params.V == photoVersion(key) {
+		cacheControl = photoCacheImmutable
+	}
+
+	return api.GetDogPhoto200ImageResponse{
+		Body:          object.Body,
+		Headers:       api.GetDogPhoto200ResponseHeaders{CacheControl: &cacheControl},
+		ContentType:   object.ContentType,
+		ContentLength: object.Size,
+	}, nil
+}
+
+func photoVersion(key string) string {
+	return path.Base(key)
 }
 
 func (h *Handlers) DeleteDogPhoto(ctx context.Context, request api.DeleteDogPhotoRequestObject) (api.DeleteDogPhotoResponseObject, error) {

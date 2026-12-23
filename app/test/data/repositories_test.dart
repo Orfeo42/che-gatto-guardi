@@ -32,6 +32,13 @@ const _photoFileName = 'rex.jpg';
 const _photoBytes = [1, 2, 3];
 const _searchQuery = 'mar';
 const _secondPageOffset = 50;
+const _photoPath = '/api/v1/dogs/d1/photo?v=abc';
+const _webPage = 'https://gatto.example/app/';
+const _webApiBase = '/api/v1';
+const _androidPage = 'file:///';
+const _androidApiBase = 'http://10.0.2.2:8080/api/v1';
+const _webPhotoUrl = 'https://gatto.example/api/v1/dogs/d1/photo?v=abc';
+const _androidPhotoUrl = 'http://10.0.2.2:8080/api/v1/dogs/d1/photo?v=abc';
 
 const _statusFailures = {
   400: ApiFailure.validation,
@@ -135,7 +142,10 @@ void main() {
   group('dogs', () {
     test('photo upload sends a multipart body with the photo field', () async {
       final adapter = RecordingAdapter(body: jsonEncode(_dogBody));
-      final repository = ApiDogRepository(DogsClient(dioWith(adapter)));
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(baseUrl),
+      );
 
       await repository.putPhoto(
         'd1',
@@ -158,12 +168,89 @@ void main() {
           'total': 1,
         }),
       );
-      final repository = ApiDogRepository(DogsClient(dioWith(adapter)));
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(baseUrl),
+      );
 
       final dogs = await repository.listByCustomer('c1');
 
       expect(dogs.single.name, 'Rex');
       expect(adapter.requests.single.queryParameters['limit'], maxPageSize);
+    });
+
+    test('a photo path resolves against a relative web base', () async {
+      final adapter = RecordingAdapter(
+        body: jsonEncode({..._dogBody, 'photo_url': _photoPath}),
+      );
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(_webPage).resolve(_webApiBase),
+      );
+
+      final dog = await repository.get('d1');
+
+      expect(dog.photoUrl, _webPhotoUrl);
+    });
+
+    test('a photo path resolves against an absolute Android base', () async {
+      final adapter = RecordingAdapter(
+        body: jsonEncode({..._dogBody, 'photo_url': _photoPath}),
+      );
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(_androidPage).resolve(_androidApiBase),
+      );
+
+      final dog = await repository.get('d1');
+
+      expect(dog.photoUrl, _androidPhotoUrl);
+    });
+
+    test('a dog without a photo keeps no URL', () async {
+      final adapter = RecordingAdapter(body: jsonEncode(_dogBody));
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(baseUrl),
+      );
+
+      final dog = await repository.get('d1');
+
+      expect(dog.photoUrl, isNull);
+    });
+
+    test('list, create, update and upload resolve the photo path', () async {
+      final dogBody = {..._dogBody, 'photo_url': _photoPath};
+      final adapter = RecordingAdapter(
+        bodies: [
+          jsonEncode({
+            'items': [dogBody],
+            'total': 1,
+          }),
+          jsonEncode(dogBody),
+          jsonEncode(dogBody),
+          jsonEncode(dogBody),
+        ],
+      );
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(_androidApiBase),
+      );
+      const input = DogInput(name: 'Rex');
+
+      final listed = await repository.listByCustomer('c1');
+      final created = await repository.create('c1', input);
+      final updated = await repository.update('d1', input);
+      final uploaded = await repository.putPhoto(
+        'd1',
+        Uint8List.fromList(_photoBytes),
+        _photoFileName,
+      );
+
+      expect(listed.single.photoUrl, _androidPhotoUrl);
+      expect(created.photoUrl, _androidPhotoUrl);
+      expect(updated.photoUrl, _androidPhotoUrl);
+      expect(uploaded.photoUrl, _androidPhotoUrl);
     });
   });
 }

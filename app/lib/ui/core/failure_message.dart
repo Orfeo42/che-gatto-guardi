@@ -49,6 +49,7 @@ extension ProblemCodeMessage on ProblemCode {
     ProblemCode.payloadTooLarge => l10n.problemPayloadTooLarge,
     ProblemCode.unsupportedMediaType => l10n.problemUnsupportedMediaType,
     ProblemCode.storageUnavailable => l10n.problemStorageUnavailable,
+    ProblemCode.photoChanging => l10n.problemPhotoChanging,
     ProblemCode.validationFailed => l10n.problemValidationFailed,
     ProblemCode.internal => l10n.problemInternal,
   };

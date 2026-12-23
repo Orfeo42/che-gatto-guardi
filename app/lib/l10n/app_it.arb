@@ -333,6 +333,7 @@
   "problemPayloadTooLarge": "I dati inviati sono troppo grandi",
   "problemUnsupportedMediaType": "Formato file non supportato",
   "problemStorageUnavailable": "L'archivio dei file non è raggiungibile, riprova più tardi",
+  "problemPhotoChanging": "La foto è stata cambiata mentre veniva caricata: riprova.",
   "problemValidationFailed": "I dati inseriti non sono validi",
   "problemInternal": "Errore del server, riprova più tardi"
 }

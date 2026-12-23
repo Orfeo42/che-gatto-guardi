@@ -28,7 +28,7 @@ void main() {
   final repositories = Repositories(
     customers: ApiCustomerRepository(CustomersClient(dio)),
     addresses: ApiAddressRepository(AddressesClient(dio)),
-    dogs: ApiDogRepository(DogsClient(dio)),
+    dogs: ApiDogRepository(DogsClient(dio), Uri.base.resolve(apiBaseUrl)),
     services: ApiServiceRepository(ServicesClient(dio)),
     prices: ApiPriceRepository(PricesClient(dio)),
     appointments: ApiAppointmentRepository(AppointmentsClient(dio)),

@@ -10,10 +10,14 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
+	"path"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,6 +54,23 @@ const (
 	oversize       = dogs.MaxPhotoBytes + 1
 
 	smallBodyLimit = 16
+
+	storedBytes    = "stored photo bytes"
+	contentPNG     = "image/png"
+	contentJPEG    = "image/jpeg"
+	storedVersion  = "stored"
+	staleVersion   = "replaced"
+	newPhotoKey    = "dogs/test/newer"
+	newVersion     = "newer"
+	thirdPhotoKey  = "dogs/test/newest"
+	thirdVersion   = "newest"
+	changingPrefix = "dogs/test/"
+
+	photoReadAttempts = 3
+	immutableCache    = "private, max-age=31536000, immutable"
+	revalidate        = "no-cache"
+	photoPathStart    = "/api/v1/dogs/"
+	photoPathEnd      = "/photo?v="
 )
 
 var errStorageDown = errors.New("storage down")
@@ -160,17 +181,24 @@ func (e env) putPhoto(t *testing.T, dogID uuid.UUID, data []byte) (api.Dog, erro
 	return api.Dog(ok), nil
 }
 
-func fetch(t *testing.T, url string) (int, []byte) {
+func (e env) getPhoto(t *testing.T, dogID uuid.UUID) (*httptest.ResponseRecorder, error) {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
-	require.NoError(t, err)
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer func() { assert.NoError(t, resp.Body.Close()) }()
-	body, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
+	resp, err := e.handlers.GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dogID})
+	if err != nil {
+		return nil, err
+	}
+	rec := httptest.NewRecorder()
+	require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
 
-	return resp.StatusCode, body
+	return rec, nil
+}
+
+func (e env) photoURL(t *testing.T, dogID uuid.UUID) string {
+	t.Helper()
+	key, found := e.photoKey(t, dogID)
+	require.True(t, found)
+
+	return photoPathStart + dogID.String() + photoPathEnd + path.Base(key)
 }
 
 func pngBytes(t *testing.T) []byte {
@@ -187,6 +215,14 @@ func jpegBytes(t *testing.T) []byte {
 	require.NoError(t, jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, imageSide, imageSide)), nil))
 
 	return buf.Bytes()
+}
+
+func (e env) createDogWithPhotoKey(t *testing.T, customerID uuid.UUID) api.Dog {
+	t.Helper()
+	dog := e.createDog(t, customerID, dogName)
+	e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": storedPhotoKey, "id": dog.Id})
+
+	return dog
 }
 
 func TestDogCRUD(t *testing.T) {
@@ -220,6 +256,29 @@ func TestDogCRUD(t *testing.T) {
 	_, err = e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: created.Id})
 	require.ErrorIs(t, err, apperr.ErrNotFound)
 	require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+
+	t.Run("photo_url is a relative path versioned by the stored object", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+
+		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
+
+		require.NoError(t, err)
+		got, ok := resp.(api.GetDog200JSONResponse)
+		require.True(t, ok)
+		require.NotNil(t, got.PhotoUrl)
+		assert.Equal(t, photoPathStart+dog.Id.String()+photoPathEnd+storedVersion, *got.PhotoUrl)
+	})
+
+	t.Run("photo_url is absent without a photo", func(t *testing.T) {
+		dog := e.createDog(t, customerID, dogName)
+
+		resp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
+
+		require.NoError(t, err)
+		got, ok := resp.(api.GetDog200JSONResponse)
+		require.True(t, ok)
+		assert.Nil(t, got.PhotoUrl)
+	})
 }
 
 func TestDogNotFound(t *testing.T) {
@@ -276,8 +335,7 @@ func TestListCustomerDogs(t *testing.T) {
 	assert.Equal(t, []string{"Alfie", "Bruno", "Charlie"}, []string{list.Items[0].Name, list.Items[1].Name, list.Items[2].Name})
 	assert.Nil(t, list.Items[0].PhotoUrl)
 	require.NotNil(t, list.Items[1].PhotoUrl)
-	status, _ := fetch(t, *list.Items[1].PhotoUrl)
-	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, e.photoURL(t, withPhoto.Id), *list.Items[1].PhotoUrl)
 
 	paged := e.listDogs(t, customerID, smallPage, smallPage)
 	require.Len(t, paged.Items, smallPage)
@@ -324,31 +382,39 @@ func TestDogPhoto(t *testing.T) {
 		uploaded, err := e.putPhoto(t, dog.Id, original)
 		require.NoError(t, err)
 		require.NotNil(t, uploaded.PhotoUrl)
-		status, body := fetch(t, *uploaded.PhotoUrl)
-		assert.Equal(t, http.StatusOK, status)
-		assert.Equal(t, original, body)
+		assert.Equal(t, e.photoURL(t, dog.Id), *uploaded.PhotoUrl)
+		served, err := e.getPhoto(t, dog.Id)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, served.Code)
+		assert.Equal(t, contentPNG, served.Header().Get("Content-Type"))
+		assert.Equal(t, revalidate, served.Header().Get("Cache-Control"))
+		assert.Equal(t, original, served.Body.Bytes())
 		firstKey, found := e.photoKey(t, dog.Id)
 		require.True(t, found)
-		firstURL, err := e.store.PresignGet(t.Context(), firstKey)
-		require.NoError(t, err)
 
 		replacement := jpegBytes(t)
 		replaced, err := e.putPhoto(t, dog.Id, replacement)
 		require.NoError(t, err)
 		require.NotNil(t, replaced.PhotoUrl)
-		status, body = fetch(t, *replaced.PhotoUrl)
-		assert.Equal(t, http.StatusOK, status)
-		assert.Equal(t, replacement, body)
-		status, _ = fetch(t, firstURL)
-		assert.Equal(t, http.StatusNotFound, status)
+		assert.Equal(t, e.photoURL(t, dog.Id), *replaced.PhotoUrl)
+		assert.NotEqual(t, *uploaded.PhotoUrl, *replaced.PhotoUrl)
+		served, err = e.getPhoto(t, dog.Id)
+		require.NoError(t, err)
+		assert.Equal(t, contentJPEG, served.Header().Get("Content-Type"))
+		assert.Equal(t, replacement, served.Body.Bytes())
+		_, err = e.store.Get(t.Context(), firstKey)
+		require.ErrorIs(t, err, apperr.ErrNotFound)
 		secondKey, found := e.photoKey(t, dog.Id)
 		require.True(t, found)
 		assert.NotEqual(t, firstKey, secondKey)
 
 		_, err = e.handlers.DeleteDogPhoto(t.Context(), api.DeleteDogPhotoRequestObject{DogId: dog.Id})
 		require.NoError(t, err)
-		status, _ = fetch(t, *replaced.PhotoUrl)
-		assert.Equal(t, http.StatusNotFound, status)
+		_, err = e.store.Get(t.Context(), secondKey)
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		_, err = e.getPhoto(t, dog.Id)
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 		_, found = e.photoKey(t, dog.Id)
 		assert.False(t, found)
 		gotResp, err := e.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
@@ -372,12 +438,14 @@ func TestDogPhoto(t *testing.T) {
 		uploaded, err := e.putPhoto(t, dog.Id, pngBytes(t))
 		require.NoError(t, err)
 		require.NotNil(t, uploaded.PhotoUrl)
+		key, found := e.photoKey(t, dog.Id)
+		require.True(t, found)
 
 		_, err = e.handlers.DeleteDog(t.Context(), api.DeleteDogRequestObject{DogId: dog.Id})
 
 		require.NoError(t, err)
-		status, _ := fetch(t, *uploaded.PhotoUrl)
-		assert.Equal(t, http.StatusNotFound, status)
+		_, err = e.store.Get(t.Context(), key)
+		require.ErrorIs(t, err, apperr.ErrNotFound)
 	})
 
 	t.Run("over the size limit is rejected", func(t *testing.T) {
@@ -441,57 +509,15 @@ func (e env) withUnavailableStorage() env {
 	failure := apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errStorageDown))
 	store := &storagemock.MockStorage{
 		PutFunc: func(context.Context, string, io.Reader, int64, string) error { return failure },
-		PresignGetFunc: func(context.Context, string) (string, error) {
-			return "", failure
-		},
 	}
 
 	return env{pool: e.pool, store: e.store, handlers: dogs.NewHandlers(e.pool, store)}
-}
-
-func (e env) createDogWithPhotoKey(t *testing.T, customerID uuid.UUID) api.Dog {
-	t.Helper()
-	dog := e.createDog(t, customerID, dogName)
-	e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": storedPhotoKey, "id": dog.Id})
-
-	return dog
 }
 
 func TestStorageUnavailable(t *testing.T) {
 	e := newEnv(t)
 	customerID := e.createCustomer(t)
 	unavailable := e.withUnavailableStorage()
-
-	t.Run("listing the dogs of a customer with a photo", func(t *testing.T) {
-		e.createDogWithPhotoKey(t, customerID)
-		limit, offset := pageLimit, 0
-
-		_, err := unavailable.handlers.ListCustomerDogs(t.Context(), api.ListCustomerDogsRequestObject{
-			CustomerId: customerID,
-			Params:     api.ListCustomerDogsParams{Limit: &limit, Offset: &offset},
-		})
-
-		require.ErrorIs(t, err, apperr.ErrUpstream)
-		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
-	})
-
-	t.Run("getting a dog with a photo", func(t *testing.T) {
-		dog := e.createDogWithPhotoKey(t, customerID)
-
-		_, err := unavailable.handlers.GetDog(t.Context(), api.GetDogRequestObject{DogId: dog.Id})
-
-		require.ErrorIs(t, err, apperr.ErrUpstream)
-		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
-	})
-
-	t.Run("updating a dog with a photo", func(t *testing.T) {
-		dog := e.createDogWithPhotoKey(t, customerID)
-
-		_, err := unavailable.handlers.UpdateDog(t.Context(), api.UpdateDogRequestObject{DogId: dog.Id, Body: &api.UpdateDogJSONRequestBody{Name: otherName}})
-
-		require.ErrorIs(t, err, apperr.ErrUpstream)
-		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
-	})
 
 	t.Run("uploading a photo", func(t *testing.T) {
 		dog := e.createDog(t, customerID, dogName)
@@ -502,6 +528,244 @@ func TestStorageUnavailable(t *testing.T) {
 		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
 		_, found := e.photoKey(t, dog.Id)
 		assert.False(t, found)
+	})
+}
+
+type trackedBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *trackedBody) Close() error {
+	b.closed = true
+
+	return nil
+}
+
+func TestGetDogPhoto(t *testing.T) {
+	e := newEnv(t)
+	customerID := e.createCustomer(t)
+	withPhoto := api.GetDogPhotoRequestObject{DogId: e.createDogWithPhotoKey(t, customerID).Id}
+	matching, stale := storedVersion, staleVersion
+
+	t.Run("streams the object with its type and cache header, then closes it", func(t *testing.T) {
+		body := &trackedBody{Reader: strings.NewReader(storedBytes)}
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{Body: body, ContentType: contentPNG, Size: int64(len(storedBytes))}, nil
+		}}
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: withPhoto.DogId, Params: api.GetDogPhotoParams{V: &matching}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, contentPNG, rec.Header().Get("Content-Type"))
+		assert.Equal(t, immutableCache, rec.Header().Get("Cache-Control"))
+		assert.Equal(t, storedBytes, rec.Body.String())
+		assert.True(t, body.closed)
+		require.Len(t, store.GetCalls(), 1)
+		assert.Equal(t, storedPhotoKey, store.GetCalls()[0].Key)
+	})
+
+	t.Run("a stale version gets the current photo, to be revalidated", func(t *testing.T) {
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: withPhoto.DogId, Params: api.GetDogPhotoParams{V: &stale}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, revalidate, rec.Header().Get("Cache-Control"))
+		assert.Equal(t, storedBytes, rec.Body.String())
+	})
+
+	t.Run("a missing version gets the current photo, to be revalidated", func(t *testing.T) {
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, revalidate, rec.Header().Get("Cache-Control"))
+		assert.Equal(t, storedBytes, rec.Body.String())
+	})
+
+	replacedDuringRead := func(t *testing.T, dogID uuid.UUID, key pgtype.Text) *storagemock.MockStorage {
+		t.Helper()
+
+		return &storagemock.MockStorage{GetFunc: func(_ context.Context, requested string) (storage.Object, error) {
+			if requested == storedPhotoKey {
+				e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": key, "id": dogID})
+
+				return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+			}
+
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+	}
+
+	t.Run("a photo replaced during the read serves the new one, cacheable under its version", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := replacedDuringRead(t, dog.Id, pgtype.Text{String: newPhotoKey, Valid: true})
+		version := newVersion
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id, Params: api.GetDogPhotoParams{V: &version}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, storedBytes, rec.Body.String())
+		assert.Equal(t, immutableCache, rec.Header().Get("Cache-Control"))
+		require.Len(t, store.GetCalls(), 2)
+		assert.Equal(t, newPhotoKey, store.GetCalls()[1].Key)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo replaced during the read is not cacheable under the old version", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := replacedDuringRead(t, dog.Id, pgtype.Text{String: newPhotoKey, Valid: true})
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id, Params: api.GetDogPhotoParams{V: &matching}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, revalidate, rec.Header().Get("Cache-Control"))
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("the replacement object missing too is an internal fault", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": newPhotoKey, "id": dog.Id})
+
+			return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+		}}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		var missing *dogs.MissingPhotoObjectError
+		require.ErrorAs(t, err, &missing)
+		assert.Equal(t, newPhotoKey, missing.Key)
+		require.NotErrorIs(t, err, apperr.ErrNotFound)
+		assert.Empty(t, apperr.ReasonOf(err))
+		assert.Len(t, store.GetCalls(), 2)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo replaced twice during the read serves the latest one", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		replacements := map[string]string{storedPhotoKey: newPhotoKey, newPhotoKey: thirdPhotoKey}
+		store := &storagemock.MockStorage{GetFunc: func(_ context.Context, requested string) (storage.Object, error) {
+			if replacement, replaced := replacements[requested]; replaced {
+				e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": replacement, "id": dog.Id})
+
+				return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+			}
+
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+		version := thirdVersion
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id, Params: api.GetDogPhotoParams{V: &version}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, storedBytes, rec.Body.String())
+		assert.Equal(t, immutableCache, rec.Header().Get("Cache-Control"))
+		require.Len(t, store.GetCalls(), photoReadAttempts)
+		assert.Equal(t, thirdPhotoKey, store.GetCalls()[photoReadAttempts-1].Key)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo that keeps changing past the attempts is a conflict", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": changingPrefix + uuid.NewString(), "id": dog.Id})
+
+			return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+		}}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		require.ErrorIs(t, err, apperr.ErrConflict)
+		require.Equal(t, apperr.ReasonPhotoChanging, apperr.ReasonOf(err))
+		require.NotErrorIs(t, err, apperr.ErrNotFound)
+		var missing *dogs.MissingPhotoObjectError
+		assert.NotErrorAs(t, err, &missing)
+		assert.Len(t, store.GetCalls(), photoReadAttempts)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo removed during the read is not found", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := replacedDuringRead(t, dog.Id, pgtype.Text{})
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		assert.Len(t, store.GetCalls(), 1)
+	})
+
+	t.Run("dog does not exist", func(t *testing.T) {
+		store := &storagemock.MockStorage{}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: uuid.New()})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		assert.Empty(t, store.GetCalls())
+	})
+
+	t.Run("dog has no photo", func(t *testing.T) {
+		store := &storagemock.MockStorage{}
+
+		dog := e.createDog(t, customerID, dogName)
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		assert.Empty(t, store.GetCalls())
+	})
+
+	t.Run("object missing while the key is unchanged is an internal fault", func(t *testing.T) {
+		cause := apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{}, cause
+		}}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
+
+		var missing *dogs.MissingPhotoObjectError
+		require.ErrorAs(t, err, &missing)
+		assert.Equal(t, withPhoto.DogId, missing.DogID)
+		assert.Equal(t, storedPhotoKey, missing.Key)
+		assert.Equal(t, cause, missing.Cause)
+		require.NotErrorIs(t, err, apperr.ErrNotFound)
+		assert.Empty(t, apperr.ReasonOf(err))
+		assert.Len(t, store.GetCalls(), 1)
+	})
+
+	t.Run("storage fails", func(t *testing.T) {
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			return storage.Object{}, apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errStorageDown))
+		}}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
+
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
 	})
 }
 

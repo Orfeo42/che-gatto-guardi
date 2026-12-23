@@ -27,8 +27,6 @@ import (
 )
 
 const (
-	baseURL = "/api/v1"
-
 	multipartOverheadBytes = 64 * 1024
 	MaxBodyBytes           = dogs.MaxPhotoBytes + multipartOverheadBytes
 )
@@ -72,33 +70,51 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			attrs := []slog.Attr{slog.Any("error", err)}
+			var logContext apperr.LogContext
+			if errors.As(err, &logContext) {
+				attrs = append(attrs, logContext.LogAttrs()...)
+			}
+			if tw, ok := w.(*trackingWriter); ok && tw.wrote {
+				if r.Context().Err() != nil {
+					slog.LogAttrs(r.Context(), slog.LevelInfo, "client went away during the response", attrs...)
+
+					return
+				}
+				if errors.Is(err, apperr.ErrUpstream) {
+					slog.LogAttrs(r.Context(), slog.LevelWarn, "response interrupted after it started", attrs...)
+				} else {
+					slog.LogAttrs(r.Context(), slog.LevelError, "response failed after it started", append(attrs, slog.String("stack", string(debug.Stack())))...)
+				}
+				panic(http.ErrAbortHandler)
+			}
 			status := http.StatusInternalServerError
 			switch {
 			case errors.Is(err, apperr.ErrNotFound):
-				slog.InfoContext(r.Context(), "resource not found", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelInfo, "resource not found", attrs...)
 				status = http.StatusNotFound
 			case errors.Is(err, apperr.ErrConflict), errors.Is(err, apperr.ErrForeignKey):
-				slog.InfoContext(r.Context(), "request conflicts with current state", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelInfo, "request conflicts with current state", attrs...)
 				status = http.StatusConflict
 			case errors.Is(err, apperr.ErrTooLarge):
-				slog.InfoContext(r.Context(), "request body too large", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelInfo, "request body too large", attrs...)
 				status = http.StatusRequestEntityTooLarge
 			case errors.Is(err, apperr.ErrUnsupportedMedia):
-				slog.InfoContext(r.Context(), "request media type not supported", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelInfo, "request media type not supported", attrs...)
 				status = http.StatusUnsupportedMediaType
 			case errors.Is(err, apperr.ErrUpstream):
-				slog.WarnContext(r.Context(), "upstream dependency failed", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelWarn, "upstream dependency failed", attrs...)
 				status = http.StatusBadGateway
 			case errors.Is(err, apperr.ErrInvalid):
-				slog.InfoContext(r.Context(), "request is not processable", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelInfo, "request is not processable", attrs...)
 				status = http.StatusUnprocessableEntity
 			default:
-				slog.ErrorContext(r.Context(), "handle request failed", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelError, "handle request failed", attrs...)
 			}
 
 			reason := apperr.ReasonOf(err)
 			if status != http.StatusInternalServerError && reason == "" {
-				slog.ErrorContext(r.Context(), "classified error without a reason", slog.Any("error", err))
+				slog.LogAttrs(r.Context(), slog.LevelError, "classified error without a reason", attrs...)
 				status = http.StatusInternalServerError
 			}
 			if status == http.StatusInternalServerError {
@@ -109,7 +125,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	})
 
 	router := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
-		BaseURL: baseURL,
+		BaseURL: api.BasePath,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.InfoContext(r.Context(), "invalid request parameters", slog.Any("error", err))
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
@@ -118,7 +134,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 	validator := nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
 		Options:              openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
-		Prefix:               baseURL,
+		Prefix:               api.BasePath,
 		DoNotValidateServers: true,
 		ErrorHandlerWithOpts: func(ctx context.Context, err error, w http.ResponseWriter, _ *http.Request, opts nethttpmiddleware.ErrorHandlerOpts) {
 			var maxBytesErr *http.MaxBytesError

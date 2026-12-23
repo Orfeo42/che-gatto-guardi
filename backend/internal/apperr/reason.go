@@ -33,6 +33,7 @@ const (
 	ReasonPayloadTooLarge               Reason = "payload_too_large"
 	ReasonUnsupportedMediaType          Reason = "unsupported_media_type"
 	ReasonStorageUnavailable            Reason = "storage_unavailable"
+	ReasonPhotoChanging                 Reason = "photo_changing"
 	ReasonValidationFailed              Reason = "validation_failed"
 	ReasonInternal                      Reason = "internal"
 )
