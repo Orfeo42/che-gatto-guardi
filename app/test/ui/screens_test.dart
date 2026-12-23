@@ -126,7 +126,12 @@ Future<FakeRepositories> _pumpApp(WidgetTester tester, _Variant variant) async {
   final shell = ShellViewModel(FakeUserRepository(), fakes.settings);
   await shell.load();
   await tester.pumpWidget(
-    App(shellViewModel: shell, repositories: fakes.repositories),
+    App(
+      shellViewModel: shell,
+      notificationsViewModel: fakes.push.viewModel,
+      notifications: fakes.push.notifications,
+      repositories: fakes.repositories,
+    ),
   );
   await tester.pumpAndSettle();
   return fakes;

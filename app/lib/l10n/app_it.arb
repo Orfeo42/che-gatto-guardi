@@ -367,5 +367,13 @@
   "problemStorageUnavailable": "L'archivio dei file non è raggiungibile, riprova più tardi",
   "problemPhotoChanging": "La foto è stata cambiata mentre veniva caricata: riprova.",
   "problemValidationFailed": "I dati inseriti non sono validi",
-  "problemInternal": "Errore del server, riprova più tardi"
+  "problemInternal": "Errore del server, riprova più tardi",
+  "close": "Chiudi",
+  "notifications": "Notifiche",
+  "notificationsOnDevice": "Notifiche su questo dispositivo",
+  "notificationsDescription": "Quando un tuo appuntamento è finito e resta da segnare",
+  "notificationsUnsupported": "Questo browser non può ricevere notifiche. Usa Chrome o Edge, oppure l'app Android.",
+  "notificationsDenied": "Le notifiche sono bloccate su questo dispositivo. Consentile nelle impostazioni del browser o del telefono, poi riprova.",
+  "notificationsFailed": "Impossibile cambiare le notifiche, riprova più tardi",
+  "notificationsChannel": "Appuntamenti"
 }
