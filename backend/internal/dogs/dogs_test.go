@@ -669,15 +669,21 @@ func TestGetDogPhoto(t *testing.T) {
 		assert.Empty(t, store.GetCalls())
 	})
 
-	t.Run("object is missing in storage", func(t *testing.T) {
+	t.Run("object missing while the key is unchanged is an internal fault", func(t *testing.T) {
+		cause := apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
 		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
-			return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+			return storage.Object{}, cause
 		}}
 
 		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), withPhoto)
 
-		require.ErrorIs(t, err, apperr.ErrNotFound)
-		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		var missing *dogs.MissingPhotoObjectError
+		require.ErrorAs(t, err, &missing)
+		assert.Equal(t, withPhoto.DogId, missing.DogID)
+		assert.Equal(t, storedPhotoKey, missing.Key)
+		assert.Equal(t, cause, missing.Cause)
+		require.NotErrorIs(t, err, apperr.ErrNotFound)
+		assert.Empty(t, apperr.ReasonOf(err))
 		assert.Len(t, store.GetCalls(), 1)
 	})
 

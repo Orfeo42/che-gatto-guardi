@@ -60,6 +60,14 @@ var boundExemptFormats = []string{"uuid", "date", "date-time", "binary"}
 
 var errUnclassified = errors.New("unclassified failure")
 
+type contextError struct{}
+
+func (contextError) Error() string { return "failure with context" }
+
+func (contextError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.String("subject", "the-subject")}
+}
+
 func fixedResolver(id uuid.UUID) *identitymock.MockResolver {
 	return &identitymock.MockResolver{
 		ResolveFunc: func(*http.Request) (uuid.UUID, error) { return id, nil },
@@ -872,5 +880,51 @@ func TestServerFailureAfterResponseStarted(t *testing.T) {
 
 		assert.Contains(t, logs, `level=ERROR msg="response failed after it started"`)
 		assert.Contains(t, logs, "stack=")
+	})
+}
+
+func TestServerMissingPhotoObject(t *testing.T) {
+	pool, dogID := createDogWithPhoto(t)
+	store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+		return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+	}}
+	handler, err := server.New(server.Handlers{Dogs: dogs.NewHandlers(pool, store)}, fixedResolver(uuid.New()), webOrigin)
+	require.NoError(t, err)
+	logs := captureLogs(t)
+
+	rec := do(t, handler, http.MethodGet, "/api/v1/dogs/"+dogID.String()+"/photo", nil)
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Equal(t, "internal", problemCode(t, rec))
+	assert.Equal(t, 1, strings.Count(logs.String(), "level="))
+	assert.Contains(t, logs.String(), `level=ERROR msg="handle request failed"`)
+	assert.Contains(t, logs.String(), "dog_id="+dogID.String())
+	assert.Contains(t, logs.String(), "key=dogs/stream/photo")
+}
+
+func TestServerLogsErrorContext(t *testing.T) {
+	serveFailure := func(t *testing.T, failure error) string {
+		t.Helper()
+		logs := captureLogs(t)
+
+		do(t, newHandler(t, newFailingDB(failure), uuid.New()), http.MethodGet, "/api/v1/me", nil)
+
+		assert.Equal(t, 1, strings.Count(logs.String(), "level="))
+
+		return logs.String()
+	}
+
+	t.Run("internal error", func(t *testing.T) {
+		logs := serveFailure(t, fmt.Errorf("get me: %w", contextError{}))
+
+		assert.Contains(t, logs, `level=ERROR msg="handle request failed"`)
+		assert.Contains(t, logs, "subject=the-subject")
+	})
+
+	t.Run("classified error", func(t *testing.T) {
+		logs := serveFailure(t, apperr.With(apperr.ReasonNotFound, errors.Join(apperr.ErrNotFound, contextError{})))
+
+		assert.Contains(t, logs, `level=INFO msg="resource not found"`)
+		assert.Contains(t, logs, "subject=the-subject")
 	})
 }

@@ -2,6 +2,7 @@ package apperr
 
 import (
 	"errors"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,6 +27,10 @@ var (
 )
 
 var sentinels = []error{ErrNotFound, ErrConflict, ErrInvalid, ErrForeignKey}
+
+type LogContext interface {
+	LogAttrs() []slog.Attr
+}
 
 func FromDB(err error) error {
 	if err == nil {

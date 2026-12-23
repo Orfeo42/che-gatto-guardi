@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 
@@ -34,6 +35,20 @@ var allowedPhotoTypes = map[string]struct{}{
 	contentJPEG: {},
 	contentPNG:  {},
 	contentWebP: {},
+}
+
+type MissingPhotoObjectError struct {
+	DogID uuid.UUID
+	Key   string
+	Cause error
+}
+
+func (e *MissingPhotoObjectError) Error() string {
+	return "dog photo object is missing from storage: " + e.Cause.Error()
+}
+
+func (e *MissingPhotoObjectError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.String("dog_id", e.DogID.String()), slog.String("key", e.Key)}
 }
 
 func (h *Handlers) PutDogPhoto(ctx context.Context, request api.PutDogPhotoRequestObject) (api.PutDogPhotoResponseObject, error) {
@@ -112,7 +127,10 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 		if currentErr != nil {
 			return nil, fmt.Errorf("get dog: %w", apperr.FromDB(currentErr))
 		}
-		if current.PhotoKey.Valid && current.PhotoKey.String != key {
+		if current.PhotoKey.Valid && current.PhotoKey.String == key {
+			return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
+		}
+		if current.PhotoKey.Valid {
 			key = current.PhotoKey.String
 			object, err = h.store.Get(ctx, key)
 		}
