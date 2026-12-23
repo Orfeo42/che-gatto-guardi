@@ -96,6 +96,15 @@ func (q *Queries) ListServices(ctx context.Context, arg ListServicesParams) ([]S
 	return items, nil
 }
 
+const lockServicesTable = `-- name: LockServicesTable :exec
+LOCK TABLE services IN SHARE ROW EXCLUSIVE MODE
+`
+
+func (q *Queries) LockServicesTable(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockServicesTable)
+	return err
+}
+
 const updateService = `-- name: UpdateService :one
 UPDATE services
 SET name = $1, pricing = $2, billing_step_minutes = $3

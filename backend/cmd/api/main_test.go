@@ -341,6 +341,6 @@ func TestMainFunction(t *testing.T) {
 		line := runFailing(t, binary, env, commandSeed)
 
 		assert.Equal(t, "seed failed", line.Msg)
-		assert.Equal(t, "seed database: database already holds customers", line.Error)
+		assert.Equal(t, "seed database: database already holds data", line.Error)
 	})
 }

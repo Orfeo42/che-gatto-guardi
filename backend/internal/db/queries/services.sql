@@ -1,3 +1,6 @@
+-- name: LockServicesTable :exec
+LOCK TABLE services IN SHARE ROW EXCLUSIVE MODE;
+
 -- name: CreateService :one
 INSERT INTO services (name, pricing, billing_step_minutes)
 VALUES (@name, @pricing, @billing_step_minutes)

@@ -18,7 +18,7 @@ import (
 
 const firstStopOrder = 1
 
-var ErrNotEmpty = errors.New("database already holds customers")
+var ErrNotEmpty = errors.New("database already holds data")
 
 type Params struct {
 	User     config.LocalUser
@@ -53,11 +53,18 @@ func Run(ctx context.Context, pool *pgxpool.Pool, params Params) error {
 	if err = queries.LockCustomersTable(ctx); err != nil {
 		return fmt.Errorf("lock customers: %w", err)
 	}
-	existing, err := queries.CountCustomers(ctx, pgtype.Text{})
+	if err = queries.LockServicesTable(ctx); err != nil {
+		return fmt.Errorf("lock services: %w", err)
+	}
+	existingCustomers, err := queries.CountCustomers(ctx, pgtype.Text{})
 	if err != nil {
 		return fmt.Errorf("count customers: %w", err)
 	}
-	if existing > 0 {
+	existingServices, err := queries.CountServices(ctx)
+	if err != nil {
+		return fmt.Errorf("count services: %w", err)
+	}
+	if existingCustomers > 0 || existingServices > 0 {
 		return ErrNotEmpty
 	}
 

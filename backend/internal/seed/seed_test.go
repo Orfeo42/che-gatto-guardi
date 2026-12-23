@@ -50,6 +50,8 @@ const (
 	wantScheduled       = 7
 	wantUnsynced        = 0
 
+	wantExistingServices = 1
+
 	countRows = `SELECT
   (SELECT count(*) FROM users),
   (SELECT count(*) FROM customers),
@@ -73,6 +75,7 @@ JOIN appointments ON appointments.id = appointment_dogs.appointment_id WHERE app
 	selectLatestDone = "SELECT max(start_at) FROM appointments WHERE status = 'done'"
 
 	insertCustomer   = "INSERT INTO customers (name) VALUES ('Concurrent customer')"
+	insertService    = "INSERT INTO services (name, pricing) VALUES ('Passeggiata', 'hourly')"
 	lockDogs         = "LOCK TABLE dogs IN EXCLUSIVE MODE"
 	lockCustomerRows = "LOCK TABLE customers IN ROW EXCLUSIVE MODE"
 
@@ -193,6 +196,18 @@ func TestRun(t *testing.T) {
 		require.ErrorIs(t, err, seed.ErrNotEmpty)
 		assert.Equal(t, wantCounts, counts(t, pool))
 		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p, p.Now))
+	})
+
+	t.Run("refuses a database that holds only a service", func(t *testing.T) {
+		pool := newDatabase(t)
+		ctx := context.Background()
+		_, err := pool.Exec(ctx, insertService)
+		require.NoError(t, err)
+
+		err = seed.Run(ctx, pool, params(t, midDay))
+
+		require.ErrorIs(t, err, seed.ErrNotEmpty)
+		assert.Equal(t, rowCounts{services: wantExistingServices}, counts(t, pool))
 	})
 
 	t.Run("bills the previous month alone for every customer with done work", func(t *testing.T) {
