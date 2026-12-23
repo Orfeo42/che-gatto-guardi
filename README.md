@@ -83,3 +83,11 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 - `just migrate`: applies the database migrations with `go tool goose`.
 - `just migrate-down`: rolls every migration back.
 - `just migrate-status`: shows which migrations are applied.
+- `just seed`: inserts the demo data into the database in `.env`; apply the migrations first.
+
+### API binary subcommands
+
+Without arguments the API binary serves. It also has two subcommands:
+
+- `migrate`: applies every pending migration from the migrations embedded in the binary, then exits. It needs only the `POSTGRES_*` settings. A Postgres advisory lock lets several runs start at once: one applies, the others wait for it.
+- `seed`: inserts Italian demo data (fictional customers, dogs, services, prices and appointments dated relative to today in `APP_TIMEZONE`, no invoices and no photos) in one transaction, then exits. It refuses with a non-zero exit when the database already holds a customer. It needs the `POSTGRES_*` settings, `LOCAL_USER_NAME`, `LOCAL_USER_EMAIL`, `DEFAULT_CURRENCY` and `APP_TIMEZONE`.

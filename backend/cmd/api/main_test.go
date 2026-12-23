@@ -170,3 +170,68 @@ func TestRun(t *testing.T) {
 		assert.NotErrorAs(t, err, &valueErr)
 	})
 }
+
+func TestDispatch(t *testing.T) {
+	t.Run("no arguments serves", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv(healthPortEnv, "abc")
+
+		err := dispatch(context.Background(), nil)
+
+		require.ErrorIs(t, err, config.ErrInvalidHealthPort)
+	})
+
+	t.Run("unknown command returns error", func(t *testing.T) {
+		err := dispatch(context.Background(), []string{"unknown"})
+
+		require.ErrorIs(t, err, errUnknownCommand)
+	})
+
+	t.Run("extra argument returns error", func(t *testing.T) {
+		err := dispatch(context.Background(), []string{commandMigrate, "now"})
+
+		require.ErrorIs(t, err, errUnknownCommand)
+	})
+
+	t.Run("migrate does not require the storage settings", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv("S3_HOST", "")
+		t.Setenv("POSTGRES_PORT", strconv.Itoa(freePort(t)))
+
+		err := dispatch(context.Background(), []string{commandMigrate})
+
+		require.Error(t, err)
+		var valueErr *config.ValueError
+		assert.NotErrorAs(t, err, &valueErr)
+	})
+
+	t.Run("migrate with invalid database settings returns value error", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv("POSTGRES_HOST", "")
+
+		err := dispatch(context.Background(), []string{commandMigrate})
+
+		require.ErrorIs(t, err, config.ErrMissingValue)
+	})
+
+	t.Run("seed does not require the storage settings", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv("S3_HOST", "")
+		t.Setenv("POSTGRES_PORT", strconv.Itoa(freePort(t)))
+
+		err := dispatch(context.Background(), []string{commandSeed})
+
+		require.Error(t, err)
+		var valueErr *config.ValueError
+		assert.NotErrorAs(t, err, &valueErr)
+	})
+
+	t.Run("seed without local user returns value error", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv("LOCAL_USER_NAME", "")
+
+		err := dispatch(context.Background(), []string{commandSeed})
+
+		require.ErrorIs(t, err, config.ErrMissingValue)
+	})
+}

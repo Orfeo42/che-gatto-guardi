@@ -139,6 +139,10 @@ run-api: check-env
     go run ./cmd/api
 
 [working-directory: 'backend']
+seed: check-env
+    go run ./cmd/api seed
+
+[working-directory: 'backend']
 generate-sql:
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src sqlc/sqlc:{{sqlc_version}} generate
 

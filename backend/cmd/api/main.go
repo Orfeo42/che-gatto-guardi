@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -24,9 +25,11 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/seed"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
@@ -40,14 +43,20 @@ const (
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 60 * time.Second
 	serverCount       = 2
+
+	commandServe   = ""
+	commandMigrate = "migrate"
+	commandSeed    = "seed"
 )
+
+var errUnknownCommand = errors.New("unknown command")
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 
-	err := run(ctx)
+	err := dispatch(ctx, os.Args[1:])
 	stop()
 	if err != nil {
 		attrs := []slog.Attr{slog.Any("error", err)}
@@ -57,6 +66,45 @@ func main() {
 		}
 		slog.LogAttrs(context.Background(), slog.LevelError, "api stopped with error", attrs...)
 		os.Exit(1)
+	}
+}
+
+func dispatch(ctx context.Context, args []string) error {
+	switch strings.Join(args, " ") {
+	case commandServe:
+		return run(ctx)
+	case commandMigrate:
+		cfg := config.Load()
+		if err := cfg.ValidateMigrate(); err != nil {
+			return fmt.Errorf("validate config: %w", err)
+		}
+		if err := migrate.Up(ctx, cfg.Postgres()); err != nil {
+			return fmt.Errorf("migrate database: %w", err)
+		}
+
+		return nil
+	case commandSeed:
+		cfg := config.Load()
+		if err := cfg.ValidateSeed(); err != nil {
+			return fmt.Errorf("validate config: %w", err)
+		}
+		pool, err := db.NewPool(ctx, cfg.Postgres())
+		if err != nil {
+			return fmt.Errorf("connect database: %w", err)
+		}
+		defer pool.Close()
+		if err = seed.Run(ctx, pool, seed.Params{
+			User:     cfg.LocalUser(),
+			Currency: cfg.DefaultCurrency(),
+			Location: cfg.TimeZone(),
+			Now:      time.Now(),
+		}); err != nil {
+			return fmt.Errorf("seed database: %w", err)
+		}
+
+		return nil
+	default:
+		return errUnknownCommand
 	}
 }
 
