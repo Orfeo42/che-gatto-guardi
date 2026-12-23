@@ -113,6 +113,7 @@ type Config struct {
 	rawOverdueInterval string
 	rawReminderDelay   string
 	rawTimezone        string
+	rawFirebase        rawFirebase
 
 	healthPort      int
 	apiPort         int
@@ -124,6 +125,7 @@ type Config struct {
 	overdueInterval time.Duration
 	reminderDelay   time.Duration
 	timezone        *time.Location
+	firebase        *Firebase
 }
 
 func Load() Config {
@@ -138,6 +140,7 @@ func Load() Config {
 		rawOverdueInterval: envOrDefault(overdueIntervalEnv, defaultOverdueInterval),
 		rawReminderDelay:   envOrDefault(reminderDelayEnv, defaultReminderDelay),
 		rawTimezone:        envOrDefault(timezoneEnv, defaultTimezone),
+		rawFirebase:        loadFirebase(),
 		postgres: Postgres{
 			Host:     os.Getenv(postgresHostEnv),
 			User:     os.Getenv(postgresUserEnv),
@@ -194,6 +197,9 @@ func (c *Config) Validate() error {
 	}
 	reminderDelay, err := parseInterval(reminderDelayEnv, c.rawReminderDelay)
 	if err != nil {
+		return err
+	}
+	if err = c.validateFirebase(); err != nil {
 		return err
 	}
 

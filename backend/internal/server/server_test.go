@@ -145,7 +145,7 @@ func TestServer(t *testing.T) {
 	})
 
 	t.Run("GET /settings returns the configured currency", func(t *testing.T) {
-		settingsHandler, err := server.New(server.Handlers{Settings: settings.NewHandlers(currency)}, fixedResolver(uuid.New()), webOrigin)
+		settingsHandler, err := server.New(server.Handlers{Settings: settings.NewHandlers(currency, nil)}, fixedResolver(uuid.New()), webOrigin)
 		require.NoError(t, err)
 
 		rec := do(t, settingsHandler, http.MethodGet, "/api/v1/settings", nil)

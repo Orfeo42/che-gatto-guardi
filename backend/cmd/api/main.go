@@ -42,6 +42,7 @@ const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 60 * time.Second
+	pushTimeout       = 10 * time.Second
 	serverCount       = 2
 
 	migrateWaitInterval   = 2 * time.Second
@@ -182,7 +183,7 @@ func run(ctx context.Context) error {
 	}
 	domain := server.Handlers{
 		Users:        users.NewHandlers(queries),
-		Settings:     settings.NewHandlers(cfg.DefaultCurrency()),
+		Settings:     settings.NewHandlers(cfg.DefaultCurrency(), cfg.Firebase()),
 		Devices:      devices.NewHandlers(queries),
 		Customers:    customers.NewHandlers(pool),
 		Services:     services.NewHandlers(pool, cfg.DefaultCurrency()),
@@ -208,7 +209,7 @@ func run(ctx context.Context) error {
 	defer jobs.Wait()
 	defer cancelJobs()
 	jobs.Go(func() {
-		overdue.NewJob(queries, notify.NewLog(slog.Default()), cfg.OverdueCheckInterval(), cfg.OverdueReminderDelay()).Run(jobCtx)
+		overdue.NewJob(queries, newNotifier(ctx, cfg, queries), cfg.OverdueCheckInterval(), cfg.OverdueReminderDelay()).Run(jobCtx)
 	})
 	slog.InfoContext(ctx, "servers listening", slog.Int("health_port", cfg.HealthPort()), slog.Int("api_port", cfg.APIPort()))
 
@@ -234,4 +235,21 @@ func run(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func newNotifier(ctx context.Context, cfg config.Config, queries *db.Queries) notify.Notifier {
+	firebase := cfg.Firebase()
+	if firebase == nil {
+		return notify.NewLog(slog.Default())
+	}
+
+	return notify.NewFirebase(notify.FirebaseParams{
+		Store:     queries,
+		Client:    notify.NewFirebaseClient(ctx, firebase.ServiceAccount, pushTimeout),
+		BaseURL:   notify.FirebaseBaseURL,
+		ProjectID: firebase.ProjectID,
+		Location:  cfg.TimeZone(),
+		Timeout:   pushTimeout,
+		Logger:    slog.Default(),
+	})
 }

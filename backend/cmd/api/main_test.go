@@ -21,6 +21,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 )
 
 const (
@@ -40,6 +41,7 @@ const (
 	binaryName     = "api"
 	failureCode    = 1
 	invalidPort    = "abc"
+	serviceAccount = `{"type":"service_account","private_key":"key","client_email":"push@example.com","token_uri":"https://token.example.com"}`
 	insertCustomer = "INSERT INTO customers (name) VALUES ('Existing customer')"
 )
 
@@ -180,6 +182,35 @@ func TestRun(t *testing.T) {
 		require.Error(t, err)
 		var valueErr *config.ValueError
 		assert.NotErrorAs(t, err, &valueErr)
+	})
+}
+
+func TestNewNotifier(t *testing.T) {
+	newConfig := func(t *testing.T) config.Config {
+		t.Helper()
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+
+		return cfg
+	}
+
+	t.Run("logs when firebase is not configured", func(t *testing.T) {
+		setDummyEnv(t)
+
+		assert.IsType(t, &notify.Log{}, newNotifier(t.Context(), newConfig(t), nil))
+	})
+
+	t.Run("sends through firebase when it is configured", func(t *testing.T) {
+		setDummyEnv(t)
+		t.Setenv("FIREBASE_SERVICE_ACCOUNT", serviceAccount)
+		t.Setenv("FIREBASE_PROJECT_ID", dummyValue)
+		t.Setenv("FIREBASE_API_KEY", dummyValue)
+		t.Setenv("FIREBASE_SENDER_ID", "123")
+		t.Setenv("FIREBASE_WEB_APP_ID", dummyValue)
+		t.Setenv("FIREBASE_WEB_VAPID_KEY", dummyValue)
+		t.Setenv("FIREBASE_ANDROID_APP_ID", dummyValue)
+
+		assert.IsType(t, &notify.Firebase{}, newNotifier(t.Context(), newConfig(t), nil))
 	})
 }
 
