@@ -14,7 +14,7 @@ Not there yet:
 
 ## Features (first implementation)
 
-- Customers with one or more addresses; each customer has one or more dogs.
+- Customers with one or more addresses; each customer has one or more dogs, each with a photo.
 - Services (walk, daycare, boarding, …) with a default price per appointment, per hour or per day, following their pricing model. A dog can have its own price for a service, only needed when it differs from the default; dog prices keep their history through a `valid_from` date.
 - Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
 - A sitter marks an appointment as done explicitly; an overdue appointment that is still scheduled triggers a notification (for now only a log line).
@@ -121,6 +121,8 @@ Override image tags only through the `api.image.tag` and `web.image.tag` values 
 Routing contract: the API is served at `/api/v1` on the host root, `/api` (API) and `/` (web app) are on the same host, and no prefix is stripped, because `photo_url` and the web build use the root-absolute path `/api/v1`. The API health port 8081 is not exposed by any Service or Ingress.
 
 Migrations run in the `migrate` initContainer of the API pod every time it starts; a Postgres advisory lock makes concurrent starts safe.
+
+Migration 8 gives the services that already exist placeholder default prices (5.00 per hour, 10.00 per appointment, 30.00 per day) and saves a price on every existing appointment. After upgrading from 0.1.0, set the real default prices, and before generating invoices check the appointments whose price comes from the service: the saved price does not follow a later change of the default.
 
 Migration 8 assumes `EUR` and `Europe/Rome` (the default `DEFAULT_CURRENCY` and `APP_TIMEZONE`), so an installation with other values has to save each service's default price again after upgrading from 0.1.0, and check the price saved on every appointment that is not on an invoice yet.
 
