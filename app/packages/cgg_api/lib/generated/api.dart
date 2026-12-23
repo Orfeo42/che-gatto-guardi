@@ -8,6 +8,7 @@ import 'exports.dart'
         AddressesClient,
         AppointmentsClient,
         CustomersClient,
+        DevicesClient,
         DogsClient,
         InvoicesClient,
         PricesClient,
@@ -38,6 +39,7 @@ final class Api {
   late final clients.CustomersClient customers = clients.CustomersClient(
     _client,
   );
+  late final clients.DevicesClient devices = clients.DevicesClient(_client);
   late final clients.DogsClient dogs = clients.DogsClient(_client);
   late final clients.InvoicesClient invoices = clients.InvoicesClient(_client);
   late final clients.PricesClient prices = clients.PricesClient(_client);

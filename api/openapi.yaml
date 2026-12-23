@@ -15,6 +15,8 @@ tags:
     description: Authenticated user and user list.
   - name: Settings
     description: Server settings the app needs.
+  - name: Devices
+    description: Devices of the authenticated user that receive push notifications.
   - name: Customers
     description: Customers.
   - name: Addresses
@@ -76,6 +78,44 @@ paths:
               schema: {$ref: '#/components/schemas/Settings'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /devices:
+    post:
+      operationId: registerDevice
+      summary: Register a device for push notifications
+      description: 'Registers the device for the authenticated user. Registering a known token again updates its platform and locale, assigns it to the authenticated user and keeps its id. Error codes: 422 invalid.'
+      x-error-codes: {'422': [invalid]}
+      tags: [Devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeviceInput'}
+      responses:
+        '200':
+          description: Register a device for push notifications.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Device'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /devices/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    delete:
+      operationId: deleteDevice
+      summary: Remove a device of the authenticated user
+      description: 'Error codes: 404 not_found.'
+      x-error-codes: {'404': [not_found]}
+      tags: [Devices]
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /customers:
     get:
       operationId: listCustomers
@@ -922,6 +962,12 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      description: Device id.
+      schema: {type: string, format: uuid}
     CustomerId:
       name: customer_id
       in: path
@@ -1076,6 +1122,39 @@ components:
           pattern: '^[A-Z]{3}$'
           maxLength: 3
           description: The currency every amount sent to the server must use.
+        push: {$ref: '#/components/schemas/PushSettings'}
+    PushSettings:
+      type: object
+      description: Public Firebase settings the app needs to receive push notifications. Absent when the server does not send them.
+      required: [project_id, api_key, sender_id, web_app_id, web_vapid_key, android_app_id]
+      properties:
+        project_id: {type: string}
+        api_key: {type: string}
+        sender_id: {type: string}
+        web_app_id: {type: string}
+        web_vapid_key: {type: string, description: Public key of the web push certificate.}
+        android_app_id: {type: string}
+    DevicePlatform:
+      type: string
+      enum: [web, android]
+    DeviceLocale:
+      type: string
+      description: Language of the notifications sent to the device.
+      enum: [it, en]
+    DeviceInput:
+      type: object
+      required: [token, platform, locale]
+      properties:
+        token: {type: string, pattern: '^\S+$', maxLength: 4096, description: Firebase registration token of the device.}
+        platform: {$ref: '#/components/schemas/DevicePlatform'}
+        locale: {$ref: '#/components/schemas/DeviceLocale'}
+    Device:
+      type: object
+      required: [id, platform, locale]
+      properties:
+        id: {type: string, format: uuid}
+        platform: {$ref: '#/components/schemas/DevicePlatform'}
+        locale: {$ref: '#/components/schemas/DeviceLocale'}
     UserRole:
       type: string
       enum: [admin, sitter, customer]
