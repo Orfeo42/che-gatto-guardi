@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -31,7 +32,9 @@ jobs:
         working-directory: .
       - run: git diff --exit-code
         working-directory: .
-      - run: test -z "$(git status --porcelain)"
+      - run: |
+          changes="$(git status --porcelain)"
+          test -z "${changes}"
         working-directory: .
 
   app:
@@ -79,7 +82,9 @@ jobs:
           dart run build_runner build
         working-directory: app/packages/cgg_api
       - run: git diff --exit-code
-      - run: test -z "$(git status --porcelain)"
+      - run: |
+          changes="$(git status --porcelain)"
+          test -z "${changes}"
 
   migrations:
     runs-on: ubuntu-latest

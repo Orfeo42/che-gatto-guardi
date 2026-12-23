@@ -1,25 +1,31 @@
 # Che gatto guardi
 
-Scheduling and billing for a dog-sitting business. It replaces the WhatsApp chats and the paper agenda: appointments are recorded per dog, pushed to each sitter's Google Calendar, marked done when the work is done, and turned into a monthly statement per customer.
+Scheduling and billing for a dog-sitting business. It replaces the WhatsApp chats and the paper agenda: appointments are recorded per dog, marked done when the work is done, and turned into a monthly statement per customer. Pushing appointments to each sitter's Google Calendar is planned.
 
 ## Status
 
-Design agreed, first implementation not started yet.
+The first version is implemented: customers, dogs, services and prices, appointments, invoices (statements) and a web app.
+
+Not there yet:
+
+- Login ([issue #26](https://github.com/Orfeo42/che-gatto-guardi/issues/26)): every request acts as the configured local user.
+- Google Calendar sync: the `CalendarSync` implementation does nothing.
+- Real notifications: the `Notifier` implementation only writes a line to the API log.
 
 ## Features (first implementation)
 
 - Customers with one or more addresses; each customer has one or more dogs.
 - Dogs with a photo and a price for each service (walk, daycare, boarding, …); prices keep their history through a `valid_from` date.
 - Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
-- A sitter marks an appointment as done explicitly; an overdue appointment that is still scheduled triggers a notification.
+- A sitter marks an appointment as done explicitly; an overdue appointment that is still scheduled triggers a notification (for now only a log line).
 - Statements per customer and period: one row per done appointment and dog, priced from the per-appointment override or else from the dog's price for that service, with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
-- Two users share all data for now; roles and a customer portal come later.
+- All data is shared between users; until login exists there is only the configured local user. Roles and a customer portal come later.
 
 ## Domain model
 
 | Entity | Purpose |
 |---|---|
-| `User` | A sitter using the app; owns the Google Calendar settings that appointments are pushed to. |
+| `User` | A sitter using the app; has a `calendar_id` field for the Google Calendar sync, not used yet. |
 | `Customer` | The person who pays. |
 | `CustomerAddress` | Addresses of a customer, one of them the default. |
 | `Dog` | Belongs to one customer; has a photo. |
@@ -29,14 +35,14 @@ Design agreed, first implementation not started yet.
 | `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, price override and discount. |
 | `Invoice` / `InvoiceRow` | A statement for a customer and period, with a copy of each price it used, so later price changes never alter it. |
 
-Every table with amounts has one `currency` column for all the amounts in a row; the default currency (`EUR`) comes from the backend configuration. Timestamps are stored as `timestamptz` and shown in the time zone set by an environment variable.
+Every table with amounts has one `currency` column for all the amounts in a row; the default currency (`EUR`) comes from the backend configuration. Timestamps are stored as `timestamptz` and shown by the app in the device's time zone; the backend uses the `APP_TIMEZONE` time zone for statement periods and dates and for the day count of daily services.
 
 ## Integrations
 
 Integrations sit behind interfaces, so the first implementation can run without them:
 
-- `CalendarSync`: one-way push of appointments to the assigned user's Google Calendar, through per-user OAuth. Users who pick the same calendar share it.
-- `Notifier`: sends notifications to users; channels will be added as needed.
+- `CalendarSync`: planned as a one-way push of appointments to the assigned user's Google Calendar, through per-user OAuth, where users who pick the same calendar share it. The current implementation does nothing.
+- `Notifier`: sends notifications to users. The current implementation writes a log line; channels will be added as needed.
 - `Storage`: S3-compatible object storage for dog photos.
 
 ## Tech stack
@@ -47,7 +53,7 @@ Integrations sit behind interfaces, so the first implementation can run without 
 | Backend | Go |
 | Database | PostgreSQL, queries with `sqlc`, migrations with `goose` |
 | Frontend | Flutter: web and Android first, Windows and Linux later |
-| Authentication | Keycloak (or a similar identity provider), with Google as a login option |
+| Authentication | Planned ([issue #26](https://github.com/Orfeo42/che-gatto-guardi/issues/26)): Keycloak (or a similar identity provider), with Google as a login option |
 | File storage | S3-compatible object storage |
 
 ## Repository layout
@@ -64,7 +70,7 @@ compose.yaml       local PostgreSQL and S3-compatible storage
 
 ## Development
 
-Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint.
+Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint, Node.js (for `just lint-api`).
 
 Setup: `cp .env.example .env`, then `just up` to start the local stack, then `just migrate` to apply the database migrations.
 
@@ -81,7 +87,7 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 - The app interface is in Italian (default) and English, following the device language.
 - `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
 - `just generate-api`: regenerates the Go server code (`oapi-codegen`) and the Dart client package `app/packages/cgg_api` (`swagger_parser`) from `api/openapi.yaml`; generated code is committed and CI fails when it is out of date.
-- `just run-api`: runs the API at `http://localhost:8080/api/v1` with the health endpoint at `http://localhost:8081/healthz`; the API has no authentication yet and acts as the configured local user, so it is for local use only.
+- `just run-api`: runs the API at `http://localhost:8080/api/v1` with the health endpoint at `http://localhost:8081/healthz`; the API has no authentication yet ([issue #26](https://github.com/Orfeo42/che-gatto-guardi/issues/26)) and every request acts as the configured local user; see [Deploy](#deploy) for how to restrict access in a cluster.
 - `just generate-sql`: regenerates the Go database code with sqlc from the migrations and `backend/internal/db/queries`.
 - `just migrate`: applies the database migrations with `go tool goose`.
 - `just migrate-down`: rolls every migration back.
@@ -92,12 +98,12 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 
 Without arguments the API binary serves. It also has two subcommands:
 
-- `migrate`: applies every pending migration from the migrations embedded in the binary, then exits. It needs only the `POSTGRES_*` settings. A Postgres advisory lock lets several runs start at once: one applies, the others wait for it.
+- `migrate`: applies every pending migration from the migrations embedded in the binary, then exits. It needs only the `POSTGRES_*` settings. It first waits for the database, retrying connection failures and a server that is still starting every 2 seconds for up to 2 minutes, and fails at once on any other error, such as a wrong password. A Postgres advisory lock lets several runs start at once: one applies, the others wait for it.
 - `seed`: inserts Italian demo data (fictional customers, dogs, services, prices and appointments dated relative to today in `APP_TIMEZONE`, no invoices and no photos) in one transaction, then exits. It refuses with a non-zero exit when the database already holds a customer or a service. It needs the `POSTGRES_*` settings, `LOCAL_USER_NAME` and `LOCAL_USER_EMAIL`; `DEFAULT_CURRENCY` (default `EUR`) and `APP_TIMEZONE` (default `Europe/Rome`) are optional.
 
 ## Deploy
 
-Publishing a GitHub release tagged `vX.Y.Z` builds the `ghcr.io/orfeo42/che-gatto-guardi-api` and `ghcr.io/orfeo42/che-gatto-guardi-web` images tagged `X.Y.Z` and pushes the Helm chart `che-gatto-guardi` version `X.Y.Z` to `oci://ghcr.io/orfeo42/charts`. The chart lives in `deploy/chart` and runs the API, the web app and PostgreSQL.
+Publishing a GitHub release tagged `vX.Y.Z` builds the `ghcr.io/orfeo42/che-gatto-guardi-api` and `ghcr.io/orfeo42/che-gatto-guardi-web` images tagged `X.Y.Z` and pushes the Helm chart `che-gatto-guardi` version `X.Y.Z` to `oci://ghcr.io/orfeo42/charts`. The workflow publishes only when the tagged commit is on `main` and CI passes on it. The chart lives in `deploy/chart` and runs the API, the web app and PostgreSQL.
 
 The cluster must provide:
 

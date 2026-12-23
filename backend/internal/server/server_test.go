@@ -14,8 +14,10 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
@@ -634,6 +636,380 @@ func TestServerBodyLimit(t *testing.T) {
 
 		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 		assert.Equal(t, problem.ContentType, rec.Header().Get("Content-Type"))
+	})
+}
+
+type watchedContext struct {
+	context.Context
+	waiting chan struct{}
+	once    *sync.Once
+}
+
+func (c watchedContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.waiting) })
+
+	return c.Context.Done()
+}
+
+const (
+	uploadSlots       = 2
+	unslottedBytes    = 64 * 1024
+	largeUploadBytes  = 128 * 1024
+	uploadReadTimeout = 60 * time.Second
+	contentJSON       = "application/json"
+	customersTarget   = "/api/v1/customers"
+)
+
+func multipartPhoto(t *testing.T, size int) ([]byte, string) {
+	t.Helper()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	photo, err := writer.CreateFormFile("photo", "photo.png")
+	require.NoError(t, err)
+	_, err = photo.Write(bytes.Repeat([]byte("x"), size))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+
+	return body.Bytes(), writer.FormDataContentType()
+}
+
+func paddedCustomer(size int) []byte {
+	const customer = `{"name":"Ada"}`
+
+	return []byte(customer + strings.Repeat(" ", size-len(customer)))
+}
+
+func newBlockingHandler(t *testing.T, reached chan struct{}, release chan error) http.Handler {
+	t.Helper()
+
+	resolver := &identitymock.MockResolver{ResolveFunc: func(r *http.Request) (uuid.UUID, error) {
+		if r.Method == http.MethodGet {
+			return uuid.Nil, errUnclassified
+		}
+		reached <- struct{}{}
+		if failure := <-release; failure != nil {
+			panic(failure)
+		}
+
+		return uuid.Nil, errUnclassified
+	}}
+	handler, err := server.New(
+		server.Handlers{Customers: customers.NewHandlers(nil), Dogs: dogs.NewHandlers(nil, nil)},
+		resolver,
+		webOrigin,
+	)
+	require.NoError(t, err)
+
+	return handler
+}
+
+func start(handler http.Handler, w http.ResponseWriter, req *http.Request) <-chan any {
+	finished := make(chan any, 1)
+	go func() {
+		defer func() { finished <- recover() }()
+		handler.ServeHTTP(w, req)
+	}()
+
+	return finished
+}
+
+func TestServerUploadSlots(t *testing.T) {
+	body, contentType := multipartPhoto(t, largeUploadBytes)
+	target := "/api/v1/dogs/" + uuid.NewString() + "/photo"
+
+	upload := func(ctx context.Context) *http.Request {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(body))
+		req.Header.Set("Content-Type", contentType)
+
+		return req
+	}
+
+	customer := func(ctx context.Context, size int) *http.Request {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, customersTarget, bytes.NewReader(paddedCustomer(size)))
+		req.Header.Set("Content-Type", contentJSON)
+
+		return req
+	}
+
+	fillSlots := func(t *testing.T, handler http.Handler, reached chan struct{}) []<-chan any {
+		t.Helper()
+		var running []<-chan any
+		for range uploadSlots {
+			running = append(running, start(handler, httptest.NewRecorder(), upload(t.Context())))
+			<-reached
+		}
+
+		return running
+	}
+
+	watch := func(ctx context.Context) watchedContext {
+		return watchedContext{Context: ctx, waiting: make(chan struct{}), once: &sync.Once{}}
+	}
+
+	assertWaits := func(t *testing.T, request func(context.Context) *http.Request) {
+		t.Helper()
+		reached := make(chan struct{}, uploadSlots+1)
+		release := make(chan error)
+		handler := newBlockingHandler(t, reached, release)
+		running := fillSlots(t, handler, reached)
+		ctx := watch(t.Context())
+
+		running = append(running, start(handler, httptest.NewRecorder(), request(ctx)))
+
+		<-ctx.waiting
+		assert.Empty(t, reached)
+		release <- nil
+		<-reached
+		for range uploadSlots {
+			release <- nil
+		}
+		for _, finished := range running {
+			assert.Nil(t, <-finished)
+		}
+	}
+
+	t.Run("further upload waits until a slot is released", func(t *testing.T) {
+		assertWaits(t, upload)
+	})
+
+	t.Run("large body of another media type takes a slot", func(t *testing.T) {
+		assertWaits(t, func(ctx context.Context) *http.Request { return customer(ctx, unslottedBytes+1) })
+	})
+
+	t.Run("body of unknown length takes a slot", func(t *testing.T) {
+		assertWaits(t, func(ctx context.Context) *http.Request {
+			req := customer(ctx, unslottedBytes)
+			req.ContentLength = -1
+
+			return req
+		})
+	})
+
+	t.Run("small body does not take a slot", func(t *testing.T) {
+		reached := make(chan struct{}, uploadSlots+1)
+		release := make(chan error)
+		handler := newBlockingHandler(t, reached, release)
+		running := fillSlots(t, handler, reached)
+
+		running = append(running, start(handler, httptest.NewRecorder(), customer(t.Context(), unslottedBytes)))
+
+		<-reached
+		for range uploadSlots + 1 {
+			release <- nil
+		}
+		for _, finished := range running {
+			assert.Nil(t, <-finished)
+		}
+	})
+
+	t.Run("request without a body is not blocked", func(t *testing.T) {
+		reached := make(chan struct{}, uploadSlots)
+		release := make(chan error)
+		handler := newBlockingHandler(t, reached, release)
+		running := fillSlots(t, handler, reached)
+
+		rec := do(t, handler, http.MethodGet, "/api/v1/me", nil)
+
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+		for range uploadSlots {
+			release <- nil
+		}
+		for _, finished := range running {
+			assert.Nil(t, <-finished)
+		}
+	})
+
+	t.Run("cancelled waiting upload does not reach the next handler", func(t *testing.T) {
+		reached := make(chan struct{}, uploadSlots+1)
+		release := make(chan error)
+		handler := newBlockingHandler(t, reached, release)
+		running := fillSlots(t, handler, reached)
+		cancelled, cancel := context.WithCancel(t.Context())
+		ctx := watch(cancelled)
+		finished := start(handler, httptest.NewRecorder(), upload(ctx))
+		<-ctx.waiting
+
+		cancel()
+
+		assert.Nil(t, <-finished)
+		assert.Empty(t, reached)
+		for range uploadSlots {
+			release <- nil
+		}
+		for _, other := range running {
+			assert.Nil(t, <-other)
+		}
+	})
+
+	t.Run("slot is released after a handler panic", func(t *testing.T) {
+		reached := make(chan struct{}, uploadSlots+1)
+		release := make(chan error)
+		handler := newBlockingHandler(t, reached, release)
+		for range uploadSlots {
+			finished := start(handler, httptest.NewRecorder(), upload(t.Context()))
+			<-reached
+			release <- errUnclassified
+			<-finished
+		}
+
+		running := fillSlots(t, handler, reached)
+
+		for range uploadSlots {
+			release <- nil
+		}
+		for _, finished := range running {
+			assert.Nil(t, <-finished)
+		}
+	})
+
+	t.Run("slot is released after an aborted handler", func(t *testing.T) {
+		reached := make(chan struct{}, uploadSlots+1)
+		release := make(chan error)
+		handler := newBlockingHandler(t, reached, release)
+		for range uploadSlots {
+			finished := start(handler, httptest.NewRecorder(), upload(t.Context()))
+			<-reached
+			release <- http.ErrAbortHandler
+			<-finished
+		}
+
+		running := fillSlots(t, handler, reached)
+
+		for range uploadSlots {
+			release <- nil
+		}
+		for _, finished := range running {
+			assert.Nil(t, <-finished)
+		}
+	})
+}
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+	failure  error
+}
+
+func (d *deadlineRecorder) SetReadDeadline(deadline time.Time) error {
+	d.deadline = deadline
+
+	return d.failure
+}
+
+func TestServerUploadReadDeadline(t *testing.T) {
+	const (
+		serverReadTimeout = 500 * time.Millisecond
+		queueTime         = 2 * serverReadTimeout
+		uploadBytes       = 4 * 1024 * 1024
+		warnLine          = `level=WARN msg="set upload read deadline"`
+	)
+
+	body, contentType := multipartPhoto(t, uploadBytes)
+	target := "/api/v1/dogs/" + uuid.NewString() + "/photo"
+
+	serve := func(t *testing.T, writer *deadlineRecorder) {
+		t.Helper()
+		reached := make(chan struct{}, 1)
+		release := make(chan error)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, target, bytes.NewReader(body))
+		req.Header.Set("Content-Type", contentType)
+		finished := start(newBlockingHandler(t, reached, release), writer, req)
+		<-reached
+		release <- nil
+		assert.Nil(t, <-finished)
+		assert.Equal(t, http.StatusUnauthorized, writer.Code)
+	}
+
+	t.Run("upload gets its own read deadline", func(t *testing.T) {
+		writer := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		before := time.Now()
+
+		serve(t, writer)
+
+		assert.WithinRange(t, writer.deadline, before.Add(uploadReadTimeout), time.Now().Add(uploadReadTimeout))
+	})
+
+	t.Run("failure to set the deadline is logged once and the request continues", func(t *testing.T) {
+		logs := captureLogs(t)
+
+		serve(t, &deadlineRecorder{ResponseRecorder: httptest.NewRecorder(), failure: errUnclassified})
+
+		assert.Equal(t, 1, strings.Count(logs.String(), warnLine))
+	})
+
+	t.Run("writer without deadline support is not logged", func(t *testing.T) {
+		logs := captureLogs(t)
+
+		serve(t, &deadlineRecorder{ResponseRecorder: httptest.NewRecorder(), failure: http.ErrNotSupported})
+
+		assert.NotContains(t, logs.String(), warnLine)
+	})
+
+	t.Run("upload queued longer than the server read timeout is read completely", func(t *testing.T) {
+		reached := make(chan struct{}, uploadSlots+1)
+		release := make(chan error)
+		received := make(chan int64, uploadSlots+1)
+		resolver := &identitymock.MockResolver{ResolveFunc: func(r *http.Request) (uuid.UUID, error) {
+			reached <- struct{}{}
+			assert.NoError(t, <-release)
+			count, err := io.Copy(io.Discard, r.Body)
+			assert.NoError(t, err)
+			received <- count
+
+			return uuid.Nil, errUnclassified
+		}}
+		handler, err := server.New(server.Handlers{Dogs: dogs.NewHandlers(nil, nil)}, resolver, webOrigin)
+		require.NoError(t, err)
+		var running []<-chan any
+		for range uploadSlots {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, target, bytes.NewReader(body))
+			req.Header.Set("Content-Type", contentType)
+			running = append(running, start(handler, httptest.NewRecorder(), req))
+			<-reached
+		}
+		waiting := make(chan struct{})
+		backend := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := watchedContext{Context: r.Context(), waiting: waiting, once: &sync.Once{}}
+			handler.ServeHTTP(w, r.WithContext(ctx))
+		}))
+		backend.Config.ReadTimeout = serverReadTimeout
+		backend.Start()
+		defer backend.Close()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, backend.URL+target, bytes.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", contentType)
+		status := make(chan int, 1)
+		go func() {
+			resp, doErr := backend.Client().Do(req)
+			if !assert.NoError(t, doErr) {
+				status <- 0
+
+				return
+			}
+			assert.NoError(t, resp.Body.Close())
+			status <- resp.StatusCode
+		}()
+		<-waiting
+
+		time.Sleep(queueTime)
+		for range uploadSlots {
+			release <- nil
+		}
+		for _, finished := range running {
+			assert.Nil(t, <-finished)
+		}
+
+		select {
+		case <-reached:
+			release <- nil
+			assert.Equal(t, http.StatusUnauthorized, <-status)
+			for range uploadSlots + 1 {
+				assert.Equal(t, int64(len(body)), <-received)
+			}
+		case code := <-status:
+			assert.Fail(t, "upload was rejected before reaching the handler", "status %d", code)
+		}
 	})
 }
 

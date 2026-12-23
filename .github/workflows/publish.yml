@@ -13,6 +13,16 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.value }}
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "release tag ${TAG} points at a commit that is not on main" >&2
+            exit 1
+          fi
       - id: version
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -23,8 +33,14 @@ jobs:
           fi
           echo "value=${TAG#v}" >> "${GITHUB_OUTPUT}"
 
-  images:
+  ci:
     needs: version
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  images:
+    needs: [version, ci]
     runs-on: ubuntu-latest
     permissions:
       contents: read

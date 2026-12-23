@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3filter"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
@@ -29,6 +30,10 @@ import (
 const (
 	multipartOverheadBytes = 64 * 1024
 	MaxBodyBytes           = dogs.MaxPhotoBytes + multipartOverheadBytes
+
+	uploadSlotCount       = 2
+	maxUnslottedBodyBytes = 64 * 1024
+	uploadReadTimeout     = 60 * time.Second
 )
 
 type Handlers struct {
@@ -169,7 +174,28 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 		})
 	}
 
-	return corsMiddleware.Handler(recoverPanics(limitBody(validator(identity.Middleware(resolver)(router))))), nil
+	uploadSlots := make(chan struct{}, uploadSlotCount)
+	limitUploads := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.ContentLength < 0 || r.ContentLength > maxUnslottedBodyBytes {
+				select {
+				case uploadSlots <- struct{}{}:
+					defer func() { <-uploadSlots }()
+					err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout))
+					if err != nil && !errors.Is(err, http.ErrNotSupported) {
+						slog.WarnContext(r.Context(), "set upload read deadline", slog.Any("error", err))
+					}
+				case <-r.Context().Done():
+					slog.InfoContext(r.Context(), "request ended while waiting for an upload slot", slog.Any("error", r.Context().Err()))
+
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+
+	return corsMiddleware.Handler(recoverPanics(limitUploads(limitBody(validator(identity.Middleware(resolver)(router)))))), nil
 }
 
 type trackingWriter struct {
