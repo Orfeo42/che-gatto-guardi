@@ -63,7 +63,8 @@ var (
 		AttemptTimeout: 100 * time.Millisecond,
 		Limit:          time.Second,
 	}
-	patientWait = migrate.Wait{Interval: time.Minute, AttemptTimeout: time.Minute, Limit: time.Minute}
+	longAttemptWait = migrate.Wait{Interval: 10 * time.Millisecond, AttemptTimeout: time.Minute, Limit: 600 * time.Millisecond}
+	patientWait     = migrate.Wait{Interval: time.Minute, AttemptTimeout: time.Minute, Limit: time.Minute}
 )
 
 func unreachableDatabase(t *testing.T) config.Postgres {
@@ -346,6 +347,37 @@ func TestUp(t *testing.T) {
 		require.NoError(t, listener.Close())
 		serving.Wait()
 		assert.GreaterOrEqual(t, accepted, minAttempts)
+	})
+
+	t.Run("limit reached during an attempt returns the earlier failure", func(t *testing.T) {
+		listener, err := net.Listen("tcp", loopbackHost+":0")
+		require.NoError(t, err)
+		address, ok := listener.Addr().(*net.TCPAddr)
+		require.True(t, ok)
+		var serving sync.WaitGroup
+		serving.Go(func() {
+			first, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			_, receiveErr := pgproto3.NewBackend(first, first).ReceiveStartupMessage()
+			assert.NoError(t, receiveErr)
+			assert.NoError(t, first.Close())
+			silent, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			_, copyErr := io.Copy(io.Discard, silent)
+			assert.NoError(t, copyErr)
+			assert.NoError(t, silent.Close())
+		})
+		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+
+		err = migrate.Up(context.Background(), pg, longAttemptWait)
+
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.NoError(t, listener.Close())
+		serving.Wait()
 	})
 
 	t.Run("unresolvable host is retried until the limit", func(t *testing.T) {

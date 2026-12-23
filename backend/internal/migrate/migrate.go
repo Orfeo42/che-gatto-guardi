@@ -78,6 +78,7 @@ func Up(ctx context.Context, pg config.Postgres, wait Wait) error {
 func waitForDatabase(ctx context.Context, conn *sql.DB, wait Wait) error {
 	waitCtx, cancel := context.WithTimeout(ctx, wait.Limit)
 	defer cancel()
+	var previousErr error
 	for {
 		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, wait.AttemptTimeout)
 		err := conn.PingContext(attemptCtx)
@@ -90,6 +91,11 @@ func waitForDatabase(ctx context.Context, conn *sql.DB, wait Wait) error {
 		if errors.As(err, &pgErr) && !slices.Contains(transientSQLStates, pgErr.Code) {
 			return fmt.Errorf("connect to database: %w", err)
 		}
+		limitCutAttempt := waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded)
+		if limitCutAttempt && previousErr != nil {
+			err = previousErr
+		}
+		previousErr = err
 
 		select {
 		case <-waitCtx.Done():
