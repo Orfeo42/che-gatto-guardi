@@ -8,7 +8,8 @@ SELECT * FROM appointments WHERE id = @id;
 
 -- name: UpdateScheduledAppointment :one
 UPDATE appointments
-SET start_at = @start_at, end_at = @end_at, service_id = @service_id, user_id = @user_id, overdue_notified_at = NULL
+SET start_at = @start_at, end_at = @end_at, service_id = @service_id, user_id = @user_id,
+  overdue_notified_at = NULL, overdue_reminded_at = NULL
 WHERE id = @id AND status = 'scheduled'
 RETURNING *;
 
@@ -35,7 +36,7 @@ SELECT * FROM appointments WHERE id = @id FOR UPDATE;
 
 -- name: ReopenAppointment :one
 UPDATE appointments
-SET status = 'scheduled', done_at = NULL, done_by = NULL, overdue_notified_at = NULL
+SET status = 'scheduled', done_at = NULL, done_by = NULL, overdue_notified_at = NULL, overdue_reminded_at = NULL
 WHERE appointments.id = @id
   AND appointments.status <> 'scheduled'
   AND NOT EXISTS (SELECT 1 FROM invoice_rows WHERE invoice_rows.appointment_id = appointments.id)
@@ -123,3 +124,36 @@ RETURNING id, user_id, overdue_notified_at;
 UPDATE appointments
 SET overdue_notified_at = NULL
 WHERE id = @id AND overdue_notified_at = @claimed_at;
+
+-- name: ClaimOverdueReminders :many
+UPDATE appointments
+SET overdue_reminded_at = now()
+WHERE id IN (
+  SELECT candidates.id FROM appointments AS candidates
+  WHERE candidates.status = 'scheduled'
+    AND candidates.overdue_notified_at <= now() - make_interval(secs => @delay_seconds::float8)
+    AND candidates.overdue_reminded_at IS NULL
+  ORDER BY candidates.overdue_notified_at
+  LIMIT @batch_size
+  FOR UPDATE SKIP LOCKED
+)
+AND overdue_reminded_at IS NULL
+RETURNING id, user_id, overdue_reminded_at;
+
+-- name: ReleaseReminderClaim :execrows
+UPDATE appointments
+SET overdue_reminded_at = NULL
+WHERE id = @id AND overdue_reminded_at = @claimed_at;
+
+-- name: GetOverdueAppointment :one
+SELECT appointments.id, appointments.start_at, appointments.end_at, services.name AS service_name,
+  ARRAY(
+    SELECT dogs.name FROM appointment_dogs
+    JOIN dogs ON dogs.id = appointment_dogs.dog_id
+    WHERE appointment_dogs.appointment_id = appointments.id
+    ORDER BY appointment_dogs.stop_order
+  )::text[] AS dog_names
+FROM appointments
+JOIN services ON services.id = appointments.service_id
+WHERE appointments.id = @id AND appointments.user_id = @user_id
+  AND appointments.status = 'scheduled' AND appointments.end_at < now();

@@ -21,6 +21,7 @@ const (
 	versionBeforePricing = 5
 	versionPricing       = 6
 	versionDefaultPrice  = 8
+	versionPushDevices   = 9
 
 	seedPriceRows = `
 INSERT INTO users (id, oidc_subject, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'migration-subject', 'Sitter', 'sitter@example.com', 'sitter');
@@ -58,6 +59,10 @@ INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, servi
 	selectSourceLabels    = "SELECT pg_type.typname, pg_enum.enumlabel FROM pg_enum JOIN pg_type ON pg_type.oid = pg_enum.enumtypid WHERE pg_type.typname = 'price_source' ORDER BY pg_enum.enumsortorder"
 	selectPriceColumns    = "SELECT table_name::text, column_name::text FROM information_schema.columns WHERE (table_name = 'services' AND column_name = 'default_price') OR (table_name = 'appointment_dogs' AND column_name IN ('price', 'price_source', 'price_override', 'pricing', 'billing_step_minutes')) ORDER BY table_name, column_name"
 	markInvoiceRowDefault = "UPDATE invoice_rows SET price_source = 'default'"
+
+	markFirstNotified   = "UPDATE appointments SET overdue_notified_at = '2026-03-06 10:00+00' WHERE id = '00000000-0000-0000-0000-0000000000a1'"
+	selectReminded      = "SELECT right(id::text, 2), (overdue_reminded_at IS NOT DISTINCT FROM overdue_notified_at AND overdue_reminded_at IS NOT NULL)::text FROM appointments ORDER BY id"
+	selectPushStructure = "SELECT 'table', table_name::text FROM information_schema.tables WHERE table_name = 'devices' UNION ALL SELECT 'column', column_name::text FROM information_schema.columns WHERE column_name = 'overdue_reminded_at' UNION ALL SELECT 'type', typname::text FROM pg_type WHERE typname IN ('device_platform', 'device_locale') ORDER BY 1, 2"
 
 	seedPricingRows = `
 INSERT INTO users (id, oidc_subject, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'migration-subject', 'Sitter', 'sitter@example.com', 'sitter');
@@ -206,5 +211,43 @@ func TestDefaultPriceMigration(t *testing.T) {
 		assert.Equal(t, saved, d.pairs(t, selectSavedPrices))
 		assert.Equal(t, terms, d.pairs(t, selectSavedTerms))
 		assert.Equal(t, upColumns, d.pairs(t, selectPriceColumns))
+	})
+}
+
+func TestPushDevicesMigration(t *testing.T) {
+	d := newScratchDatabase(t)
+	ctx := context.WithoutCancel(t.Context())
+
+	_, err := d.provider.UpTo(ctx, versionPricing)
+	require.NoError(t, err)
+	_, err = d.conn.ExecContext(ctx, seedPriceRows+markFirstNotified)
+	require.NoError(t, err)
+	_, err = d.provider.UpTo(ctx, versionDefaultPrice)
+	require.NoError(t, err)
+
+	reminded := []string{"a1=true", "a2=false", "a3=false", "a4=false", "a5=false"}
+	structure := []string{"column=overdue_reminded_at", "table=devices", "type=device_locale", "type=device_platform"}
+
+	t.Run("up marks the appointments already notified as reminded", func(t *testing.T) {
+		_, upErr := d.provider.UpTo(ctx, versionPushDevices)
+		require.NoError(t, upErr)
+
+		assert.Equal(t, reminded, d.pairs(t, selectReminded))
+		assert.Equal(t, structure, d.pairs(t, selectPushStructure))
+	})
+
+	t.Run("down removes the table, the types and the column", func(t *testing.T) {
+		_, downErr := d.provider.DownTo(ctx, versionDefaultPrice)
+		require.NoError(t, downErr)
+
+		assert.Empty(t, d.pairs(t, selectPushStructure))
+	})
+
+	t.Run("up again works the same way", func(t *testing.T) {
+		_, upErr := d.provider.UpTo(ctx, versionPushDevices)
+		require.NoError(t, upErr)
+
+		assert.Equal(t, reminded, d.pairs(t, selectReminded))
+		assert.Equal(t, structure, d.pairs(t, selectPushStructure))
 	})
 }

@@ -1331,42 +1331,52 @@ func TestListAppointments(t *testing.T) {
 	})
 }
 
-func TestOverdueNotifiedAtReset(t *testing.T) {
+func TestOverdueTimestampsReset(t *testing.T) {
 	e := newEnv(t)
 	markNotified := func(id uuid.UUID) {
-		e.exec(t, "UPDATE appointments SET overdue_notified_at = now() WHERE id = @id", pgx.NamedArgs{"id": id})
+		e.exec(t, "UPDATE appointments SET overdue_notified_at = now(), overdue_reminded_at = now() WHERE id = @id", pgx.NamedArgs{"id": id})
 	}
-	notifiedAt := func(id uuid.UUID) *time.Time {
-		var value *time.Time
-		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_notified_at FROM appointments WHERE id = @id", pgx.NamedArgs{"id": id}).Scan(&value))
+	timestamps := func(id uuid.UUID) (*time.Time, *time.Time) {
+		var notified, reminded *time.Time
+		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_notified_at, overdue_reminded_at FROM appointments WHERE id = @id", pgx.NamedArgs{"id": id}).Scan(&notified, &reminded))
 
-		return value
+		return notified, reminded
+	}
+	assertSet := func(id uuid.UUID) {
+		notified, reminded := timestamps(id)
+		require.NotNil(t, notified)
+		require.NotNil(t, reminded)
+	}
+	assertCleared := func(id uuid.UUID) {
+		notified, reminded := timestamps(id)
+		assert.Nil(t, notified)
+		assert.Nil(t, reminded)
 	}
 
-	t.Run("update clears overdue_notified_at", func(t *testing.T) {
+	t.Run("update clears both overdue timestamps", func(t *testing.T) {
 		fixture := e.createCustomerWithDog(t)
 		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 		markNotified(created.Id)
-		require.NotNil(t, notifiedAt(created.Id))
+		assertSet(created.Id)
 
 		_, err := e.update(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 
 		require.NoError(t, err)
-		assert.Nil(t, notifiedAt(created.Id))
+		assertCleared(created.Id)
 	})
 
-	t.Run("reopen clears overdue_notified_at", func(t *testing.T) {
+	t.Run("reopen clears both overdue timestamps", func(t *testing.T) {
 		fixture := e.createCustomerWithDog(t)
 		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
 		_, err := e.cancel(t, created.Id)
 		require.NoError(t, err)
 		markNotified(created.Id)
-		require.NotNil(t, notifiedAt(created.Id))
+		assertSet(created.Id)
 
 		_, err = e.reopen(t, created.Id)
 
 		require.NoError(t, err)
-		assert.Nil(t, notifiedAt(created.Id))
+		assertCleared(created.Id)
 	})
 }
 

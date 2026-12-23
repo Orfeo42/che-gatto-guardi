@@ -4,6 +4,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/devices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
@@ -15,6 +16,7 @@ import (
 type (
 	usersHandlers        = users.Handlers
 	settingsHandlers     = settings.Handlers
+	devicesHandlers      = devices.Handlers
 	customersHandlers    = customers.Handlers
 	servicesHandlers     = services.Handlers
 	pricesHandlers       = prices.Handlers
@@ -26,6 +28,7 @@ type (
 type handlers struct {
 	*usersHandlers
 	*settingsHandlers
+	*devicesHandlers
 	*customersHandlers
 	*servicesHandlers
 	*pricesHandlers

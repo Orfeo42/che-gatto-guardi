@@ -20,6 +20,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/devices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
@@ -182,6 +183,7 @@ func run(ctx context.Context) error {
 	domain := server.Handlers{
 		Users:        users.NewHandlers(queries),
 		Settings:     settings.NewHandlers(cfg.DefaultCurrency()),
+		Devices:      devices.NewHandlers(queries),
 		Customers:    customers.NewHandlers(pool),
 		Services:     services.NewHandlers(pool, cfg.DefaultCurrency()),
 		Prices:       prices.NewHandlers(pool, cfg.DefaultCurrency()),
