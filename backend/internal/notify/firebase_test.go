@@ -42,8 +42,8 @@ const (
 	sendTimeout  = 5 * time.Second
 	shortTimeout = 50 * time.Millisecond
 
-	firstToken  = "first-secret-token"
-	secondToken = "second-secret-token"
+	firstFID    = "first-secret-fid"
+	secondFID   = "second-secret-fid"
 	accessToken = "access-secret-token"
 
 	maxMessageBytes  = 4096
@@ -99,13 +99,13 @@ func newFakeFCM(t *testing.T, answers map[string]answer) *fakeFCM {
 		assert.NoError(t, err)
 		sent.raw = buffer.Bytes()
 		assert.NoError(t, json.Unmarshal(sent.raw, &sent.body))
-		var token string
-		assert.NoError(t, json.Unmarshal(sent.body.Message["token"], &token))
+		var fid string
+		assert.NoError(t, json.Unmarshal(sent.body.Message["fid"], &fid))
 		fake.mu.Lock()
 		fake.requests = append(fake.requests, sent)
 		fake.mu.Unlock()
 
-		reply := answers[token]
+		reply := answers[fid]
 		w.WriteHeader(reply.status)
 		_, err = w.Write([]byte(reply.body))
 		assert.NoError(t, err)
@@ -115,8 +115,8 @@ func newFakeFCM(t *testing.T, answers map[string]answer) *fakeFCM {
 	return fake
 }
 
-func device(token string, locale db.DeviceLocale) db.Device {
-	return db.Device{ID: uuid.New(), Token: token, Platform: db.DevicePlatformAndroid, Locale: locale}
+func device(fid string, locale db.DeviceLocale) db.Device {
+	return db.Device{ID: uuid.New(), Token: fid, Platform: db.DevicePlatformAndroid, Locale: locale}
 }
 
 func instant(value time.Time) pgtype.Timestamptz {
@@ -177,8 +177,8 @@ func notification(kind notify.Kind) notify.Notification {
 
 func sendOne(t *testing.T, kind notify.Kind, appointment db.GetOverdueAppointmentRow, locale db.DeviceLocale) sentRequest {
 	t.Helper()
-	fake := newFakeFCM(t, map[string]answer{firstToken: accepted})
-	firebase := newSender(t, newStore(appointment, device(firstToken, locale)), fake.URL, fake.Client(), sendTimeout)
+	fake := newFakeFCM(t, map[string]answer{firstFID: accepted})
+	firebase := newSender(t, newStore(appointment, device(firstFID, locale)), fake.URL, fake.Client(), sendTimeout)
 	require.NoError(t, firebase.Send(t.Context(), notification(kind)))
 	require.Len(t, fake.requests, 1)
 
@@ -199,7 +199,8 @@ func TestFirebaseRequest(t *testing.T) {
 	assert.Equal(t, http.MethodPost, request.method)
 	assert.Equal(t, sendPath, request.path)
 	assert.Equal(t, "application/json", request.header.Get("Content-Type"))
-	assert.JSONEq(t, `"first-secret-token"`, string(request.body.Message["token"]))
+	assert.JSONEq(t, `"first-secret-fid"`, string(request.body.Message["fid"]))
+	assert.NotContains(t, request.body.Message, "token")
 	assert.JSONEq(t, `{"priority":"HIGH","ttl":"86400s"}`, string(request.body.Message["android"]))
 	assert.JSONEq(t, `{"headers":{"Urgency":"high","TTL":"86400"}}`, string(request.body.Message["webpush"]))
 	assert.NotContains(t, request.body.Message, "notification")
@@ -272,7 +273,7 @@ func TestFirebaseTexts(t *testing.T) {
 }
 
 func TestFirebaseSendingRules(t *testing.T) {
-	first, second := device(firstToken, db.DeviceLocaleIt), device(secondToken, db.DeviceLocaleEn)
+	first, second := device(firstFID, db.DeviceLocaleIt), device(secondFID, db.DeviceLocaleEn)
 
 	tests := []struct {
 		name        string
@@ -285,35 +286,35 @@ func TestFirebaseSendingRules(t *testing.T) {
 		{
 			name:    "every device accepts",
 			devices: []db.Device{first, second},
-			answers: map[string]answer{firstToken: accepted, secondToken: accepted},
+			answers: map[string]answer{firstFID: accepted, secondFID: accepted},
 		},
 		{
 			name:    "one accepting device is enough",
 			devices: []db.Device{first, second},
-			answers: map[string]answer{firstToken: unavailable, secondToken: accepted},
+			answers: map[string]answer{firstFID: unavailable, secondFID: accepted},
 		},
 		{
-			name:        "a dead token is deleted and the other device still gets the message",
+			name:        "a dead device is deleted and the other device still gets the message",
 			devices:     []db.Device{first, second},
-			answers:     map[string]answer{firstToken: unregistered, secondToken: accepted},
+			answers:     map[string]answer{firstFID: unregistered, secondFID: accepted},
 			wantDeleted: []uuid.UUID{first.ID},
 		},
 		{
-			name:        "only dead tokens is not an error",
+			name:        "only dead devices is not an error",
 			devices:     []db.Device{first, second},
-			answers:     map[string]answer{firstToken: unregistered, secondToken: unregistered},
+			answers:     map[string]answer{firstFID: unregistered, secondFID: unregistered},
 			wantDeleted: []uuid.UUID{first.ID, second.ID},
 		},
 		{
 			name:    "all transient failures return an error",
 			devices: []db.Device{first, second},
-			answers: map[string]answer{firstToken: unavailable, secondToken: fcmAnswer(http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "")},
+			answers: map[string]answer{firstFID: unavailable, secondFID: fcmAnswer(http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "")},
 			wantErr: true,
 		},
 		{
-			name:        "a dead token next to a transient failure is deleted and the send is retried",
+			name:        "a dead device next to a transient failure is deleted and the send is retried",
 			devices:     []db.Device{first, second},
-			answers:     map[string]answer{firstToken: unregistered, secondToken: unavailable},
+			answers:     map[string]answer{firstFID: unregistered, secondFID: unavailable},
 			wantDeleted: []uuid.UUID{first.ID},
 			wantErr:     true,
 		},
@@ -338,7 +339,7 @@ func TestFirebaseSendingRules(t *testing.T) {
 	}
 }
 
-func TestFirebaseTokenErrors(t *testing.T) {
+func TestFirebaseDeviceErrors(t *testing.T) {
 	const invalidArgument = "INVALID_ARGUMENT"
 	tests := []struct {
 		name     string
@@ -346,9 +347,10 @@ func TestFirebaseTokenErrors(t *testing.T) {
 		wantDead bool
 	}{
 		{name: "unregistered", answer: unregistered, wantDead: true},
-		{name: "token of another sender", answer: fcmAnswer(http.StatusForbidden, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", "")},
-		{name: "malformed token", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, ""), wantDead: true},
-		{name: "malformed token named as the bad field", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.token")), wantDead: true},
+		{name: "device of another sender", answer: fcmAnswer(http.StatusForbidden, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", "")},
+		{name: "invalid argument that names the fid", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.fid")), wantDead: true},
+		{name: "invalid argument without field details", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, "")},
+		{name: "invalid argument that names the fid and the payload", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.fid")+fmt.Sprintf(badField, "message.data[0].value"))},
 		{name: "invalid payload", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.data[0].value"))},
 		{name: "invalid web push key", answer: fcmAnswer(http.StatusUnauthorized, "UNAUTHENTICATED", "THIRD_PARTY_AUTH_ERROR", "")},
 		{name: "internal error", answer: fcmAnswer(http.StatusInternalServerError, "INTERNAL", "INTERNAL", "")},
@@ -357,8 +359,8 @@ func TestFirebaseTokenErrors(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			fake := newFakeFCM(t, map[string]answer{firstToken: test.answer})
-			store := newStore(overdueAppointment(fido), device(firstToken, db.DeviceLocaleIt))
+			fake := newFakeFCM(t, map[string]answer{firstFID: test.answer})
+			store := newStore(overdueAppointment(fido), device(firstFID, db.DeviceLocaleIt))
 			firebase := newSender(t, store, fake.URL, fake.Client(), sendTimeout)
 
 			err := firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue))
@@ -400,11 +402,11 @@ func hangingClient(t *testing.T, hanging ...string) *http.Client {
 }
 
 func TestFirebaseSlowDevice(t *testing.T) {
-	first, second := device(firstToken, db.DeviceLocaleIt), device(secondToken, db.DeviceLocaleIt)
+	first, second := device(firstFID, db.DeviceLocaleIt), device(secondFID, db.DeviceLocaleIt)
 
 	t.Run("does not stop the other devices", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			firebase := newSender(t, newStore(overdueAppointment(fido), first, second), baseURL, hangingClient(t, firstToken), sendTimeout)
+			firebase := newSender(t, newStore(overdueAppointment(fido), first, second), baseURL, hangingClient(t, firstFID), sendTimeout)
 
 			require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
 		})
@@ -413,7 +415,7 @@ func TestFirebaseSlowDevice(t *testing.T) {
 	t.Run("slow devices time out together with a transient failure", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			store := newStore(overdueAppointment(fido), first, second)
-			firebase := newSender(t, store, baseURL, hangingClient(t, firstToken, secondToken), sendTimeout)
+			firebase := newSender(t, store, baseURL, hangingClient(t, firstFID, secondFID), sendTimeout)
 			start := time.Now()
 
 			err := firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue))
@@ -427,8 +429,8 @@ func TestFirebaseSlowDevice(t *testing.T) {
 
 func TestFirebaseStore(t *testing.T) {
 	t.Run("reads the devices of the user and the notified appointment", func(t *testing.T) {
-		fake := newFakeFCM(t, map[string]answer{firstToken: accepted})
-		store := newStore(overdueAppointment(fido), device(firstToken, db.DeviceLocaleIt))
+		fake := newFakeFCM(t, map[string]answer{firstFID: accepted})
+		store := newStore(overdueAppointment(fido), device(firstFID, db.DeviceLocaleIt))
 		sent := notification(notify.KindAppointmentOverdue)
 
 		require.NoError(t, newSender(t, store, fake.URL, fake.Client(), sendTimeout).Send(t.Context(), sent))
@@ -441,8 +443,8 @@ func TestFirebaseStore(t *testing.T) {
 
 	newFailing := func(t *testing.T, change func(store *notifymock.MockStore)) (sender, *fakeFCM) {
 		t.Helper()
-		fake := newFakeFCM(t, map[string]answer{firstToken: unregistered})
-		store := newStore(overdueAppointment(fido), device(firstToken, db.DeviceLocaleIt))
+		fake := newFakeFCM(t, map[string]answer{firstFID: unregistered})
+		store := newStore(overdueAppointment(fido), device(firstFID, db.DeviceLocaleIt))
 		change(store)
 
 		return newSender(t, store, fake.URL, fake.Client(), sendTimeout), fake
@@ -478,7 +480,7 @@ func TestFirebaseStore(t *testing.T) {
 		require.ErrorIs(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)), errStore)
 	})
 
-	t.Run("a dead token that cannot be deleted is logged", func(t *testing.T) {
+	t.Run("a dead device that cannot be deleted is logged", func(t *testing.T) {
 		firebase, _ := newFailing(t, func(store *notifymock.MockStore) {
 			store.DeleteDeviceFunc = func(context.Context, uuid.UUID) error { return errStore }
 		})
@@ -587,10 +589,10 @@ func TestServiceAccountTokens(t *testing.T) {
 }
 
 func TestFirebaseAccessToken(t *testing.T) {
-	devices := []db.Device{device(firstToken, db.DeviceLocaleIt), device(secondToken, db.DeviceLocaleIt)}
+	devices := []db.Device{device(firstFID, db.DeviceLocaleIt), device(secondFID, db.DeviceLocaleIt)}
 
 	t.Run("is requested once and sent for every device", func(t *testing.T) {
-		fake := newFakeFCM(t, map[string]answer{firstToken: accepted, secondToken: accepted})
+		fake := newFakeFCM(t, map[string]answer{firstFID: accepted, secondFID: accepted})
 		firebase := newSender(t, newStore(overdueAppointment(fido), devices...), fake.URL, fake.Client(), sendTimeout)
 
 		require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))

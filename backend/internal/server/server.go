@@ -205,7 +205,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	return corsMiddleware.Handler(recoverPanics(limitUploads(limitBody(validator(identity.Middleware(resolver)(router)))))), nil
 }
 
-// describeSchemaError leaves out the rejected value, which can hold a device token.
+// describeSchemaError leaves out the rejected value, which can hold the Firebase installation ID of a device.
 func describeSchemaError(err *openapi3.SchemaError) string {
 	return fmt.Sprintf("error at \"/%s\": %s", strings.Join(err.JSONPointer(), "/"), err.Reason)
 }
