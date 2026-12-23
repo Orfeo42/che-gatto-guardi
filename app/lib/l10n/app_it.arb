@@ -289,7 +289,7 @@
     }
   },
   "priceSourceOverride": "Prezzo fisso",
-  "priceSourceList": "Listino",
+  "priceSourceList": "Prezzo del cane",
   "priceSourceDefault": "Prezzo del servizio",
   "invoiceSubtotal": "Subtotale",
   "invoiceDiscount": "Sconto",

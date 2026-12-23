@@ -440,7 +440,7 @@ void main() {
 
       expect(viewModel.dogs.single.priceOverrideText, '');
       expect(viewModel.buildInput().dogs.single.priceOverride, isNull);
-      expect(viewModel.savedPrice(dogId), firstStop.price);
+      expect(viewModel.savedDog(dogId)?.price, firstStop.price);
     });
 
     test('a saved price is kept only for list and default sources', () async {
@@ -448,8 +448,8 @@ void main() {
 
       await viewModel.load();
 
-      expect(viewModel.savedPrice(dogId), firstStop.price);
-      expect(viewModel.savedPrice(secondStop.dogId), isNull);
+      expect(viewModel.savedDog(dogId)?.price, firstStop.price);
+      expect(viewModel.savedDog(secondStop.dogId), isNull);
     });
 
     test('changing the service clears loaded custom prices', () async {
@@ -461,7 +461,7 @@ void main() {
       expect(viewModel.dogs[1].priceOverrideText, '');
       expect(viewModel.dogs[1].priceOverrideRevision, 1);
       expect(viewModel.buildInput().dogs[1].priceOverride, isNull);
-      expect(viewModel.savedPrice(dogId), isNull);
+      expect(viewModel.savedDog(dogId), isNull);
     });
 
     test('selecting the same service keeps the loaded price', () async {
@@ -472,6 +472,36 @@ void main() {
 
       expect(viewModel.dogs[1].priceOverrideText, '20.00');
     });
+
+    test('changing the service back restores the loaded price', () async {
+      final viewModel = editing('existing');
+      await viewModel.load();
+
+      viewModel
+        ..setService(boardingService.id)
+        ..setService(serviceId);
+
+      expect(viewModel.dogs[1].priceOverrideText, '20.00');
+      expect(viewModel.dogs[0].priceOverrideText, '');
+      expect(
+        viewModel.buildInput().dogs[1].priceOverride?.amountMinor,
+        secondStop.price.amountMinor,
+      );
+    });
+
+    for (final typed in [_priceText, '']) {
+      test('changing the service back keeps the typed "$typed"', () async {
+        final viewModel = editing('existing');
+        await viewModel.load();
+        viewModel
+          ..setService(boardingService.id)
+          ..setPriceOverrideText(1, typed);
+
+        viewModel.setService(serviceId);
+
+        expect(viewModel.dogs[1].priceOverrideText, typed);
+      });
+    }
 
     test('changing the service keeps typed custom prices', () async {
       final viewModel = editing('existing');

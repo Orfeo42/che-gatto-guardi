@@ -456,15 +456,17 @@ type Appointment struct {
 }
 
 type AppointmentDog struct {
-	AppointmentID uuid.UUID
-	CustomerID    uuid.UUID
-	DogID         uuid.UUID
-	AddressID     uuid.UUID
-	StopOrder     int32
-	Discount      int64
-	Currency      string
-	Price         int64
-	PriceSource   PriceSource
+	AppointmentID      uuid.UUID
+	CustomerID         uuid.UUID
+	DogID              uuid.UUID
+	AddressID          uuid.UUID
+	StopOrder          int32
+	Discount           int64
+	Currency           string
+	Price              int64
+	PriceSource        PriceSource
+	Pricing            ServicePricing
+	BillingStepMinutes int32
 }
 
 type Customer struct {

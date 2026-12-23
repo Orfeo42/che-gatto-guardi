@@ -208,8 +208,10 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
 
   Widget _buildStop(AppLocalizations l10n, String locale, AppointmentDog dog) {
     final address = dog.address;
-    final pricing = _viewModel.service?.pricing;
-    final price = formatMoney(locale, dog.price);
+    final price = l10n.pricePerUnit(
+      dog.pricing.name,
+      formatMoney(locale, dog.price),
+    );
     return ListTile(
       leading: CircleAvatar(child: Text('${dog.stopOrder}')),
       title: Text(l10n.appointmentDogLabel(dog.dogName, dog.customerName)),
@@ -218,7 +220,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
         children: [
           Text('${address.label}: ${address.street}, ${address.city}'),
           Text(
-            '${l10n.appointmentPriceLine(pricing == null ? price : l10n.pricePerUnit(pricing.name, price))}'
+            '${l10n.appointmentPriceLine(price)}'
             ' · ${dog.priceSource.label(l10n)}',
           ),
           if (dog.discount.amountMinor > 0)

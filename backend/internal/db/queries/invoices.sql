@@ -9,9 +9,9 @@ ORDER BY appointments.id
 FOR UPDATE;
 
 -- name: ListBillableRows :many
-SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at, appointments.service_id,
-  appointment_dogs.dog_id, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.discount, appointment_dogs.currency,
-  services.name AS service_name, services.pricing, services.billing_step_minutes
+SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at,
+  appointment_dogs.dog_id, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes,
+  appointment_dogs.discount, appointment_dogs.currency, services.name AS service_name
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
 JOIN services ON services.id = appointments.service_id

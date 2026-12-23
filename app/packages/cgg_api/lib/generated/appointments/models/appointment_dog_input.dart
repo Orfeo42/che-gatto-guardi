@@ -34,7 +34,7 @@ class const AppointmentDogInput({
   @JsonKey(name: "new_address", includeIfNull: false)
   final AppointmentDogInputNewAddress? newAddress,
 
-  /// Price set by hand. When null or absent, the price of the dog for the service valid on the service date is saved, or else the default price of the service. On an update that keeps the service, a dog already on the appointment with a list or default price keeps its saved price.
+  /// Price set by hand. When null or absent, the price of the dog for the service valid on the service date is saved, or else the default price of the service. On an update that keeps the service, a dog already on the appointment with a list or default price keeps its saved price, and every dog already on the appointment whose price is not looked up again keeps its saved pricing and billing step.
   @JsonKey(name: "price_override", includeIfNull: false)
   final AppointmentDogInputPriceOverride? priceOverride,
 

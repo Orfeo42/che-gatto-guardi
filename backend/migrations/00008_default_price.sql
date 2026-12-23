@@ -14,7 +14,9 @@ ALTER TABLE services
 
 ALTER TABLE appointment_dogs
     ADD COLUMN IF NOT EXISTS price bigint CONSTRAINT appointment_dogs_price_check CHECK (price >= 0),
-    ADD COLUMN IF NOT EXISTS price_source price_source;
+    ADD COLUMN IF NOT EXISTS price_source price_source,
+    ADD COLUMN IF NOT EXISTS pricing service_pricing,
+    ADD COLUMN IF NOT EXISTS billing_step_minutes integer CONSTRAINT appointment_dogs_billing_step_minutes_check CHECK (billing_step_minutes BETWEEN 1 AND 1440);
 
 UPDATE appointment_dogs
 SET price = invoice_rows.unit_price, price_source = invoice_rows.price_source
@@ -59,9 +61,26 @@ JOIN services ON services.id = appointments.service_id
 WHERE appointments.id = appointment_dogs.appointment_id
   AND appointment_dogs.price IS NULL;
 
+UPDATE appointment_dogs
+SET pricing = invoice_rows.pricing
+FROM invoice_rows
+WHERE invoice_rows.appointment_id = appointment_dogs.appointment_id
+  AND invoice_rows.dog_id = appointment_dogs.dog_id
+  AND appointment_dogs.pricing IS NULL;
+
+UPDATE appointment_dogs
+SET pricing = COALESCE(appointment_dogs.pricing, services.pricing),
+    billing_step_minutes = services.billing_step_minutes
+FROM appointments
+JOIN services ON services.id = appointments.service_id
+WHERE appointments.id = appointment_dogs.appointment_id
+  AND appointment_dogs.billing_step_minutes IS NULL;
+
 ALTER TABLE appointment_dogs
     ALTER COLUMN price SET NOT NULL,
-    ALTER COLUMN price_source SET NOT NULL;
+    ALTER COLUMN price_source SET NOT NULL,
+    ALTER COLUMN pricing SET NOT NULL,
+    ALTER COLUMN billing_step_minutes SET NOT NULL;
 
 ALTER TABLE appointment_dogs DROP COLUMN IF EXISTS price_override;
 
@@ -80,6 +99,8 @@ $$;
 -- +goose StatementEnd
 
 ALTER TABLE appointment_dogs
+    DROP COLUMN IF EXISTS billing_step_minutes,
+    DROP COLUMN IF EXISTS pricing,
     DROP COLUMN IF EXISTS price_source,
     DROP COLUMN IF EXISTS price;
 

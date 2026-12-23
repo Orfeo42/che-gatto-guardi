@@ -52,6 +52,7 @@ Map<String, Object?> _appointmentBody(String id) => {
       'stop_order': _stopOrder,
       'price': {'amount_minor': _priceMinor, 'currency': _testCurrency},
       'price_source': 'default',
+      'pricing': 'daily',
       'discount': {'amount_minor': 0, 'currency': 'EUR'},
     },
   ],

@@ -129,11 +129,11 @@ const _english = _Texts(
   startDate: 'Start date',
   endDate: 'End date',
   boarding: 'Boarding',
-  listLine: 'Price: €12.50 / hour · Price list',
+  listLine: 'Price: €12.50 / day · Dog price',
   customLine: 'Price: €20.00 / hour · Fixed price',
   defaultLine: 'Price: €5.00 / hour · Service price',
   lookupHelper: "Empty: the dog's price or the service default is used",
-  savedHelper: 'Saved price: €12.50 / hour',
+  savedHelper: 'Saved price: €12.50 / day',
 );
 
 const _italian = _Texts(
@@ -167,12 +167,12 @@ const _italian = _Texts(
   startDate: 'Data inizio',
   endDate: 'Data fine',
   boarding: 'Boarding',
-  listLine: 'Prezzo: 12,50\u00a0€ / ora · Listino',
+  listLine: 'Prezzo: 12,50\u00a0€ / giorno · Prezzo del cane',
   customLine: 'Prezzo: 20,00\u00a0€ / ora · Prezzo fisso',
   defaultLine: 'Prezzo: 5,00\u00a0€ / ora · Prezzo del servizio',
   lookupHelper:
       'Vuoto: si usa il prezzo del cane o quello predefinito del servizio',
-  savedHelper: 'Prezzo salvato: 12,50\u00a0€ / ora',
+  savedHelper: 'Prezzo salvato: 12,50\u00a0€ / giorno',
 );
 
 class _Variant {
@@ -487,7 +487,7 @@ void main() {
             buildAppointment(
               startAt: _noonOf(today),
               dogs: [
-                firstStop,
+                firstStop.copyWith(pricing: ServicePricing.daily),
                 secondStop,
                 firstStop.copyWith(
                   dogId: 'dog-3',
@@ -515,7 +515,10 @@ void main() {
           appointments: [
             buildAppointment(
               startAt: _noonOf(today),
-              dogs: const [firstStop, secondStop],
+              dogs: [
+                firstStop.copyWith(pricing: ServicePricing.daily),
+                secondStop,
+              ],
             ),
           ],
         );
@@ -533,6 +536,13 @@ void main() {
         expect(find.text('20.00'), findsNothing);
         expect(find.text(texts.savedHelper), findsNothing);
         expect(find.text(texts.lookupHelper), findsNWidgets(2));
+
+        await _tap(tester, find.text(texts.boarding).last);
+        await _tap(tester, find.text('Walk').last);
+
+        expect(find.text('20.00'), findsOneWidget);
+        expect(find.text(texts.savedHelper), findsOneWidget);
+        expect(find.text(texts.lookupHelper), findsNothing);
       });
 
       testWidgets('the editor labels the amounts with the served currency', (

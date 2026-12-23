@@ -171,12 +171,10 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 	if err != nil {
 		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
 	}
-	kept := make(map[uuid.UUID]Price, len(saved))
+	kept := make(map[uuid.UUID]db.AppointmentDog, len(saved))
 	if locked.ServiceID == body.ServiceId {
 		for _, dog := range saved {
-			if dog.AppointmentDog.PriceSource != db.PriceSourceOverride {
-				kept[dog.AppointmentDog.DogID] = Price{Amount: dog.AppointmentDog.Price, Source: dog.AppointmentDog.PriceSource}
-			}
+			kept[dog.AppointmentDog.DogID] = dog.AppointmentDog
 		}
 	}
 
@@ -380,16 +378,14 @@ func (h *Handlers) validateDogs(inputs []api.AppointmentDogInput) error {
 	return nil
 }
 
-func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.Appointment, inputs []api.AppointmentDogInput, kept map[uuid.UUID]Price) error {
+func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.Appointment, inputs []api.AppointmentDogInput, saved map[uuid.UUID]db.AppointmentDog) error {
 	queries := db.New(tx)
 	dogIDs := make([]uuid.UUID, 0, len(inputs))
-	fixed := make(map[uuid.UUID]Price, len(inputs))
+	overrides := make(map[uuid.UUID]int64, len(inputs))
 	for _, input := range inputs {
 		dogIDs = append(dogIDs, input.DogId)
 		if input.PriceOverride != nil {
-			fixed[input.DogId] = Price{Amount: input.PriceOverride.AmountMinor, Source: db.PriceSourceOverride}
-		} else if price, ok := kept[input.DogId]; ok {
-			fixed[input.DogId] = price
+			overrides[input.DogId] = input.PriceOverride.AmountMinor
 		}
 	}
 	prices, err := ResolvePrices(ctx, queries, PriceRequest{
@@ -398,7 +394,8 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.App
 		Location:  h.location,
 		Currency:  h.currency,
 		DogIDs:    dogIDs,
-		Fixed:     fixed,
+		Overrides: overrides,
+		Saved:     saved,
 	})
 	if err != nil {
 		return err
@@ -440,16 +437,19 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.App
 			discount = input.Discount.AmountMinor
 		}
 
+		price := prices[input.DogId]
 		if err = queries.CreateAppointmentDog(ctx, db.CreateAppointmentDogParams{
-			AppointmentID: appointment.ID,
-			CustomerID:    dog.CustomerID,
-			DogID:         dog.ID,
-			AddressID:     address.ID,
-			StopOrder:     int32(input.StopOrder),
-			Price:         prices[input.DogId].Amount,
-			PriceSource:   prices[input.DogId].Source,
-			Discount:      discount,
-			Currency:      h.currency,
+			AppointmentID:      appointment.ID,
+			CustomerID:         dog.CustomerID,
+			DogID:              dog.ID,
+			AddressID:          address.ID,
+			StopOrder:          int32(input.StopOrder),
+			Price:              price.Amount,
+			PriceSource:        price.Source,
+			Pricing:            price.Pricing,
+			BillingStepMinutes: price.BillingStepMinutes,
+			Discount:           discount,
+			Currency:           h.currency,
 		}); err != nil {
 			return fmt.Errorf("create appointment dog: %w", apperr.FromDB(err))
 		}
@@ -550,6 +550,7 @@ func toAppointment(row db.Appointment, dogs []db.ListAppointmentDogsRow) api.App
 			Discount:     api.Money{AmountMinor: dog.AppointmentDog.Discount, Currency: dog.AppointmentDog.Currency},
 			Price:        api.Money{AmountMinor: dog.AppointmentDog.Price, Currency: dog.AppointmentDog.Currency},
 			PriceSource:  api.PriceSource(dog.AppointmentDog.PriceSource),
+			Pricing:      api.ServicePricing(dog.AppointmentDog.Pricing),
 		}
 		items = append(items, item)
 		addresses = append(addresses, formatAddress(dog.CustomerAddress))

@@ -50,6 +50,7 @@ const (
 
 	stepFifteen = 15
 	stepTwenty  = 20
+	stepSixty   = 60
 
 	firstMarch     = "2026-03-01"
 	lastMarch      = "2026-03-31"
@@ -211,11 +212,11 @@ func (e env) insert(t *testing.T, input appointment) uuid.UUID {
 		pgx.NamedArgs{"id": id, "start_at": e.at(t, input.start), "end_at": e.at(t, input.end), "service_id": input.serviceID, "user_id": e.userID, "status": input.status})
 	customerIDs := make([]uuid.UUID, 0, len(input.lines))
 	dogIDs := make([]uuid.UUID, 0, len(input.lines))
-	fixed := make(map[uuid.UUID]appointments.Price, len(input.lines))
+	overrides := make(map[uuid.UUID]int64, len(input.lines))
 	for _, l := range input.lines {
 		dogIDs = append(dogIDs, l.dog.dogID)
 		if l.override != nil {
-			fixed[l.dog.dogID] = appointments.Price{Amount: *l.override, Source: db.PriceSourceOverride}
+			overrides[l.dog.dogID] = *l.override
 		}
 	}
 	prices, err := appointments.ResolvePrices(t.Context(), db.New(e.pool), appointments.PriceRequest{
@@ -224,15 +225,16 @@ func (e env) insert(t *testing.T, input appointment) uuid.UUID {
 		Location:  e.location,
 		Currency:  currencyEUR,
 		DogIDs:    dogIDs,
-		Fixed:     fixed,
+		Overrides: overrides,
 	})
 	require.NoError(t, err)
 	for index, l := range input.lines {
 		customerIDs = append(customerIDs, l.dog.customerID)
-		e.exec(t, `INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, discount, currency)
-			VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @discount, @currency)`,
+		e.exec(t, `INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, pricing, billing_step_minutes, discount, currency)
+			VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @pricing, @billing_step_minutes, @discount, @currency)`,
 			pgx.NamedArgs{"appointment_id": id, "customer_id": l.dog.customerID, "dog_id": l.dog.dogID, "address_id": l.dog.addressID,
-				"stop_order": index + 1, "price": prices[l.dog.dogID].Amount, "price_source": prices[l.dog.dogID].Source, "discount": l.discount, "currency": l.currency})
+				"stop_order": index + 1, "price": prices[l.dog.dogID].Amount, "price_source": prices[l.dog.dogID].Source,
+				"pricing": prices[l.dog.dogID].Pricing, "billing_step_minutes": prices[l.dog.dogID].BillingStepMinutes, "discount": l.discount, "currency": l.currency})
 	}
 	t.Cleanup(func() {
 		e.exec(t, "DELETE FROM invoices WHERE customer_id = ANY(@customer_ids::uuid[])", pgx.NamedArgs{"customer_ids": customerIDs})
@@ -586,6 +588,40 @@ func TestGeneratePrice(t *testing.T) {
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, eur(defaultPrice), invoice.Rows[0].Amount)
 		assert.Equal(t, api.Default, invoice.Rows[0].PriceSource)
+	})
+
+	t.Run("a pricing change from daily to hourly leaves the invoice and the appointment unchanged", func(t *testing.T) {
+		service := e.newService(t, pricingDaily, stepFifteen)
+		d := e.newCustomer(t)
+		appointmentID := e.insert(t, e.newAppointment(service, "2026-03-09 18:00", "2026-03-11 18:00", line(d)))
+		e.exec(t, "UPDATE services SET pricing = @pricing WHERE id = @id", pgx.NamedArgs{"id": service, "pricing": pricingHourly})
+
+		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+
+		require.Len(t, invoice.Rows, 1)
+		assert.Equal(t, "2.00", invoice.Rows[0].Qty)
+		assert.Equal(t, eur(2*defaultPrice), invoice.Rows[0].Amount)
+		assert.Equal(t, api.Daily, invoice.Rows[0].Pricing)
+		response, err := appointments.NewHandlers(e.pool, calendar.Noop{}, currencyEUR, e.location).GetAppointment(t.Context(), api.GetAppointmentRequestObject{AppointmentId: appointmentID})
+		require.NoError(t, err)
+		found, ok := response.(api.GetAppointment200JSONResponse)
+		require.True(t, ok)
+		require.Len(t, found.Dogs, 1)
+		assert.Equal(t, api.Daily, found.Dogs[0].Pricing)
+	})
+
+	t.Run("a billing step change leaves the invoice unchanged", func(t *testing.T) {
+		const expectedAmount int64 = 1125
+		service := e.newService(t, pricingHourly, stepFifteen)
+		d := e.newCustomer(t)
+		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d)))
+		e.exec(t, "UPDATE services SET billing_step_minutes = @step WHERE id = @id", pgx.NamedArgs{"id": service, "step": stepSixty})
+
+		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+
+		require.Len(t, invoice.Rows, 1)
+		assert.Equal(t, "1.25", invoice.Rows[0].Qty)
+		assert.Equal(t, eur(expectedAmount), invoice.Rows[0].Amount)
 	})
 
 	t.Run("later price changes leave the saved price and the invoice unchanged", func(t *testing.T) {

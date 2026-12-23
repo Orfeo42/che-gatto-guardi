@@ -367,12 +367,14 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     final dog = _viewModel.dogs[index];
     final newAddress = dog.newAddress;
     final selected = newAddress != null ? _chosenAddressKey : dog.addressId;
-    final saved = _viewModel.savedPrice(dog.dogId);
-    final pricing = _viewModel.service?.pricing;
-    final priceHelper = saved == null || pricing == null
+    final saved = _viewModel.savedDog(dog.dogId);
+    final priceHelper = saved == null
         ? l10n.appointmentPriceLookupHelper
         : l10n.appointmentSavedPriceHelper(
-            l10n.pricePerUnit(pricing.name, formatMoney(locale, saved)),
+            l10n.pricePerUnit(
+              saved.pricing.name,
+              formatMoney(locale, saved.price),
+            ),
           );
     return Card(
       key: ValueKey(dog.dogId),

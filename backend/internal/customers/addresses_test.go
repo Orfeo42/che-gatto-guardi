@@ -329,7 +329,7 @@ func (e env) createAppointmentAt(t *testing.T, customerID, addressID uuid.UUID) 
 		pgx.NamedArgs{"id": appointmentID, "service_id": serviceID, "user_id": userID})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM appointments WHERE id = @id", pgx.NamedArgs{"id": appointmentID}) })
 
-	e.exec(t, "INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, currency) VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @currency)",
-		pgx.NamedArgs{"appointment_id": appointmentID, "customer_id": customerID, "dog_id": dogID, "address_id": addressID, "stop_order": firstStop, "price": serviceDefaultPrice, "price_source": servicePriceSource, "currency": currencyEUR})
+	e.exec(t, "INSERT INTO appointment_dogs (appointment_id, customer_id, dog_id, address_id, stop_order, price, price_source, pricing, billing_step_minutes, currency) VALUES (@appointment_id, @customer_id, @dog_id, @address_id, @stop_order, @price, @price_source, @pricing, @billing_step_minutes, @currency)",
+		pgx.NamedArgs{"appointment_id": appointmentID, "customer_id": customerID, "dog_id": dogID, "address_id": addressID, "stop_order": firstStop, "price": serviceDefaultPrice, "price_source": servicePriceSource, "pricing": pricingValue, "billing_step_minutes": serviceStepMinutes, "currency": currencyEUR})
 
 }

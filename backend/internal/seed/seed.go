@@ -244,11 +244,11 @@ func createAppointment(ctx context.Context, queries *db.Queries, refs references
 	}
 
 	dogIDs := make([]uuid.UUID, 0, len(item.visit.stops))
-	fixed := make(map[uuid.UUID]appointments.Price, len(item.visit.stops))
+	overrides := make(map[uuid.UUID]int64, len(item.visit.stops))
 	for _, visited := range item.visit.stops {
 		dogIDs = append(dogIDs, refs.dogIDs[visited.dog])
 		if visited.override > 0 {
-			fixed[refs.dogIDs[visited.dog]] = appointments.Price{Amount: visited.override, Source: db.PriceSourceOverride}
+			overrides[refs.dogIDs[visited.dog]] = visited.override
 		}
 	}
 	prices, err := appointments.ResolvePrices(ctx, queries, appointments.PriceRequest{
@@ -257,22 +257,25 @@ func createAppointment(ctx context.Context, queries *db.Queries, refs references
 		Location:  refs.location,
 		Currency:  refs.currency,
 		DogIDs:    dogIDs,
-		Fixed:     fixed,
+		Overrides: overrides,
 	})
 	if err != nil {
 		return fmt.Errorf("resolve appointment prices: %w", err)
 	}
 
 	for index, visited := range item.visit.stops {
+		price := prices[refs.dogIDs[visited.dog]]
 		if err = queries.CreateAppointmentDog(ctx, db.CreateAppointmentDogParams{
-			AppointmentID: created.ID,
-			CustomerID:    refs.customerIDs[demoDogs[visited.dog].customer],
-			DogID:         refs.dogIDs[visited.dog],
-			AddressID:     refs.addressIDs[visited.address],
-			StopOrder:     int32(index + firstStopOrder),
-			Price:         prices[refs.dogIDs[visited.dog]].Amount,
-			PriceSource:   prices[refs.dogIDs[visited.dog]].Source,
-			Currency:      refs.currency,
+			AppointmentID:      created.ID,
+			CustomerID:         refs.customerIDs[demoDogs[visited.dog].customer],
+			DogID:              refs.dogIDs[visited.dog],
+			AddressID:          refs.addressIDs[visited.address],
+			StopOrder:          int32(index + firstStopOrder),
+			Price:              price.Amount,
+			PriceSource:        price.Source,
+			Pricing:            price.Pricing,
+			BillingStepMinutes: price.BillingStepMinutes,
+			Currency:           refs.currency,
 		}); err != nil {
 			return fmt.Errorf("create appointment dog: %w", err)
 		}

@@ -189,7 +189,7 @@
     }
   },
   "priceSourceOverride": "Fixed price",
-  "priceSourceList": "Price list",
+  "priceSourceList": "Dog price",
   "priceSourceDefault": "Service price",
   "invoiceSubtotal": "Subtotal",
   "invoiceDiscount": "Discount",

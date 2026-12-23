@@ -18,7 +18,7 @@ Not there yet:
 - Services (walk, daycare, boarding, …) with a default price per appointment, per hour or per day, following their pricing model. A dog can have its own price for a service, only needed when it differs from the default; dog prices keep their history through a `valid_from` date.
 - Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
 - A sitter marks an appointment as done explicitly; an overdue appointment that is still scheduled triggers a notification (for now only a log line).
-- Statements per customer and period: one row per done appointment and dog, billed at the price saved on the appointment for that dog (set by hand, or else the dog's own price on the service date, or else the service's default price), with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
+- Statements per customer and period: one row per done appointment and dog, billed at the price saved on the appointment for that dog, with the pricing and billing step saved with it (set by hand, or else the dog's own price on the service date, or else the service's default price), with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
 - All data is shared between users; until login exists there is only the configured local user. Roles and a customer portal come later.
 
 ## Domain model
@@ -32,7 +32,7 @@ Not there yet:
 | `Service` | A kind of work, its pricing model (unit, hourly or daily) and its default price. |
 | `DogPrice` | A dog's own price for a service, valid from a date; an exception to the service's default price. |
 | `Appointment` | Time, service, assigned user, status (`scheduled`, `done`, `cancelled`, `no_show`) and calendar sync state. |
-| `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, discount and the price saved when the appointment was written, with its source (`override`, `list` or `default`). Later price changes do not alter it; editing the appointment keeps it unless the price is set by hand, a hand-set price is removed or the service changes, and a dog added to the appointment gets its price looked up. |
+| `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, discount and the price saved when the appointment was written, with its source (`override`, `list` or `default`), its pricing and its billing step. Later changes to prices or services do not alter them; editing the appointment keeps the price unless it is set by hand, a hand-set price is removed or the service changes, and keeps the pricing and billing step unless the price is looked up again or the service changes. A dog added to the appointment takes the current values. |
 | `Invoice` / `InvoiceRow` | A statement for a customer and period, with a copy of each price saved on the appointments, so later price changes never alter it. |
 
 Every table with amounts has one `currency` column for all the amounts in a row; the default currency (`EUR`) comes from the backend configuration. Timestamps are stored as `timestamptz` and shown by the app in the device's time zone; the backend uses the `APP_TIMEZONE` time zone for statement periods and dates and for the day count of daily services.
@@ -121,6 +121,8 @@ Override image tags only through the `api.image.tag` and `web.image.tag` values 
 Routing contract: the API is served at `/api/v1` on the host root, `/api` (API) and `/` (web app) are on the same host, and no prefix is stripped, because `photo_url` and the web build use the root-absolute path `/api/v1`. The API health port 8081 is not exposed by any Service or Ingress.
 
 Migrations run in the `migrate` initContainer of the API pod every time it starts; a Postgres advisory lock makes concurrent starts safe.
+
+Migration 8 assumes `EUR` and `Europe/Rome` (the default `DEFAULT_CURRENCY` and `APP_TIMEZONE`), so an installation with other values has to save each service's default price again after upgrading from 0.1.0.
 
 To rotate `db-password`, change the Secret, run `ALTER ROLE gatto PASSWORD '<new password>'` with `psql -U gatto -d gatto` through `kubectl exec` into the postgres pod, and restart the API Deployment: the postgres image reads the password file only when it initializes an empty data directory.
 

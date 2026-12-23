@@ -31,6 +31,7 @@ INSERT INTO services (id, name, pricing) VALUES
   ('00000000-0000-0000-0000-000000000011', 'service-1', 'unit'),
   ('00000000-0000-0000-0000-000000000012', 'service-2', 'hourly'),
   ('00000000-0000-0000-0000-000000000013', 'service-3', 'daily');
+UPDATE services SET billing_step_minutes = 30 WHERE id = '00000000-0000-0000-0000-000000000012';
 INSERT INTO dog_prices (dog_id, service_id, amount, currency, valid_from) VALUES
   ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000011', 111, 'EUR', '2026-03-01'),
   ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000011', 222, 'EUR', '2026-03-10'),
@@ -47,14 +48,15 @@ SELECT id, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000
   CASE WHEN id IN ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2') THEN 999 END, 'EUR'
 FROM appointments;
 INSERT INTO invoices (id, customer_id, period_from, period_to, subtotal, total, currency) VALUES ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002', '2026-03-01', '2026-03-31', 100, 100, 'EUR');
-INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, amount, currency) VALUES ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000004', '2026-03-05', 'service-1', 'unit', 1, 100, 'list', 100, 'EUR');`
+INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, amount, currency) VALUES ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000004', '2026-03-05', 'service-1', 'daily', 1, 100, 'list', 100, 'EUR');`
 
 	selectDefaultPrices   = "SELECT name, default_price::text || ' ' || currency FROM services ORDER BY name"
 	selectSavedPrices     = "SELECT right(appointment_id::text, 2), price::text || ' ' || price_source::text FROM appointment_dogs ORDER BY appointment_id"
+	selectSavedTerms      = "SELECT right(appointment_id::text, 2), pricing::text || ' ' || billing_step_minutes::text FROM appointment_dogs ORDER BY appointment_id"
 	selectOverrides       = "SELECT right(appointment_id::text, 2), COALESCE(price_override::text, 'none') FROM appointment_dogs ORDER BY appointment_id"
 	selectInvoiceSources  = "SELECT service_name, price_source::text FROM invoice_rows ORDER BY service_name"
 	selectSourceLabels    = "SELECT pg_type.typname, pg_enum.enumlabel FROM pg_enum JOIN pg_type ON pg_type.oid = pg_enum.enumtypid WHERE pg_type.typname = 'price_source' ORDER BY pg_enum.enumsortorder"
-	selectPriceColumns    = "SELECT table_name::text, column_name::text FROM information_schema.columns WHERE table_name IN ('services', 'appointment_dogs') AND column_name IN ('default_price', 'price', 'price_source', 'price_override') ORDER BY table_name, column_name"
+	selectPriceColumns    = "SELECT table_name::text, column_name::text FROM information_schema.columns WHERE (table_name = 'services' AND column_name = 'default_price') OR (table_name = 'appointment_dogs' AND column_name IN ('price', 'price_source', 'price_override', 'pricing', 'billing_step_minutes')) ORDER BY table_name, column_name"
 	markInvoiceRowDefault = "UPDATE invoice_rows SET price_source = 'default'"
 
 	seedPricingRows = `
@@ -170,7 +172,8 @@ func TestDefaultPriceMigration(t *testing.T) {
 
 	defaults := []string{"service-1=1000 EUR", "service-2=500 EUR", "service-3=3000 EUR"}
 	saved := []string{"a1=100 list", "a2=999 override", "a3=222 list", "a4=500 default", "a5=3000 default"}
-	upColumns := []string{"appointment_dogs=price", "appointment_dogs=price_source", "services=default_price"}
+	terms := []string{"a1=daily 15", "a2=unit 15", "a3=unit 15", "a4=hourly 30", "a5=daily 15"}
+	upColumns := []string{"appointment_dogs=billing_step_minutes", "appointment_dogs=price", "appointment_dogs=price_source", "appointment_dogs=pricing", "services=default_price"}
 
 	t.Run("up saves a price for each service and appointment dog", func(t *testing.T) {
 		_, upErr := d.provider.UpTo(ctx, versionDefaultPrice)
@@ -178,6 +181,7 @@ func TestDefaultPriceMigration(t *testing.T) {
 
 		assert.Equal(t, defaults, d.pairs(t, selectDefaultPrices))
 		assert.Equal(t, saved, d.pairs(t, selectSavedPrices))
+		assert.Equal(t, terms, d.pairs(t, selectSavedTerms))
 		assert.Equal(t, upColumns, d.pairs(t, selectPriceColumns))
 	})
 
@@ -200,6 +204,7 @@ func TestDefaultPriceMigration(t *testing.T) {
 
 		assert.Equal(t, defaults, d.pairs(t, selectDefaultPrices))
 		assert.Equal(t, saved, d.pairs(t, selectSavedPrices))
+		assert.Equal(t, terms, d.pairs(t, selectSavedTerms))
 		assert.Equal(t, upColumns, d.pairs(t, selectPriceColumns))
 	})
 }

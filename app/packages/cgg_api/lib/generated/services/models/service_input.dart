@@ -26,7 +26,7 @@ class const ServiceInput({
   )
   required final ServicePricing pricing,
 
-  /// Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.
+  /// Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. The step in force when a dog is added to an appointment is saved with its price. A full replace on update, so send the current value to keep it.
   @JsonKey(
     name: "billing_step_minutes",
     required: true,
@@ -36,7 +36,7 @@ class const ServiceInput({
   )
   required final int billingStepMinutes,
 
-  /// Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily. Changing it does not change the price saved on existing appointments.
+  /// Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily. Changing the price, the pricing or the billing step does not change existing appointments.
   @JsonKey(name: "default_price", required: true, disallowNullValue: true)
   required final Money defaultPrice,
 

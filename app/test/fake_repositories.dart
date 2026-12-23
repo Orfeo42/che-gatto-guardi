@@ -376,6 +376,7 @@ const firstStop = AppointmentDog(
   stopOrder: 1,
   price: Money(amountMinor: firstStopPriceMinor, currency: 'EUR'),
   priceSource: PriceSource.list,
+  pricing: ServicePricing.hourly,
   discount: noDiscount,
 );
 const secondStop = AppointmentDog(
@@ -387,6 +388,7 @@ const secondStop = AppointmentDog(
   stopOrder: 2,
   price: Money(amountMinor: secondStopPriceMinor, currency: 'EUR'),
   priceSource: PriceSource.override,
+  pricing: ServicePricing.hourly,
   discount: Money(amountMinor: 300, currency: 'EUR'),
 );
 

@@ -1244,9 +1244,9 @@ components:
       properties:
         name: {type: string, pattern: '^\S(?:.*\S)?$', maxLength: 200}
         pricing: {$ref: '#/components/schemas/ServicePricing'}
-        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. A full replace on update, so send the current value to keep it.'}
+        billing_step_minutes: {type: integer, minimum: 1, maximum: 1440, description: 'Billing step in minutes for the hourly pricing; durations round to the nearest step (ties up) and are never billed below one step. The step in force when a dog is added to an appointment is saved with its price. A full replace on update, so send the current value to keep it.'}
         default_price:
-          description: 'Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily. Changing it does not change the price saved on existing appointments.'
+          description: 'Price used for a dog without its own price for the service: per appointment for unit, per hour for hourly, per day for daily. Changing the price, the pricing or the billing step does not change existing appointments.'
           allOf:
             - $ref: '#/components/schemas/Money'
     DogPrice:
@@ -1267,7 +1267,7 @@ components:
         valid_from: {type: string, format: date}
     AppointmentDog:
       type: object
-      required: [dog_id, dog_name, customer_id, customer_name, address, stop_order, price, price_source, discount]
+      required: [dog_id, dog_name, customer_id, customer_name, address, stop_order, price, price_source, pricing, discount]
       properties:
         dog_id: {type: string, format: uuid}
         dog_name: {type: string, description: 'Name of the dog, returned by the server.'}
@@ -1276,10 +1276,11 @@ components:
         address: {$ref: '#/components/schemas/CustomerAddress'}
         stop_order: {type: integer, minimum: 1}
         price:
-          description: 'Price saved on the appointment for this dog. Later changes to the price of the dog or of the service do not change it.'
+          description: 'Price saved on the appointment for this dog, together with the pricing it refers to and the billing step. Later changes to the price of the dog or to the service do not change them.'
           allOf:
             - $ref: '#/components/schemas/Money'
         price_source: {$ref: '#/components/schemas/PriceSource'}
+        pricing: {$ref: '#/components/schemas/ServicePricing'}
         discount: {$ref: '#/components/schemas/Money'}
     Appointment:
       type: object
@@ -1321,7 +1322,7 @@ components:
         price_override:
           type: object
           nullable: true
-          description: 'Price set by hand. When null or absent, the price of the dog for the service valid on the service date is saved, or else the default price of the service. On an update that keeps the service, a dog already on the appointment with a list or default price keeps its saved price.'
+          description: 'Price set by hand. When null or absent, the price of the dog for the service valid on the service date is saved, or else the default price of the service. On an update that keeps the service, a dog already on the appointment with a list or default price keeps its saved price, and every dog already on the appointment whose price is not looked up again keeps its saved pricing and billing step.'
           allOf:
             - $ref: '#/components/schemas/Money'
         discount: {$ref: '#/components/schemas/Money'}

@@ -38,6 +38,7 @@ const (
 	serviceDefaultPrice = 500
 	serviceCurrency     = "EUR"
 	servicePriceSource  = "default"
+	serviceStepMinutes  = 15
 	roleValue           = "sitter"
 	currencyEUR         = "EUR"
 	firstStop           = 1
