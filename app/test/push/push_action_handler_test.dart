@@ -26,6 +26,7 @@ void main() {
 
     expect(appointments.doneIds, [pushAppointmentId]);
     expect(appointments.noShowIds, isEmpty);
+    expect(display.pending, [isNotNull]);
     expect(display.results, [pushMessage.doneMessage]);
     expect(handled, [pushAppointmentId]);
   });

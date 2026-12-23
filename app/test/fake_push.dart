@@ -48,12 +48,16 @@ class FakeDeviceNotifications implements DeviceNotifications {
   PushPermission current = PushPermission.undetermined;
   PushPermission answer = PushPermission.granted;
   int requests = 0;
+  Completer<void>? pending;
   String? launchId;
   final openedController = StreamController<String>.broadcast();
   final changedController = StreamController<String>.broadcast();
 
   @override
-  Future<PushPermission> permission() async => current;
+  Future<PushPermission> permission() async {
+    await pending?.future;
+    return current;
+  }
 
   @override
   Future<PushPermission> requestPermission() async {
@@ -75,18 +79,21 @@ class FakePushMessaging implements PushMessaging {
   bool failing = false;
   int registrations = 0;
   int unregistrations = 0;
-  bool _registered = false;
+  bool subscribed = true;
+  Completer<void>? pending;
   final tokensController = StreamController<String>.broadcast();
 
   @override
-  Stream<String> get tokens =>
-      _registered ? tokensController.stream : throw StateError('not ready');
+  Stream<String> get tokens => tokensController.stream;
 
   @override
   Future<String> register(PushSettings settings) async {
     registrations++;
+    await pending?.future;
     _check();
-    _registered = true;
+    if (!subscribed) {
+      throw const PushNotSubscribedException('no subscription');
+    }
     return pushToken;
   }
 
@@ -105,6 +112,9 @@ class FakePushMessaging implements PushMessaging {
 
 class FakeDeviceRepository implements DeviceRepository {
   ApiFailure? failure;
+  Object? unexpected;
+  int attempts = 0;
+  Completer<void>? pending;
   final registered = <(String, DevicePlatform, DeviceLocale)>[];
   final deleted = <String>[];
 
@@ -114,8 +124,10 @@ class FakeDeviceRepository implements DeviceRepository {
     required DevicePlatform platform,
     required DeviceLocale locale,
   }) async {
+    attempts++;
     _check();
     registered.add((token, platform, locale));
+    await pending?.future;
     return deviceId;
   }
 
@@ -126,6 +138,9 @@ class FakeDeviceRepository implements DeviceRepository {
   }
 
   void _check() {
+    if (unexpected != null) {
+      throw unexpected!;
+    }
     if (failure != null) {
       throw ApiException(failure!);
     }
@@ -148,9 +163,13 @@ class FakeDeviceStore implements DeviceStore {
 class FakePushDisplay implements PushDisplay {
   final shown = <PushMessage>[];
   final results = <String>[];
+  final pending = <PushMessage>[];
 
   @override
   Future<void> show(PushMessage message) async => shown.add(message);
+
+  @override
+  Future<void> showPending(PushMessage message) async => pending.add(message);
 
   @override
   Future<void> showResult(PushMessage message, String result) async =>

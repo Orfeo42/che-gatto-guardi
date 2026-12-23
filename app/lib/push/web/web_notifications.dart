@@ -67,11 +67,18 @@ class WebPushWorker implements PushWorker {
   final String path;
 
   @override
-  Future<bool> activate() async {
+  Future<void> activate() async {
     final container = web.window.navigator.serviceWorker;
     await container.register(path.toJS).toDart;
-    final registration = await container.ready.toDart;
-    final subscription = await registration.pushManager
+    await container.ready.toDart;
+  }
+
+  @override
+  Future<bool> subscribed() async {
+    final registration = await web.window.navigator.serviceWorker
+        .getRegistration()
+        .toDart;
+    final subscription = await registration?.pushManager
         .getSubscription()
         .toDart;
     return subscription != null;

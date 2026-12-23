@@ -51,15 +51,27 @@ class _FakeGateway implements FirebaseGateway {
 }
 
 class _FakeWorker implements PushWorker {
-  _FakeWorker({required this.subscribed});
+  _FakeWorker(
+    this._gateway, {
+    this.isSubscribed = true,
+    this.subscribes = true,
+  });
 
-  final bool subscribed;
+  final _FakeGateway _gateway;
+  final bool isSubscribed;
+
+  /// Whether registering creates the missing subscription.
+  final bool subscribes;
 
   @override
   String get path => 'worker.js';
 
   @override
-  Future<bool> activate() async => subscribed;
+  Future<void> activate() async => _gateway.calls.add('activate');
+
+  @override
+  Future<bool> subscribed() async =>
+      isSubscribed || subscribes && _gateway.calls.contains('register');
 }
 
 void main() {
@@ -85,12 +97,12 @@ void main() {
     final messaging = FirebasePushMessaging(
       gateway,
       DevicePlatform.web,
-      worker: _FakeWorker(subscribed: true),
+      worker: _FakeWorker(gateway),
     );
 
     await messaging.register(pushSettings);
 
-    expect(gateway.calls, ['initialize', 'register']);
+    expect(gateway.calls, ['initialize', 'activate', 'register']);
     expect(gateway.options!.appId, pushSettings.webAppId);
     expect(gateway.vapidKey, pushSettings.webVapidKey);
     expect(gateway.workerPath, 'worker.js');
@@ -101,12 +113,56 @@ void main() {
     final messaging = FirebasePushMessaging(
       gateway,
       DevicePlatform.web,
-      worker: _FakeWorker(subscribed: false),
+      worker: _FakeWorker(gateway, isSubscribed: false),
     );
 
     expect(await messaging.register(pushSettings), pushToken);
 
-    expect(gateway.calls, ['initialize', 'unregister', 'register']);
+    expect(gateway.calls, ['initialize', 'activate', 'unregister', 'register']);
+  });
+
+  test('a browser left without subscription is not registered', () async {
+    final messaging = FirebasePushMessaging(
+      gateway,
+      DevicePlatform.web,
+      worker: _FakeWorker(gateway, isSubscribed: false, subscribes: false),
+    );
+
+    await expectLater(
+      messaging.register(pushSettings),
+      throwsA(isA<PushNotSubscribedException>()),
+    );
+    gateway.registerError = StateError('offline');
+    await expectLater(
+      messaging.register(pushSettings),
+      throwsA(isA<PushNotSubscribedException>()),
+    );
+  });
+
+  test('a failure with a subscription is not a missing one', () async {
+    gateway.registerError = StateError('offline');
+    final messaging = FirebasePushMessaging(
+      gateway,
+      DevicePlatform.web,
+      worker: _FakeWorker(gateway),
+    );
+
+    await expectLater(
+      messaging.register(pushSettings),
+      throwsA(isNot(isA<PushNotSubscribedException>())),
+    );
+  });
+
+  test('tokens can be listened to before registering', () async {
+    final messaging = FirebasePushMessaging(gateway, DevicePlatform.android);
+    final tokens = <String>[];
+    messaging.tokens.listen(tokens.add);
+
+    await messaging.register(pushSettings);
+    await messaging.register(pushSettings);
+    await pumpEventQueue();
+
+    expect(tokens, [pushToken, pushToken]);
   });
 
   test('plugin errors become PushException', () async {
