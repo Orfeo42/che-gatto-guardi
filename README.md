@@ -97,7 +97,7 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 
 ### Push notifications
 
-Push notifications go through Firebase Cloud Messaging (FCM). They are off while every `FIREBASE_*` variable is empty; when only some are set the API refuses to start and logs the name of the missing one.
+Push notifications go through Firebase Cloud Messaging (FCM). They are off while every `FIREBASE_*` variable is empty; when only some are set, or when the service account key belongs to a project other than `FIREBASE_PROJECT_ID`, the API refuses to start and logs the variable to fix.
 
 | Variable | Default | Value |
 |---|---|---|

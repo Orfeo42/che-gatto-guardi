@@ -1,7 +1,10 @@
 package config
 
 import (
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"os"
 	"regexp"
@@ -22,12 +25,14 @@ const (
 
 var (
 	ErrInvalidServiceAccount = errors.New("invalid service account key")
+	ErrServiceAccountProject = errors.New("service account key of another project")
 	ErrInvalidSenderID       = errors.New("invalid sender id")
 )
 
 var senderIDRegexp = regexp.MustCompile(senderIDPattern)
 
 type ServiceAccount struct {
+	ProjectID    string `json:"project_id"`
 	ClientEmail  string `json:"client_email"`
 	PrivateKeyID string `json:"private_key_id"`
 	PrivateKey   string `json:"private_key"`
@@ -88,6 +93,10 @@ func (c *Config) validateFirebase() error {
 		return err
 	}
 
+	if account.ProjectID != raw.projectID {
+		return &ValueError{Variable: firebaseProjectIDEnv, Value: raw.projectID, Err: ErrServiceAccountProject}
+	}
+
 	c.firebase = &Firebase{
 		ServiceAccount: account,
 		ProjectID:      raw.projectID,
@@ -129,9 +138,27 @@ func parseServiceAccount(raw string) (ServiceAccount, error) {
 	if err := json.Unmarshal([]byte(raw), &key); err != nil {
 		return ServiceAccount{}, invalid
 	}
-	if key.Type != serviceAccountType || key.ClientEmail == "" || key.PrivateKey == "" || key.TokenURI == "" {
+	if key.Type != serviceAccountType || key.ClientEmail == "" || key.TokenURI == "" || !validPrivateKey(key.PrivateKey) {
 		return ServiceAccount{}, invalid
 	}
 
 	return key.ServiceAccount, nil
+}
+
+func validPrivateKey(encoded string) bool {
+	block, _ := pem.Decode([]byte(encoded))
+	if block == nil {
+		return false
+	}
+	if _, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		return true
+	}
+
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return false
+	}
+	_, isRSA := key.(*rsa.PrivateKey)
+
+	return isRSA
 }
