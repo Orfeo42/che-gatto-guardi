@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../destination.dart';
+import '../notifications/notifications_button.dart';
+import '../notifications/notifications_view_model.dart';
 import 'shell_view_model.dart';
 
 const double navigationRailBreakpoint = 720;
@@ -14,11 +18,18 @@ class ShellScreen extends StatelessWidget {
   const ShellScreen({
     super.key,
     required this.viewModel,
+    required this.notifications,
     required this.navigationShell,
   });
 
   final ShellViewModel viewModel;
+  final NotificationsViewModel notifications;
   final StatefulNavigationShell navigationShell;
+
+  void _retry() {
+    unawaited(viewModel.load());
+    unawaited(notifications.load());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,9 +45,7 @@ class ShellScreen extends StatelessWidget {
             }
             return MaterialBanner(
               content: Text(l10n.loadAppError),
-              actions: [
-                TextButton(onPressed: viewModel.load, child: Text(l10n.retry)),
-              ],
+              actions: [TextButton(onPressed: _retry, child: Text(l10n.retry))],
             );
           },
         ),
@@ -54,6 +63,7 @@ class ShellScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(l10n.appTitle),
         actions: [
+          NotificationsButton(viewModel: notifications),
           ListenableBuilder(
             listenable: viewModel,
             builder: (context, _) => switch (viewModel.status) {

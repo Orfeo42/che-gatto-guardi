@@ -13,6 +13,7 @@ import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
 import 'package:che_gatto_guardi/data/service_repository.dart';
 
+import 'fake_push.dart';
 import 'fake_settings_repository.dart';
 import 'fake_user_repository.dart';
 
@@ -783,6 +784,7 @@ class FakeRepositories {
   final invoices = FakeInvoiceRepository();
   final users = FakeUserRepository();
   final settings = FakeSettingsRepository();
+  late final push = FakePush(settings: settings);
 
   Repositories get repositories => Repositories(
     customers: customers,
