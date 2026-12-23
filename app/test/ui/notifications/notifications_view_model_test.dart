@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/push/device_notifications.dart';
 import 'package:che_gatto_guardi/ui/notifications/notifications_view_model.dart';
@@ -62,6 +64,18 @@ void main() {
 
     expect(viewModel.status, NotificationsStatus.denied);
     expect(push.notifications.requests, 0);
+    expect(push.devices.deleted, [deviceId]);
+    expect(push.store.stored, isNull);
+  });
+
+  test('keeps the device to remove when the server is unreachable', () async {
+    push.store.stored = deviceId;
+    push.devices.failure = ApiFailure.network;
+
+    await viewModel.load();
+
+    expect(viewModel.status, NotificationsStatus.denied);
+    expect(push.store.stored, deviceId);
   });
 
   test('registers again at start when already enabled', () async {
@@ -143,6 +157,96 @@ void main() {
     await viewModel.setEnabled(false);
 
     expect(viewModel.status, NotificationsStatus.on);
+    expect(viewModel.failed, isTrue);
+  });
+
+  test('tells when the browser lost its subscription', () async {
+    push.store.stored = deviceId;
+    push.notifications.current = PushPermission.granted;
+    push.messaging.subscribed = false;
+
+    await viewModel.load();
+
+    expect(viewModel.status, NotificationsStatus.off);
+    expect(viewModel.failed, isTrue);
+  });
+
+  test('turning off during the renewal at start wins', () async {
+    push.store.stored = deviceId;
+    push.notifications.current = PushPermission.granted;
+    push.messaging.pending = Completer();
+    final loading = viewModel.load();
+    await pumpEventQueue();
+
+    final change = viewModel.setEnabled(false);
+    push.messaging.pending!.complete();
+    await Future.wait([loading, change]);
+
+    expect(viewModel.status, NotificationsStatus.off);
+    expect(viewModel.failed, isFalse);
+    expect(push.store.stored, isNull);
+  });
+
+  test('a lost subscription is not told after turning off', () async {
+    push.store.stored = deviceId;
+    push.notifications.current = PushPermission.granted;
+    push.messaging
+      ..subscribed = false
+      ..pending = Completer();
+    final loading = viewModel.load();
+    await pumpEventQueue();
+
+    final change = viewModel.setEnabled(false);
+    push.messaging.pending!.complete();
+    await Future.wait([loading, change]);
+
+    expect(viewModel.status, NotificationsStatus.off);
+    expect(viewModel.failed, isFalse);
+  });
+
+  test('loading again does not undo a choice made meanwhile', () async {
+    await viewModel.load();
+    await viewModel.setEnabled(true);
+
+    push.notifications.pending = Completer();
+    final loading = viewModel.load();
+    await pumpEventQueue();
+    await viewModel.setEnabled(false);
+    push.notifications.pending!.complete();
+    await loading;
+
+    expect(viewModel.status, NotificationsStatus.off);
+    expect(viewModel.failed, isFalse);
+  });
+
+  test('ignores a second change while one is at work', () async {
+    await viewModel.load();
+
+    await Future.wait([viewModel.setEnabled(true), viewModel.setEnabled(true)]);
+
+    expect(push.notifications.requests, 1);
+    expect(push.messaging.registrations, 1);
+  });
+
+  test('an unexpected error does not leave the switch stuck', () async {
+    push.devices.unexpected = StateError('unexpected');
+    await viewModel.load();
+
+    await viewModel.setEnabled(true);
+
+    expect(viewModel.busy, isFalse);
+    expect(viewModel.failed, isTrue);
+    expect(viewModel.status, NotificationsStatus.off);
+  });
+
+  test('a permission granted later is not shown as denied', () async {
+    push.notifications.current = PushPermission.denied;
+    push.messaging.failing = true;
+    await viewModel.load();
+
+    await viewModel.setEnabled(true);
+
+    expect(viewModel.status, NotificationsStatus.off);
     expect(viewModel.failed, isTrue);
   });
 }

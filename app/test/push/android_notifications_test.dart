@@ -139,6 +139,19 @@ void main() {
     expect(plugin.details.last.actions, isEmpty);
   });
 
+  test('the buttons are replaced by a progress bar meanwhile', () async {
+    final plugin = _FakePlugin();
+
+    await LocalPushDisplay(plugin, 'Appointments').showPending(pushMessage);
+
+    final details = plugin.details.single;
+    expect(details.actions, isEmpty);
+    expect(details.showProgress && details.indeterminate, isTrue);
+    expect(details.silent, isTrue);
+    expect(details.timeoutAfter, isNotNull);
+    expect(details.tag, pushAppointmentId);
+  });
+
   test('the running app hears about a handled appointment', () async {
     final handled = listenToHandledAppointments().first;
 

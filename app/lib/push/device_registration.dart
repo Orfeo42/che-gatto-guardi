@@ -25,30 +25,40 @@ class DeviceRegistration {
 
   StreamSubscription<String>? _tokens;
   String? _token;
+  Future<void>? _last;
 
   Future<bool> enabled() async => await _store.read() != null;
 
   /// Throws [PushException] or [ApiException] when the device is not
   /// registered.
-  Future<void> enable(PushSettings settings) async {
-    await _save(await _messaging.register(settings));
-    _listen();
-  }
+  Future<void> enable(PushSettings settings) =>
+      _serialize(() => _register(settings));
+
+  /// Registers an enabled device again and tells whether messages can reach
+  /// it.
+  Future<bool> renew(PushSettings settings) => _serialize(() async {
+    if (!await enabled()) {
+      return false;
+    }
+    try {
+      await _register(settings);
+    } on PushNotSubscribedException {
+      return false;
+    } on PushException {
+      // The registration made before is still valid.
+    } on ApiException {
+      // The registration made before is still valid.
+    }
+    return true;
+  });
 
   /// Throws [ApiException] when the server still knows the device.
-  Future<void> disable(PushSettings settings) async {
+  Future<void> disable(PushSettings settings) => _serialize(() async {
     final deviceId = await _store.read();
     if (deviceId == null) {
       return;
     }
-    _tokens?.pause();
-    try {
-      await _delete(deviceId);
-    } on ApiException {
-      _tokens?.resume();
-      rethrow;
-    }
-    _stopListening();
+    await _delete(deviceId);
     await _store.clear();
     _token = null;
     try {
@@ -56,20 +66,34 @@ class DeviceRegistration {
     } on PushException {
       // The server no longer knows the device, so nothing reaches it anyway.
     }
+  });
+
+  /// Runs one change at a time, so that the last one requested wins.
+  Future<T> _serialize<T>(Future<T> Function() change) {
+    final result = _runAfter(_last, change);
+    _last = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 
-  void _stopListening() {
-    unawaited(_tokens?.cancel());
-    _tokens = null;
+  Future<T> _runAfter<T>(
+    Future<void>? previous,
+    Future<T> Function() change,
+  ) async {
+    if (previous != null) {
+      await previous;
+    }
+    return change();
   }
 
-  void _listen() {
-    _stopListening();
-    _tokens = _messaging.tokens.listen((token) => unawaited(_refresh(token)));
+  Future<void> _register(PushSettings settings) async {
+    _tokens ??= _messaging.tokens.listen(
+      (token) => unawaited(_serialize(() => _refresh(token))),
+    );
+    await _save(await _messaging.register(settings));
   }
 
   Future<void> _refresh(String token) async {
-    if (token == _token) {
+    if (token == _token || !await enabled()) {
       return;
     }
     try {
