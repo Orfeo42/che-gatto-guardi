@@ -71,72 +71,72 @@ func TestBilledLine(t *testing.T) {
 	t.Run("unit pricing bills one unit", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, gross := BilledLine(db.ServicePricingUnit, start, start.Add(time.Hour), stepFifteen, perUnitPrice, location)
+		line := BilledLine(db.ServicePricingUnit, start, start.Add(time.Hour), stepFifteen, perUnitPrice, location)
 
-		assert.Equal(t, hundredthsOne, quantity)
-		assert.Equal(t, perUnitPrice, gross)
+		assert.Equal(t, hundredthsOne, line.QtyHundredths)
+		assert.Equal(t, perUnitPrice, line.Gross)
 	})
 
 	t.Run("daily counts calendar days", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-09 18:00")
 		end := parseLocal(t, location, "2026-03-11 10:00")
 
-		quantity, gross := BilledLine(db.ServicePricingDaily, start, end, stepFifteen, dailyPrice, location)
+		line := BilledLine(db.ServicePricingDaily, start, end, stepFifteen, dailyPrice, location)
 
-		assert.Equal(t, hundredthsTwo, quantity)
-		assert.Equal(t, twoDaysGross, gross)
+		assert.Equal(t, hundredthsTwo, line.QtyHundredths)
+		assert.Equal(t, twoDaysGross, line.Gross)
 	})
 
 	t.Run("daily on the same day bills one day", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, gross := BilledLine(db.ServicePricingDaily, start, start.Add(time.Hour), stepFifteen, dailyPrice, location)
+		line := BilledLine(db.ServicePricingDaily, start, start.Add(time.Hour), stepFifteen, dailyPrice, location)
 
-		assert.Equal(t, hundredthsOne, quantity)
-		assert.Equal(t, dailyPrice, gross)
+		assert.Equal(t, hundredthsOne, line.QtyHundredths)
+		assert.Equal(t, dailyPrice, line.Gross)
 	})
 
 	t.Run("hourly rounds down below half a step", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, gross := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+7*time.Minute), stepFifteen, hourlyPrice, location)
+		line := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+7*time.Minute), stepFifteen, hourlyPrice, location)
 
-		assert.Equal(t, hundredthsOne, quantity)
-		assert.Equal(t, hourlyPrice, gross)
+		assert.Equal(t, hundredthsOne, line.QtyHundredths)
+		assert.Equal(t, hourlyPrice, line.Gross)
 	})
 
 	t.Run("hourly rounds up from half a step", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, gross := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+8*time.Minute), stepFifteen, hourlyPrice, location)
+		line := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+8*time.Minute), stepFifteen, hourlyPrice, location)
 
-		assert.Equal(t, hundredthsOneAndQuarter, quantity)
-		assert.Equal(t, hourlyGrossOneQuarter, gross)
+		assert.Equal(t, hundredthsOneAndQuarter, line.QtyHundredths)
+		assert.Equal(t, hourlyGrossOneQuarter, line.Gross)
 	})
 
 	t.Run("hourly rounds a tie up", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, _ := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+7*time.Minute+30*time.Second), stepFifteen, hourlyPrice, location)
+		line := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+7*time.Minute+30*time.Second), stepFifteen, hourlyPrice, location)
 
-		assert.Equal(t, hundredthsOneAndQuarter, quantity)
+		assert.Equal(t, hundredthsOneAndQuarter, line.QtyHundredths)
 	})
 
 	t.Run("hourly never bills below one step", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, gross := BilledLine(db.ServicePricingHourly, start, start.Add(5*time.Minute), stepFifteen, hourlyPrice, location)
+		line := BilledLine(db.ServicePricingHourly, start, start.Add(5*time.Minute), stepFifteen, hourlyPrice, location)
 
-		assert.Equal(t, hundredthsQuarter, quantity)
-		assert.Equal(t, hourlyGrossQuarter, gross)
+		assert.Equal(t, hundredthsQuarter, line.QtyHundredths)
+		assert.Equal(t, hourlyGrossQuarter, line.Gross)
 	})
 
 	t.Run("hourly with a step that does not divide 60 bills exactly", func(t *testing.T) {
 		start := parseLocal(t, location, "2026-03-10 09:00")
 
-		quantity, gross := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+20*time.Minute), stepTwenty, hourlyPrice, location)
+		line := BilledLine(db.ServicePricingHourly, start, start.Add(time.Hour+20*time.Minute), stepTwenty, hourlyPrice, location)
 
-		assert.Equal(t, hundredthsOneThird, quantity)
-		assert.Equal(t, hourlyGrossStepTwenty, gross)
+		assert.Equal(t, hundredthsOneThird, line.QtyHundredths)
+		assert.Equal(t, hourlyGrossStepTwenty, line.Gross)
 	})
 }

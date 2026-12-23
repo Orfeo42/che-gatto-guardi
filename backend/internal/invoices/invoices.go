@@ -127,11 +127,11 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		if item.Currency != h.currency {
 			return nil, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 		}
-		quantity, gross := billing.BilledLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, item.Price, h.location)
-		if item.Discount > gross {
+		line := billing.BilledLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, item.Price, h.location)
+		if item.Discount > line.Gross {
 			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 		}
-		amount := gross - item.Discount
+		amount := line.Gross - item.Discount
 		subtotal += amount
 
 		rows = append(rows, db.CreateInvoiceRowParams{
@@ -141,7 +141,7 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 			ServiceDate:   db.LocalDate(item.StartAt.Time, h.location),
 			ServiceName:   item.ServiceName,
 			Pricing:       item.Pricing,
-			Qty:           pgtype.Numeric{Int: big.NewInt(quantity), Exp: quantityExponent, Valid: true},
+			Qty:           pgtype.Numeric{Int: big.NewInt(line.QtyHundredths), Exp: quantityExponent, Valid: true},
 			UnitPrice:     item.Price,
 			PriceSource:   item.PriceSource,
 			Discount:      item.Discount,

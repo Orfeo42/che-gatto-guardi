@@ -104,17 +104,17 @@ func (h *Handlers) toPreviewDog(input api.AppointmentPreviewDogInput, price, rep
 		return item
 	}
 
-	quantity, gross := billing.BilledLine(price.Pricing, startAt, *endAt, price.BillingStepMinutes, price.Amount, h.location)
+	line := billing.BilledLine(price.Pricing, startAt, *endAt, price.BillingStepMinutes, price.Amount, h.location)
 	item.Billing = &api.AppointmentPreviewBilling{
-		Qty:   fmt.Sprintf(quantityFormat, quantity/billing.Hundredths, quantity%billing.Hundredths),
-		Gross: api.Money{AmountMinor: gross, Currency: h.currency},
+		Qty:   fmt.Sprintf(quantityFormat, line.QtyHundredths/billing.Hundredths, line.QtyHundredths%billing.Hundredths),
+		Gross: api.Money{AmountMinor: line.Gross, Currency: h.currency},
 	}
 	var discount int64
 	if input.Discount != nil {
 		discount = input.Discount.AmountMinor
 	}
-	if discount <= gross {
-		item.Billing.Total = &api.Money{AmountMinor: gross - discount, Currency: h.currency}
+	if discount <= line.Gross {
+		item.Billing.Total = &api.Money{AmountMinor: line.Gross - discount, Currency: h.currency}
 	}
 
 	return item

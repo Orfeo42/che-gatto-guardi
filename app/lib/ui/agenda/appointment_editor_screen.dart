@@ -372,71 +372,47 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     );
   }
 
+  ({String? hint, String? unit, String helper}) _priceTexts(
+    AppLocalizations l10n,
+    String locale,
+    EditorDog dog,
+  ) {
+    final quoted = _viewModel.quotedPrice(dog.dogId);
+    final pricing = _viewModel.unitPricing(dog);
+    return (
+      hint: quoted == null
+          ? null
+          : formatAmountInput(locale, quoted.price.amountMinor),
+      unit: pricing == null
+          ? null
+          : l10n.pricePerUnit(
+              pricing.name,
+              currencySymbol(locale, widget.currency),
+            ),
+      helper: switch (quoted) {
+        _ when _viewModel.serviceId == null =>
+          l10n.appointmentChooseServiceHelper,
+        null => l10n.appointmentPriceLookupHelper,
+        _ when dog.priceOverrideText.trim().isNotEmpty =>
+          l10n.appointmentPriceInsteadHelper(
+            l10n.pricePerUnit(
+              quoted.pricing.name,
+              formatMoney(locale, quoted.price),
+            ),
+          ),
+        _ when _viewModel.hasSavedPrice(dog.dogId) =>
+          l10n.appointmentSavedPriceHelper(quoted.priceSource.label(l10n)),
+        _ => quoted.priceSource.label(l10n),
+      },
+    );
+  }
+
   Widget _buildDogRow(AppLocalizations l10n, String locale, int index) {
     final dog = _viewModel.dogs[index];
     final newAddress = dog.newAddress;
     final selected = newAddress != null ? _chosenAddressKey : dog.addressId;
     final symbol = currencySymbol(locale, widget.currency);
-    final quoted = _viewModel.quotedPrice(dog.dogId);
-    final unitPricing = _viewModel.unitPricing(dog);
-    final String helper;
-    if (_viewModel.serviceId == null) {
-      helper = l10n.appointmentChooseServiceHelper;
-    } else if (quoted == null) {
-      helper = l10n.appointmentPriceLookupHelper;
-    } else if (dog.priceOverrideText.trim().isNotEmpty) {
-      helper = l10n.appointmentPriceInsteadHelper(
-        l10n.pricePerUnit(
-          quoted.pricing.name,
-          formatMoney(locale, quoted.price),
-        ),
-      );
-    } else if (_viewModel.hasSavedPrice(dog.dogId)) {
-      helper = l10n.appointmentSavedPriceHelper(quoted.priceSource.label(l10n));
-    } else {
-      helper = quoted.priceSource.label(l10n);
-    }
-    final preview = _viewModel.preview(dog.dogId);
-    final billing = preview?.billing;
-    final awaiting = _viewModel.awaitingPreview;
-    final startAt = _viewModel.startAt;
-    final endAt = _viewModel.endAt;
-    final endBeforeStart =
-        startAt != null && endAt != null && !endAt.isAfter(startAt);
-    final hasTotalBlock = preview != null || awaiting;
-    var calculation = '';
-    String? totalText;
-    var totalIsError = false;
-    if (dog.hasInvalidAmount) {
-      totalText = hasTotalBlock ? '' : null;
-    } else if (endBeforeStart && hasTotalBlock) {
-      totalText = l10n.errorEndBeforeStart;
-      totalIsError = true;
-    } else if (preview != null && billing != null) {
-      calculation = l10n.invoiceRowQuantity(
-        formatQuantity(locale, billing.qty.value),
-        preview.applied.pricing.name,
-        formatMoney(locale, preview.applied.price),
-      );
-      final discount = _viewModel.previewDiscount(dog.dogId);
-      if (discount != null && discount.amountMinor > 0) {
-        calculation = '$calculation − ${formatMoney(locale, discount)}';
-      }
-      final total = billing.total;
-      totalIsError = total == null;
-      totalText = total == null
-          ? l10n.problemDiscountExceedsAmount
-          : l10n.appointmentTotalLine(
-              formatMoney(
-                locale,
-                Money(amountMinor: total.amountMinor, currency: total.currency),
-              ),
-            );
-    } else if (awaiting) {
-      totalText = l10n.appointmentTotalLoading;
-    } else if (preview != null) {
-      totalText = l10n.appointmentTotalPending;
-    }
+    final priceTexts = _priceTexts(l10n, locale, dog);
     return Card(
       key: ValueKey(dog.dogId),
       child: Padding(
@@ -509,13 +485,9 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                   ),
                   initialValue: dog.priceOverrideText,
                   label: l10n.appointmentPriceField,
-                  unit: unitPricing == null
-                      ? null
-                      : l10n.pricePerUnit(unitPricing.name, symbol),
-                  hint: quoted == null
-                      ? null
-                      : formatAmountInput(locale, quoted.price.amountMinor),
-                  helper: helper,
+                  unit: priceTexts.unit,
+                  hint: priceTexts.hint,
+                  helper: priceTexts.helper,
                   onChanged: (text) =>
                       _viewModel.setPriceOverrideText(index, text),
                 );
@@ -544,28 +516,111 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                 );
               },
             ),
-            if (totalText != null) ...[
-              const SizedBox(height: gap),
-              Opacity(
-                key: ValueKey('total-${dog.dogId}'),
-                opacity: awaiting && calculation.isNotEmpty ? staleOpacity : 1,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(calculation),
-                    Text(
-                      totalText,
-                      textAlign: TextAlign.end,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: totalIsError
-                            ? Theme.of(context).colorScheme.error
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
+            _DogTotal(
+              dog: dog,
+              preview: _viewModel.preview(dog.dogId),
+              discount: _viewModel.previewDiscount(dog.dogId),
+              awaiting: _viewModel.awaitingPreview,
+              endBeforeStart: _viewModel.endBeforeStart,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DogTotal extends StatelessWidget {
+  const _DogTotal({
+    required this.dog,
+    required this.preview,
+    required this.discount,
+    required this.awaiting,
+    required this.endBeforeStart,
+  });
+
+  final EditorDog dog;
+  final AppointmentPreviewDog? preview;
+  final Money? discount;
+  final bool awaiting;
+  final bool endBeforeStart;
+
+  ({String calculation, String total, bool isError}) _lines(
+    AppLocalizations l10n,
+    String locale,
+  ) {
+    if (dog.hasInvalidAmount) {
+      return (calculation: '', total: '', isError: false);
+    }
+    if (endBeforeStart) {
+      return (calculation: '', total: l10n.errorEndBeforeStart, isError: true);
+    }
+    final applied = preview?.applied;
+    final billing = preview?.billing;
+    if (applied == null || billing == null) {
+      return (
+        calculation: '',
+        total: awaiting
+            ? l10n.appointmentTotalLoading
+            : l10n.appointmentTotalPending,
+        isError: false,
+      );
+    }
+    final quantity = l10n.invoiceRowQuantity(
+      formatQuantity(locale, billing.qty.value),
+      applied.pricing.name,
+      formatMoney(locale, applied.price),
+    );
+    final subtracted = discount;
+    final calculation = subtracted == null || subtracted.amountMinor == 0
+        ? quantity
+        : '$quantity − ${formatMoney(locale, subtracted)}';
+    final total = billing.total;
+    if (total == null) {
+      return (
+        calculation: calculation,
+        total: l10n.problemDiscountExceedsAmount,
+        isError: true,
+      );
+    }
+    return (
+      calculation: calculation,
+      total: l10n.appointmentTotalLine(
+        formatMoney(
+          locale,
+          Money(amountMinor: total.amountMinor, currency: total.currency),
+        ),
+      ),
+      isError: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (preview == null && !awaiting) {
+      return const SizedBox.shrink();
+    }
+    final lines = _lines(
+      AppLocalizations.of(context),
+      Localizations.localeOf(context).toString(),
+    );
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: gap),
+      child: Opacity(
+        key: ValueKey('total-${dog.dogId}'),
+        opacity: awaiting && lines.calculation.isNotEmpty ? staleOpacity : 1,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(lines.calculation),
+            Text(
+              lines.total,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: lines.isError ? theme.colorScheme.error : null,
               ),
-            ],
+            ),
           ],
         ),
       ),

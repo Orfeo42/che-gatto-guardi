@@ -1006,4 +1006,80 @@ void main() {
       await tester.pump(previewDebounce);
     });
   });
+
+  group('saved price without an answer', () {
+    Future<AppointmentEditorViewModel> loaded(
+      WidgetTester tester, {
+      AppointmentDog saved = firstStop,
+    }) async {
+      appointments.appointments = [
+        buildAppointment(
+          id: 'existing',
+          startAt: _day.add(_startTime),
+          dogs: [saved],
+        ),
+      ];
+      final viewModel = editing('existing');
+      await viewModel.load();
+      await tester.pump();
+      return viewModel;
+    }
+
+    void expectSaved(AppointmentEditorViewModel viewModel) {
+      final quoted = viewModel.quotedPrice(firstStop.dogId);
+      expect(quoted?.price, firstStop.price);
+      expect(quoted?.priceSource, firstStop.priceSource);
+      expect(quoted?.pricing, firstStop.pricing);
+    }
+
+    testWidgets('is quoted on the first load', (tester) async {
+      appointments.previewGates.add(Completer<void>());
+
+      final viewModel = await loaded(tester);
+
+      expect(viewModel.awaitingPreview, isTrue);
+      expectSaved(viewModel);
+    });
+
+    testWidgets('is quoted while waiting after a date change', (tester) async {
+      final viewModel = await loaded(tester);
+      appointments.previewGates.add(Completer<void>());
+
+      viewModel.setDate(addDays(_day, _shiftDays));
+
+      expect(viewModel.awaitingPreview, isTrue);
+      expectSaved(viewModel);
+    });
+
+    testWidgets('is quoted after a failure', (tester) async {
+      appointments.previewFailure = ApiFailure.server;
+
+      final viewModel = await loaded(tester);
+
+      expect(viewModel.awaitingPreview, isFalse);
+      expectSaved(viewModel);
+    });
+
+    testWidgets('is not quoted for another service or a new dog', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester);
+
+      await viewModel.addDog(customerTwo, _secondDog);
+      expect(viewModel.quotedPrice(_secondDogId), isNull);
+      viewModel.setService(boardingService.id);
+      await tester.pump();
+
+      expect(viewModel.quotedPrice(firstStop.dogId), isNull);
+    });
+
+    testWidgets('is not quoted for a custom price', (tester) async {
+      appointments.previewFailure = ApiFailure.server;
+
+      final viewModel = await loaded(tester, saved: secondStop);
+
+      expect(viewModel.quotedPrice(secondStop.dogId), isNull);
+    });
+  });
 }
