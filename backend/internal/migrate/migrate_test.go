@@ -42,6 +42,8 @@ const (
 	codeInvalidPassword = "28P01"
 	codeInvalidCatalog  = "3D000"
 	codeCannotConnect   = "57P03"
+	codeAdminShutdown   = "57P01"
+	codeCrashShutdown   = "57P02"
 
 	severityFatal    = "FATAL"
 	sslRefused       = "N"
@@ -74,6 +76,45 @@ func unreachableDatabase(t *testing.T) config.Postgres {
 	require.NoError(t, listener.Close())
 
 	return config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+}
+
+func refusingDatabase(t *testing.T, code string) (config.Postgres, func() int) {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", loopbackHost+":0")
+	require.NoError(t, err)
+	address, ok := listener.Addr().(*net.TCPAddr)
+	require.True(t, ok)
+	var serving sync.WaitGroup
+	var accepted int
+	serving.Go(func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			accepted++
+			backend := pgproto3.NewBackend(conn, conn)
+			message, receiveErr := backend.ReceiveStartupMessage()
+			if _, isSSL := message.(*pgproto3.SSLRequest); isSSL {
+				_, writeErr := conn.Write([]byte(sslRefused))
+				assert.NoError(t, writeErr)
+				_, receiveErr = backend.ReceiveStartupMessage()
+			}
+			assert.NoError(t, receiveErr)
+			backend.Send(&pgproto3.ErrorResponse{Severity: severityFatal, Code: code})
+			assert.NoError(t, backend.Flush())
+			assert.NoError(t, conn.Close())
+		}
+	})
+	stop := func() int {
+		require.NoError(t, listener.Close())
+		serving.Wait()
+
+		return accepted
+	}
+
+	return config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}, stop
 }
 
 func TestUp(t *testing.T) {
@@ -236,36 +277,10 @@ func TestUp(t *testing.T) {
 		previous := slog.Default()
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 		t.Cleanup(func() { slog.SetDefault(previous) })
-		listener, err := net.Listen("tcp", loopbackHost+":0")
-		require.NoError(t, err)
-		address, ok := listener.Addr().(*net.TCPAddr)
-		require.True(t, ok)
-		var serving sync.WaitGroup
-		var accepted int
-		serving.Go(func() {
-			for {
-				conn, acceptErr := listener.Accept()
-				if acceptErr != nil {
-					return
-				}
-				accepted++
-				backend := pgproto3.NewBackend(conn, conn)
-				message, receiveErr := backend.ReceiveStartupMessage()
-				if _, isSSL := message.(*pgproto3.SSLRequest); isSSL {
-					_, writeErr := conn.Write([]byte(sslRefused))
-					assert.NoError(t, writeErr)
-					_, receiveErr = backend.ReceiveStartupMessage()
-				}
-				assert.NoError(t, receiveErr)
-				backend.Send(&pgproto3.ErrorResponse{Severity: severityFatal, Code: codeCannotConnect})
-				assert.NoError(t, backend.Flush())
-				assert.NoError(t, conn.Close())
-			}
-		})
-		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+		pg, stop := refusingDatabase(t, codeCannotConnect)
 		started := time.Now()
 
-		err = migrate.Up(context.Background(), pg, spacedWait)
+		err := migrate.Up(context.Background(), pg, spacedWait)
 
 		elapsed := time.Since(started)
 		var pgErr *pgconn.PgError
@@ -273,10 +288,31 @@ func TestUp(t *testing.T) {
 		assert.Equal(t, codeCannotConnect, pgErr.Code)
 		assert.GreaterOrEqual(t, elapsed, spacedWait.Limit)
 		assert.Less(t, elapsed, spacedWait.Limit+promptReturn)
-		require.NoError(t, listener.Close())
-		serving.Wait()
+		accepted := stop()
 		assert.GreaterOrEqual(t, accepted, minAttempts)
 		assert.Equal(t, accepted-1, strings.Count(logs.String(), retryLogLine))
+	})
+
+	t.Run("server that an administrator is shutting down is retried until the limit", func(t *testing.T) {
+		pg, stop := refusingDatabase(t, codeAdminShutdown)
+
+		err := migrate.Up(context.Background(), pg, spacedWait)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		assert.Equal(t, codeAdminShutdown, pgErr.Code)
+		assert.GreaterOrEqual(t, stop(), minAttempts)
+	})
+
+	t.Run("server that is shutting down after a crash is retried until the limit", func(t *testing.T) {
+		pg, stop := refusingDatabase(t, codeCrashShutdown)
+
+		err := migrate.Up(context.Background(), pg, spacedWait)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		assert.Equal(t, codeCrashShutdown, pgErr.Code)
+		assert.GreaterOrEqual(t, stop(), minAttempts)
 	})
 
 	t.Run("connection closed during the handshake is retried until the limit", func(t *testing.T) {
@@ -301,12 +337,12 @@ func TestUp(t *testing.T) {
 		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
 		started := time.Now()
 
-		err = migrate.Up(context.Background(), pg, briefWait)
+		err = migrate.Up(context.Background(), pg, spacedWait)
 
 		elapsed := time.Since(started)
 		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
-		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
-		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+		assert.GreaterOrEqual(t, elapsed, spacedWait.Limit)
+		assert.Less(t, elapsed, spacedWait.Limit+promptReturn)
 		require.NoError(t, listener.Close())
 		serving.Wait()
 		assert.GreaterOrEqual(t, accepted, minAttempts)
