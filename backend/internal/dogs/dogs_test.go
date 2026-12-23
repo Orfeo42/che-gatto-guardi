@@ -636,6 +636,25 @@ func TestGetDogPhoto(t *testing.T) {
 		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
 	})
 
+	t.Run("the replacement object missing too is an internal fault", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := &storagemock.MockStorage{GetFunc: func(context.Context, string) (storage.Object, error) {
+			e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": newPhotoKey, "id": dog.Id})
+
+			return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+		}}
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		var missing *dogs.MissingPhotoObjectError
+		require.ErrorAs(t, err, &missing)
+		assert.Equal(t, newPhotoKey, missing.Key)
+		require.NotErrorIs(t, err, apperr.ErrNotFound)
+		assert.Empty(t, apperr.ReasonOf(err))
+		assert.Len(t, store.GetCalls(), 2)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
 	t.Run("a photo removed during the read is not found", func(t *testing.T) {
 		dog := e.createDogWithPhotoKey(t, customerID)
 		store := replacedDuringRead(t, dog.Id, pgtype.Text{})

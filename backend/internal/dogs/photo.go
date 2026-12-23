@@ -127,12 +127,14 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 		if currentErr != nil {
 			return nil, fmt.Errorf("get dog: %w", apperr.FromDB(currentErr))
 		}
-		if current.PhotoKey.Valid && current.PhotoKey.String == key {
-			return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
-		}
 		if current.PhotoKey.Valid {
-			key = current.PhotoKey.String
-			object, err = h.store.Get(ctx, key)
+			if current.PhotoKey.String != key {
+				key = current.PhotoKey.String
+				object, err = h.store.Get(ctx, key)
+			}
+			if errors.Is(err, apperr.ErrNotFound) {
+				return nil, fmt.Errorf("get dog photo: %w", &MissingPhotoObjectError{DogID: request.DogId, Key: key, Cause: err})
+			}
 		}
 	}
 	if err != nil {
