@@ -157,3 +157,6 @@ run-app-web:
 [working-directory: 'app']
 run-app-android:
     fvm flutter run -d android --dart-define=API_BASE_URL={{ android_emulator_api_base_url }}
+
+seed-cluster context namespace="che-gatto-guardi" release="che-gatto-guardi":
+    kubectl --context {{ context }} -n {{ namespace }} exec deploy/{{ release }}-api -c app -- /usr/local/bin/api seed

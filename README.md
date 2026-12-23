@@ -91,3 +91,20 @@ Without arguments the API binary serves. It also has two subcommands:
 
 - `migrate`: applies every pending migration from the migrations embedded in the binary, then exits. It needs only the `POSTGRES_*` settings. A Postgres advisory lock lets several runs start at once: one applies, the others wait for it.
 - `seed`: inserts Italian demo data (fictional customers, dogs, services, prices and appointments dated relative to today in `APP_TIMEZONE`, no invoices and no photos) in one transaction, then exits. It refuses with a non-zero exit when the database already holds a customer or a service. It needs the `POSTGRES_*` settings, `LOCAL_USER_NAME` and `LOCAL_USER_EMAIL`; `DEFAULT_CURRENCY` (default `EUR`) and `APP_TIMEZONE` (default `Europe/Rome`) are optional.
+
+## Deploy
+
+Publishing a GitHub release tagged `vX.Y.Z` builds the `ghcr.io/orfeo42/che-gatto-guardi-api` and `ghcr.io/orfeo42/che-gatto-guardi-web` images tagged `X.Y.Z` and pushes the Helm chart `che-gatto-guardi` version `X.Y.Z` to `oci://ghcr.io/orfeo42/charts`. The chart lives in `deploy/chart` and runs the API, the web app and PostgreSQL.
+
+The cluster must provide:
+
+- A namespace for the release.
+- A Secret named `che-gatto-guardi-secrets` (value `secretName`) with the keys `db-password`, `s3-access-key-id` and `s3-secret-access-key`; the chart does not create it.
+- An S3 bucket and an access key for it on the S3 endpoint set by the `s3` values.
+- An Ingress controller. The Ingress is disabled by default: set `ingress.main.enabled` and the host, and set `webOrigin` to the matching origin.
+
+Routing contract: the API is served at `/api/v1` on the host root, `/api` (API) and `/` (web app) are on the same host, and no prefix is stripped, because `photo_url` and the web build use the root-absolute path `/api/v1`. The API health port 8081 is not exposed by any Service or Ingress.
+
+Migrations run in the `migrate` initContainer of the API pod every time it starts; a Postgres advisory lock makes concurrent starts safe.
+
+To insert the demo data once, run `just seed-cluster <context>` (the namespace and release name default to `che-gatto-guardi` and can be passed as further arguments). It refuses when the database already holds customers or services.
