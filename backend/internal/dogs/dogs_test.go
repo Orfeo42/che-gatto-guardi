@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -59,6 +60,8 @@ const (
 	contentJPEG    = "image/jpeg"
 	storedVersion  = "stored"
 	staleVersion   = "replaced"
+	newPhotoKey    = "dogs/test/newer"
+	newVersion     = "newer"
 	immutableCache = "private, max-age=31536000, immutable"
 	revalidate     = "no-cache"
 	photoPathStart = "/api/v1/dogs/"
@@ -588,6 +591,62 @@ func TestGetDogPhoto(t *testing.T) {
 		assert.Equal(t, storedBytes, rec.Body.String())
 	})
 
+	replacedDuringRead := func(t *testing.T, dogID uuid.UUID, key pgtype.Text) *storagemock.MockStorage {
+		t.Helper()
+
+		return &storagemock.MockStorage{GetFunc: func(_ context.Context, requested string) (storage.Object, error) {
+			if requested == storedPhotoKey {
+				e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": key, "id": dogID})
+
+				return storage.Object{}, apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound)
+			}
+
+			return storage.Object{Body: &trackedBody{Reader: strings.NewReader(storedBytes)}, ContentType: contentPNG}, nil
+		}}
+	}
+
+	t.Run("a photo replaced during the read serves the new one, cacheable under its version", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := replacedDuringRead(t, dog.Id, pgtype.Text{String: newPhotoKey, Valid: true})
+		version := newVersion
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id, Params: api.GetDogPhotoParams{V: &version}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, storedBytes, rec.Body.String())
+		assert.Equal(t, immutableCache, rec.Header().Get("Cache-Control"))
+		require.Len(t, store.GetCalls(), 2)
+		assert.Equal(t, newPhotoKey, store.GetCalls()[1].Key)
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo replaced during the read is not cacheable under the old version", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := replacedDuringRead(t, dog.Id, pgtype.Text{String: newPhotoKey, Valid: true})
+
+		resp, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id, Params: api.GetDogPhotoParams{V: &matching}})
+
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		require.NoError(t, resp.VisitGetDogPhotoResponse(rec))
+		assert.Equal(t, revalidate, rec.Header().Get("Cache-Control"))
+		e.exec(t, "UPDATE dogs SET photo_key = NULL WHERE id = @id", pgx.NamedArgs{"id": dog.Id})
+	})
+
+	t.Run("a photo removed during the read is not found", func(t *testing.T) {
+		dog := e.createDogWithPhotoKey(t, customerID)
+		store := replacedDuringRead(t, dog.Id, pgtype.Text{})
+
+		_, err := dogs.NewHandlers(e.pool, store).GetDogPhoto(t.Context(), api.GetDogPhotoRequestObject{DogId: dog.Id})
+
+		require.ErrorIs(t, err, apperr.ErrNotFound)
+		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		assert.Len(t, store.GetCalls(), 1)
+	})
+
 	t.Run("dog does not exist", func(t *testing.T) {
 		store := &storagemock.MockStorage{}
 
@@ -619,6 +678,7 @@ func TestGetDogPhoto(t *testing.T) {
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
 		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
+		assert.Len(t, store.GetCalls(), 1)
 	})
 
 	t.Run("storage fails", func(t *testing.T) {

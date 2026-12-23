@@ -105,12 +105,23 @@ func (h *Handlers) GetDogPhoto(ctx context.Context, request api.GetDogPhotoReque
 		return nil, fmt.Errorf("dog has no photo: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
 	}
 
-	object, err := h.store.Get(ctx, row.PhotoKey.String)
+	key := row.PhotoKey.String
+	object, err := h.store.Get(ctx, key)
+	if errors.Is(err, apperr.ErrNotFound) {
+		current, currentErr := h.queries.GetDog(ctx, request.DogId)
+		if currentErr != nil {
+			return nil, fmt.Errorf("get dog: %w", apperr.FromDB(currentErr))
+		}
+		if current.PhotoKey.Valid && current.PhotoKey.String != key {
+			key = current.PhotoKey.String
+			object, err = h.store.Get(ctx, key)
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get dog photo: %w", err)
 	}
 	cacheControl := photoCacheRevalidate
-	if request.Params.V != nil && *request.Params.V == photoVersion(row.PhotoKey.String) {
+	if request.Params.V != nil && *request.Params.V == photoVersion(key) {
 		cacheControl = photoCacheImmutable
 	}
 
