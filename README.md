@@ -19,6 +19,7 @@ Not there yet:
 - Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
 - A sitter marks an appointment as done explicitly; an overdue appointment that is still scheduled triggers a notification (for now only a log line).
 - Statements per customer and period: one row per done appointment and dog, billed at the price saved on the appointment for that dog, with the pricing and billing step saved with it (set by hand, or else the dog's own price on the service date, or else the service's default price), with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
+- Push notifications in the browser and in the Android app, turned on per device from the bell in the app bar. When an appointment has ended and is still scheduled, its notification offers the "Done" and "No-show" buttons; tapping the notification opens the appointment, also where buttons are not supported (Firefox, iPhone). The bell is hidden when the server does not send notifications.
 - All data is shared between users; until login exists there is only the configured local user. Roles and a customer portal come later.
 
 ## Domain model
@@ -70,13 +71,14 @@ compose.yaml       local PostgreSQL and S3-compatible storage
 
 ## Development
 
-Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint, Node.js (for `just lint-api`).
+Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint, Node.js 22 or later (for `just lint-api` and `just test-worker`), and for the Android app JDK 17 and the Android SDK with platform 37.
 
 Setup: `cp .env.example .env`, then `just up` to start the local stack, then `just migrate` to apply the database migrations.
 
 - `just up`: starts PostgreSQL and Garage with Docker Compose and prepares the Garage layout, access key and bucket.
 - `just down`: stops the local stack.
-- `just test`: runs the unit tests: the backend tests (`go test -short`) and the Flutter tests.
+- `just test`: runs the unit tests: the backend tests (`go test -short`), the Flutter tests and the service worker tests.
+- `just test-worker`: runs the tests of the service worker that shows the web notifications (`app/web/push_worker.js`) with `node --test`.
 - `just test-integration`: runs the backend tests without `-short` (Postgres and S3 required, so run `just up` first) against a separate test database `<POSTGRES_DB>_test` and test bucket `<S3_BUCKET>-test`; it never touches the app database or bucket. Pass a package pattern to narrow the run, e.g. `just test-integration ./internal/...`.
 - `just test-db`: drops and recreates the test database and applies the migrations to it; `just test-integration` already runs it.
 - `just lint`: runs golangci-lint on the backend and `flutter analyze` on the app.
@@ -84,6 +86,16 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 - The API reads the object storage from `S3_HOST`, `S3_PORT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_BUCKET`; dog photos (JPEG, PNG or WebP, up to 5 MiB) are stored there and streamed to clients by the API at `GET /api/v1/dogs/{dog_id}/photo`, so the object storage does not need to be reachable by them.
 - `just run-app-web`: runs the Flutter app as a web server on port 8090 (the backend's default `WEB_ORIGIN`) against the API at `http://localhost:8080/api/v1`; open `http://localhost:8090` while `just run-api` is running.
 - `just run-app-android`: runs the Flutter app on an Android emulator against the API at `http://10.0.2.2:8080/api/v1` (the emulator's alias for the host).
+- Notifications in the app: the Firebase settings come from `GET /settings` at runtime, so the app needs no `google-services.json`. On the web they need HTTPS or `localhost`. To try the Android notification without Firebase, on an emulator with a `google_apis` image and a debug build, run `adb root` and send the message by hand; it also works after closing the app (not after a force stop):
+
+  ```sh
+  adb shell "am broadcast -a com.google.android.c2dm.intent.RECEIVE \
+    -n io.github.orfeo42.che_gatto_guardi/io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingReceiver \
+    --es google.message_id 1 --es kind appointment_overdue --es appointment_id <id> \
+    --es title 'Walk ended' --es body 'Rex' --es done_label Done --es no_show_label No-show \
+    --es done_message 'Marked as done' --es no_show_message 'Marked as no-show' \
+    --es changed_message 'Already changed' --es failed_message 'Not saved'"
+  ```
 - The app interface is in Italian (default) and English, following the device language.
 - `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
 - `just generate-api`: regenerates the Go server code (`oapi-codegen`) and the Dart client package `app/packages/cgg_api` (`swagger_parser`) from `api/openapi.yaml`; generated code is committed and CI fails when it is out of date.
