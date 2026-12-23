@@ -147,6 +147,67 @@ void main() {
     });
   });
 
+  group('preview', () {
+    final input = AppointmentPreviewInput(
+      appointmentId: _appointmentId,
+      startAt: _start,
+      serviceId: 's1',
+      dogs: const [
+        AppointmentPreviewDogInput(
+          dogId: 'd1',
+          discount: Money(amountMinor: _discountMinor, currency: _testCurrency),
+        ),
+      ],
+    );
+
+    test('posts the editor data and reads the prices', () async {
+      const price = {
+        'price': {'amount_minor': _priceMinor, 'currency': _testCurrency},
+        'price_source': 'default',
+        'pricing': 'daily',
+      };
+      final adapter = RecordingAdapter(
+        body: jsonEncode({
+          'dogs': [
+            {
+              'dog_id': 'd1',
+              'applied': price,
+              'without_override': price,
+              'billing': null,
+            },
+          ],
+        }),
+      );
+
+      final preview = await _repository(adapter).preview(input);
+
+      expect(preview.dogs.single.applied.price.amountMinor, _priceMinor);
+      expect(preview.dogs.single.billing, isNull);
+      final request = adapter.requests.single;
+      expect(request.method, 'POST');
+      expect(request.path, '/appointments/preview');
+      final body = _requestBody(adapter);
+      expect(body['appointment_id'], _appointmentId);
+      expect(body['start_at'], _start.toIso8601String());
+      expect(body.containsKey('end_at'), isFalse);
+      final dog = (body['dogs'] as List).single as Map<String, Object?>;
+      expect(dog.containsKey('price_override'), isFalse);
+      expect(dog['discount'], {
+        'amount_minor': _discountMinor,
+        'currency': _testCurrency,
+      });
+    });
+
+    test('a failure is mapped', () async {
+      final adapter = RecordingAdapter(status: 404);
+
+      await expectLater(
+        _repository(adapter).preview(input),
+        throwsA(isA<ApiException>()),
+      );
+    });
+  });
+
   group('writes', () {
     final input = AppointmentInput(
       startAt: _start,

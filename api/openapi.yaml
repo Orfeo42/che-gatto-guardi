@@ -668,6 +668,30 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /appointments/preview:
+    post:
+      operationId: previewAppointment
+      x-read-only: true
+      summary: Preview the prices of an appointment
+      description: 'Returns, for each dog, the price that saving the same data would save and the total an invoice would bill for it. Writes nothing. Uses the rules of createAppointment, or of updateAppointment when appointment_id is given. Error codes: 404 not_found; 422 duplicate_dog, currency_mismatch, invalid.'
+      x-error-codes: {'404': [not_found], '422': [duplicate_dog, currency_mismatch, invalid]}
+      tags: [Appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppointmentPreviewInput'}
+      responses:
+        '200':
+          description: Preview the prices of an appointment.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentPreview'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
   /appointments/{appointment_id}:
     parameters:
       - $ref: '#/components/parameters/AppointmentId'
@@ -1417,6 +1441,70 @@ components:
         service_id: {type: string, format: uuid}
         user_id: {type: string, format: uuid}
         dogs: {type: array, minItems: 1, items: {$ref: '#/components/schemas/AppointmentDogInput'}}
+    AppointmentPreviewInput:
+      type: object
+      required: [start_at, service_id, dogs]
+      properties:
+        appointment_id: {type: string, format: uuid, nullable: true, description: 'The appointment being edited; null or absent for a new one.'}
+        start_at: {type: string, format: date-time}
+        end_at: {type: string, format: date-time, nullable: true, description: 'When null or absent, no billing is returned.'}
+        service_id: {type: string, format: uuid}
+        dogs: {type: array, minItems: 1, items: {$ref: '#/components/schemas/AppointmentPreviewDogInput'}}
+    AppointmentPreviewDogInput:
+      type: object
+      required: [dog_id]
+      properties:
+        dog_id: {type: string, format: uuid}
+        price_override:
+          type: object
+          nullable: true
+          description: Price set by hand, as in AppointmentDogInput.
+          allOf:
+            - $ref: '#/components/schemas/Money'
+        discount: {$ref: '#/components/schemas/Money'}
+    AppointmentPreview:
+      type: object
+      required: [dogs]
+      properties:
+        dogs: {type: array, description: 'One entry per requested dog, in the same order.', items: {$ref: '#/components/schemas/AppointmentPreviewDog'}}
+    AppointmentPreviewDog:
+      type: object
+      required: [dog_id, applied, without_override, billing]
+      properties:
+        dog_id: {type: string, format: uuid}
+        applied:
+          description: The price that would be saved.
+          allOf:
+            - $ref: '#/components/schemas/AppliedPrice'
+        without_override:
+          description: 'The price that would be saved without price_override; equal to applied when there is none.'
+          allOf:
+            - $ref: '#/components/schemas/AppliedPrice'
+        billing:
+          type: object
+          nullable: true
+          description: 'What an invoice would bill; null when end_at is null or absent.'
+          allOf:
+            - $ref: '#/components/schemas/AppointmentPreviewBilling'
+    AppliedPrice:
+      type: object
+      required: [price, price_source, pricing]
+      properties:
+        price: {$ref: '#/components/schemas/Money'}
+        price_source: {$ref: '#/components/schemas/PriceSource'}
+        pricing: {$ref: '#/components/schemas/ServicePricing'}
+    AppointmentPreviewBilling:
+      type: object
+      required: [qty, gross, total]
+      properties:
+        qty: {description: 'Display only, as in InvoiceRow.', allOf: [{$ref: '#/components/schemas/Quantity'}]}
+        gross: {description: 'Amount before the discount.', allOf: [{$ref: '#/components/schemas/Money'}]}
+        total:
+          type: object
+          nullable: true
+          description: 'gross minus the discount; null when the discount is larger than gross, which an invoice refuses.'
+          allOf:
+            - $ref: '#/components/schemas/Money'
     InvoiceRow:
       type: object
       required: [id, appointment_id, dog_id, service_date, service_name, pricing, qty, unit_price, price_source, discount, amount]

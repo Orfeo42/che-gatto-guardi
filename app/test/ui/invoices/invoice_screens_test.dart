@@ -21,6 +21,7 @@ const desktopSize = Size(1280, 1600);
 const pixelRatio = 1.0;
 const _percentInput = '10';
 const _percentBasisPoints = 1000;
+const _amountDiscountMinor = 150;
 const _rowDiscountInput = '3';
 const _rowDiscountMinor = 300;
 const _reason = 'loyal customer';
@@ -70,6 +71,10 @@ class _Texts {
     required this.rangeInverted,
     required this.notDraft,
     required this.kindAmount,
+    required this.emptyAmount,
+    required this.amountError,
+    required this.percentValue,
+    required this.amountValue,
     required this.kindNone,
     required this.periodRange,
   });
@@ -110,6 +115,10 @@ class _Texts {
   final String rangeInverted;
   final String notDraft;
   final String kindAmount;
+  final String emptyAmount;
+  final String amountError;
+  final String percentValue;
+  final String amountValue;
   final String kindNone;
   final String periodRange;
 }
@@ -151,6 +160,10 @@ const _english = _Texts(
   rangeInverted: 'The end date is before the start date',
   notDraft: 'Only a draft can be changed: reload the invoice',
   kindAmount: 'Amount',
+  emptyAmount: '0.00',
+  amountError: 'Enter an amount like 12.50',
+  percentValue: '10.00',
+  amountValue: '1.50',
   kindNone: 'No discount',
   periodRange: 'Custom range',
 );
@@ -192,6 +205,10 @@ const _italian = _Texts(
   rangeInverted: 'La data di fine è prima della data di inizio',
   notDraft: 'Solo una bozza può essere modificata: ricarica la fattura',
   kindAmount: 'Importo',
+  emptyAmount: '0,00',
+  amountError: 'Inserisci un importo come 12,50',
+  percentValue: '10,00',
+  amountValue: '1,50',
   kindNone: 'Nessuno sconto',
   periodRange: 'Intervallo',
 );
@@ -559,6 +576,66 @@ void main() {
         expect(discount.discount.amountMinor, _rowDiscountMinor);
       });
 
+      testWidgets('the row discount dialog is prefilled in the locale', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant, invoices: [buildInvoice()]);
+        await _openDetail(tester, customerOne.name);
+
+        await _tap(tester, find.byTooltip(texts.editRowDiscount).first);
+
+        expect(_inDialog(find.text(texts.emptyAmount)), findsOneWidget);
+      });
+
+      testWidgets('an invalid row discount is reported while typing', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant, invoices: [buildInvoice()]);
+        await _openDetail(tester, customerOne.name);
+        await _tap(tester, find.byTooltip(texts.editRowDiscount).first);
+
+        await tester.enterText(_inDialog(find.byType(TextFormField)), 'abc');
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.amountError), findsOneWidget);
+      });
+
+      for (final isPercent in [true, false]) {
+        testWidgets(
+          'the global discount is prefilled in the locale, percent $isPercent',
+          (tester) async {
+            await _pumpApp(
+              tester,
+              variant,
+              invoices: [
+                buildInvoice(
+                  discount: isPercent
+                      ? Discount.asPercentDiscount(
+                          basisPoints: _percentBasisPoints,
+                        )
+                      : Discount.asAmountDiscount(
+                          amount: invoiceMoney(_amountDiscountMinor),
+                        ),
+                ),
+              ],
+            );
+            await _openDetail(tester, customerOne.name);
+
+            await _tap(
+              tester,
+              find.widgetWithText(OutlinedButton, texts.globalDiscount),
+            );
+
+            expect(
+              _inDialog(
+                find.text(isPercent ? texts.percentValue : texts.amountValue),
+              ),
+              findsOneWidget,
+            );
+          },
+        );
+      }
+
       testWidgets('a global percent discount needs no reason to be valid', (
         tester,
       ) async {
@@ -647,6 +724,7 @@ void main() {
           _inDialog(find.byType(TextFormField)).first,
         );
         expect(value.controller!.text, isEmpty);
+        expect(find.text(texts.amountError), findsNothing);
       });
 
       testWidgets('choosing no discount removes it with its reason', (

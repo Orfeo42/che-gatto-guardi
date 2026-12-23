@@ -75,6 +75,9 @@ const dogWithoutPhoto = Dog(
   photoUrl: null,
 );
 const defaultBillingStepMinutes = 15;
+const previewPriceMinor = 500;
+const previewQty = '2';
+const previewGrossMinor = 1000;
 const walkDefaultPriceMinor = 500;
 const boardingDefaultPriceMinor = 3000;
 const firstStopPriceMinor = 1250;
@@ -445,6 +448,17 @@ class FakeAppointmentRepository implements AppointmentRepository {
   final doneIds = <String>[];
   final noShowIds = <String>[];
   final reopened = <String>[];
+  final previewed = <AppointmentPreviewInput>[];
+  final previewGates = <Completer<void>>[];
+  ApiFailure? previewFailure;
+  int previewAmountMinor = previewPriceMinor;
+  PriceSource previewSource = PriceSource.default2;
+  ServicePricing previewPricing = ServicePricing.hourly;
+  int previewAppliedAmountMinor = previewPriceMinor;
+  PriceSource previewAppliedSource = PriceSource.default2;
+  ServicePricing previewAppliedPricing = ServicePricing.hourly;
+  String previewQuantity = previewQty;
+  int previewGross = previewGrossMinor;
 
   void _check() {
     if (failure != null) {
@@ -516,6 +530,62 @@ class FakeAppointmentRepository implements AppointmentRepository {
     updatedIds.add(id);
     updated.add(input);
     return _find(id);
+  }
+
+  @override
+  Future<AppointmentPreview> preview(AppointmentPreviewInput input) async {
+    previewed.add(input);
+    final failure = previewFailure;
+    final quoted = AppliedPrice(
+      price: Money(amountMinor: previewAmountMinor, currency: 'EUR'),
+      priceSource: previewSource,
+      pricing: previewPricing,
+    );
+    final applied = AppliedPrice(
+      price: Money(amountMinor: previewAppliedAmountMinor, currency: 'EUR'),
+      priceSource: previewAppliedSource,
+      pricing: previewAppliedPricing,
+    );
+    final quantity = Quantity(previewQuantity);
+    final gross = previewGross;
+    if (previewGates.isNotEmpty) {
+      await previewGates.removeAt(0).future;
+    }
+    if (failure != null) {
+      throw ApiException(failure);
+    }
+    return AppointmentPreview(
+      dogs: [
+        for (final dog in input.dogs)
+          AppointmentPreviewDog(
+            dogId: dog.dogId,
+            applied: dog.priceOverride == null
+                ? applied
+                : AppliedPrice(
+                    price: Money(
+                      amountMinor: dog.priceOverride!.amountMinor,
+                      currency: dog.priceOverride!.currency,
+                    ),
+                    priceSource: PriceSource.override,
+                    pricing: applied.pricing,
+                  ),
+            withoutOverride: quoted,
+            billing: input.endAt == null
+                ? null
+                : AppointmentPreviewDogBilling(
+                    qty: quantity,
+                    gross: Money(amountMinor: gross, currency: 'EUR'),
+                    total: (dog.discount?.amountMinor ?? 0) > gross
+                        ? null
+                        : AppointmentPreviewDogBillingTotal(
+                            amountMinor:
+                                gross - (dog.discount?.amountMinor ?? 0),
+                            currency: 'EUR',
+                          ),
+                  ),
+          ),
+      ],
+    );
   }
 
   @override

@@ -9,6 +9,8 @@ const _largestAmount = '9999999999999.99';
 const _largestAmountMinor = 999999999999999;
 const _oversizedAmount = '99999999999999999999';
 const _tooManyDigits = '10000000000000';
+const _millionMinor = 100000000;
+const _separators = {'it': ',', 'en': '.'};
 
 void main() {
   setUpAll(() => initializeDateFormatting());
@@ -42,6 +44,29 @@ void main() {
   test('largest accepted amount parses exactly', () {
     expect(parseAmountMinor(_largestAmount), _largestAmountMinor);
   });
+
+  for (final entry in _separators.entries) {
+    group('formatAmountInput in ${entry.key}', () {
+      for (final amount in [0, 5, _cents, _millionMinor, _largestAmountMinor]) {
+        test('$amount parses back', () {
+          final text = formatAmountInput(entry.key, amount);
+
+          expect(parseAmountMinor(text), amount);
+        });
+      }
+
+      test('has two decimals and no grouping', () {
+        expect(
+          formatAmountInput(entry.key, _millionMinor),
+          '1000000${entry.value}00',
+        );
+        expect(
+          formatAmountInput(entry.key, _largestAmountMinor),
+          _largestAmount.replaceFirst('.', entry.value),
+        );
+      });
+    });
+  }
 
   test('formatMoney uses the locale', () {
     const money = Money(amountMinor: _cents, currency: 'EUR');

@@ -151,6 +151,15 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
     }
   }
 
+  String _priceWithUnit(AppLocalizations l10n, String locale, DogPrice price) {
+    final amount = formatMoney(locale, price.price);
+    final pricing = _viewModel.services
+        .where((service) => service.id == price.serviceId)
+        .firstOrNull
+        ?.pricing;
+    return pricing == null ? amount : l10n.pricePerUnit(pricing.name, amount);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -238,7 +247,7 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
           ListTile(
             title: Text(
               '${_viewModel.serviceName(price.serviceId)}: '
-              '${formatMoney(locale, price.price)}',
+              '${_priceWithUnit(l10n, locale, price)}',
             ),
             subtitle: Text(
               l10n.priceFrom(formatDisplayDate(locale, price.validFrom)),

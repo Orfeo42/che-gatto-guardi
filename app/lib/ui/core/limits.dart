@@ -11,3 +11,6 @@ const int photoQuality = 85;
 const int datePickerYearsBack = 5;
 const int datePickerYearsAhead = 5;
 const Duration searchDebounce = Duration(milliseconds: 300);
+const Duration previewDebounce = Duration(milliseconds: 300);
+const double amountRowBreakpoint = 480;
+const double staleOpacity = 0.38;

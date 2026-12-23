@@ -171,12 +171,7 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 	if err != nil {
 		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
 	}
-	kept := make(map[uuid.UUID]db.AppointmentDog, len(saved))
-	if locked.ServiceID == body.ServiceId {
-		for _, dog := range saved {
-			kept[dog.AppointmentDog.DogID] = dog.AppointmentDog
-		}
-	}
+	kept := keptDogs(saved, locked.ServiceID, body.ServiceId)
 
 	row, err := queries.UpdateScheduledAppointment(ctx, db.UpdateScheduledAppointmentParams{
 		ID:        request.AppointmentId,
@@ -356,26 +351,57 @@ func (h *Handlers) validateDogs(inputs []api.AppointmentDogInput) error {
 	seenDogs := make(map[uuid.UUID]struct{}, len(inputs))
 	seenStops := make(map[int]struct{}, len(inputs))
 	for _, input := range inputs {
-		if _, seen := seenDogs[input.DogId]; seen {
-			return fmt.Errorf("duplicate dog: %w", apperr.With(apperr.ReasonDuplicateDog, apperr.ErrInvalid))
+		if err := h.validateDog(seenDogs, input.DogId, input.PriceOverride, input.Discount); err != nil {
+			return err
 		}
-		seenDogs[input.DogId] = struct{}{}
 		if _, seen := seenStops[input.StopOrder]; seen {
 			return fmt.Errorf("duplicate stop order: %w", apperr.With(apperr.ReasonDuplicateStopOrder, apperr.ErrInvalid))
 		}
 		seenStops[input.StopOrder] = struct{}{}
-		if input.PriceOverride != nil && input.PriceOverride.Currency != h.currency {
-			return fmt.Errorf("price override currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
-		}
-		if input.Discount != nil && input.Discount.Currency != h.currency {
-			return fmt.Errorf("discount currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
-		}
 		if input.AddressId != nil && input.NewAddress != nil {
 			return fmt.Errorf("address id and new address together: %w", apperr.With(apperr.ReasonAddressAmbiguous, apperr.ErrInvalid))
 		}
 	}
 
 	return nil
+}
+
+func (h *Handlers) validateDog(seen map[uuid.UUID]struct{}, dogID uuid.UUID, priceOverride, discount *api.Money) error {
+	if _, ok := seen[dogID]; ok {
+		return fmt.Errorf("duplicate dog: %w", apperr.With(apperr.ReasonDuplicateDog, apperr.ErrInvalid))
+	}
+	seen[dogID] = struct{}{}
+	if priceOverride != nil && priceOverride.Currency != h.currency {
+		return fmt.Errorf("price override currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+	}
+	if discount != nil && discount.Currency != h.currency {
+		return fmt.Errorf("discount currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+	}
+
+	return nil
+}
+
+func keptDogs(saved []db.ListAppointmentDogsRow, savedServiceID, serviceID uuid.UUID) map[uuid.UUID]db.AppointmentDog {
+	kept := make(map[uuid.UUID]db.AppointmentDog, len(saved))
+	if savedServiceID == serviceID {
+		for _, dog := range saved {
+			kept[dog.AppointmentDog.DogID] = dog.AppointmentDog
+		}
+	}
+
+	return kept
+}
+
+func (h *Handlers) priceRequest(serviceID uuid.UUID, startAt time.Time, dogIDs []uuid.UUID, overrides map[uuid.UUID]int64, saved map[uuid.UUID]db.AppointmentDog) PriceRequest {
+	return PriceRequest{
+		ServiceID: serviceID,
+		StartAt:   startAt,
+		Location:  h.location,
+		Currency:  h.currency,
+		DogIDs:    dogIDs,
+		Overrides: overrides,
+		Saved:     saved,
+	}
 }
 
 func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.Appointment, inputs []api.AppointmentDogInput, saved map[uuid.UUID]db.AppointmentDog) error {
@@ -388,15 +414,7 @@ func (h *Handlers) insertDogs(ctx context.Context, tx pgx.Tx, appointment db.App
 			overrides[input.DogId] = input.PriceOverride.AmountMinor
 		}
 	}
-	prices, err := ResolvePrices(ctx, queries, PriceRequest{
-		ServiceID: appointment.ServiceID,
-		StartAt:   appointment.StartAt.Time,
-		Location:  h.location,
-		Currency:  h.currency,
-		DogIDs:    dogIDs,
-		Overrides: overrides,
-		Saved:     saved,
-	})
+	prices, err := ResolvePrices(ctx, queries, h.priceRequest(appointment.ServiceID, appointment.StartAt.Time, dogIDs, overrides, saved))
 	if err != nil {
 		return err
 	}

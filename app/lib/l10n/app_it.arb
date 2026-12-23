@@ -59,21 +59,11 @@
   "pricesEmpty": "Nessun prezzo",
   "priceNew": "Nuovo prezzo",
   "priceService": "Servizio",
-  "priceAmount": "Importo ({currency})",
+  "priceAmount": "Importo",
   "priceValidFrom": "Valido dal",
   "priceFrom": "dal {date}",
   "pricesExceptionHint": "Il prezzo di un cane è un'eccezione al prezzo predefinito del servizio",
-  "serviceDefaultPrice": "{pricing, select, hourly{Prezzo predefinito all'ora ({currency})} daily{Prezzo predefinito al giorno ({currency})} other{Prezzo predefinito per appuntamento ({currency})}}",
-  "@serviceDefaultPrice": {
-    "placeholders": {
-      "pricing": {
-        "type": "String"
-      },
-      "currency": {
-        "type": "String"
-      }
-    }
-  },
+  "serviceDefaultPrice": "Prezzo predefinito",
   "pricePerUnit": "{pricing, select, hourly{{price} / ora} daily{{price} / giorno} other{{price} / appuntamento}}",
   "@pricePerUnit": {
     "placeholders": {
@@ -115,13 +105,6 @@
     "placeholders": {
       "max": {
         "type": "int"
-      }
-    }
-  },
-  "@priceAmount": {
-    "placeholders": {
-      "currency": {
-        "type": "String"
       }
     }
   },
@@ -179,17 +162,29 @@
   "appointmentDogLabel": "{dog} ({customer})",
   "appointmentPriceLine": "Prezzo: {amount}",
   "appointmentPriceLookupHelper": "Vuoto: si usa il prezzo del cane o quello predefinito del servizio",
-  "appointmentSavedPriceHelper": "Prezzo salvato: {price}",
-  "@appointmentSavedPriceHelper": {
+  "appointmentSavedPriceHelper": "Prezzo salvato · {source}",
+  "@appointmentPriceInsteadHelper": {
     "placeholders": {
       "price": {
         "type": "String"
       }
     }
   },
+  "@appointmentSavedPriceHelper": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
   "appointmentDiscountLine": "Sconto: {amount}",
-  "appointmentPriceOverrideField": "Prezzo fisso ({currency})",
-  "appointmentDiscountField": "Sconto ({currency})",
+  "appointmentTotalLine": "Totale {amount}",
+  "appointmentTotalLoading": "Calcolo del totale…",
+  "appointmentTotalPending": "Il totale compare quando inizio e fine sono impostati",
+  "appointmentPriceField": "Prezzo",
+  "appointmentPriceInsteadHelper": "Al posto di {price}",
+  "appointmentChooseServiceHelper": "Scegli prima un servizio",
+  "appointmentDiscountField": "Sconto",
   "appointmentNewAddressChosen": "Nuovo: {label}",
   "@appointmentDogLabel": {
     "placeholders": {
@@ -208,23 +203,16 @@
       }
     }
   },
-  "@appointmentDiscountLine": {
+  "@appointmentTotalLine": {
     "placeholders": {
       "amount": {
         "type": "String"
       }
     }
   },
-  "@appointmentPriceOverrideField": {
+  "@appointmentDiscountLine": {
     "placeholders": {
-      "currency": {
-        "type": "String"
-      }
-    }
-  },
-  "@appointmentDiscountField": {
-    "placeholders": {
-      "currency": {
+      "amount": {
         "type": "String"
       }
     }

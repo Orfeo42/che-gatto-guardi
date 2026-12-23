@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/agenda/appointment_editor_view_model.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
+import 'package:che_gatto_guardi/ui/core/limits.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,6 +33,7 @@ const _discountMinor = 250;
 const _badAmount = 'abc';
 const _firstStopOrder = 1;
 const _secondStopOrder = 2;
+const _requestsAfterSecondDog = 2;
 const _secondDogId = 'dog-2';
 const _secondCustomerId = 'customer-2';
 const _secondDog = Dog(
@@ -60,6 +64,7 @@ void main() {
     users,
     addresses,
     currency: testCurrency,
+    locale: 'en',
     today: _day,
   );
 
@@ -70,6 +75,7 @@ void main() {
     users,
     addresses,
     currency: testCurrency,
+    locale: 'en',
     today: _day,
   );
 
@@ -426,6 +432,27 @@ void main() {
       expect(viewModel.dogs[0].discountText, '');
     });
 
+    test('an Italian prefilled amount saves unchanged', () async {
+      final viewModel = AppointmentEditorViewModel(
+        'existing',
+        appointments,
+        services,
+        users,
+        addresses,
+        currency: testCurrency,
+        locale: 'it',
+        today: _day,
+      );
+
+      await viewModel.load();
+
+      expect(viewModel.dogs[1].priceOverrideText, '20,00');
+      expect(viewModel.dogs[1].discountText, '3,00');
+      final dog = viewModel.buildInput().dogs[1];
+      expect(dog.priceOverride?.amountMinor, secondStop.price.amountMinor);
+      expect(dog.discount?.amountMinor, secondStop.discount.amountMinor);
+    });
+
     test('a default price does not fill the custom price', () async {
       appointments.appointments = [
         buildAppointment(
@@ -440,7 +467,7 @@ void main() {
 
       expect(viewModel.dogs.single.priceOverrideText, '');
       expect(viewModel.buildInput().dogs.single.priceOverride, isNull);
-      expect(viewModel.savedDog(dogId)?.price, firstStop.price);
+      expect(viewModel.hasSavedPrice(dogId), isTrue);
     });
 
     test('a saved price is kept only for list and default sources', () async {
@@ -448,45 +475,32 @@ void main() {
 
       await viewModel.load();
 
-      expect(viewModel.savedDog(dogId)?.price, firstStop.price);
-      expect(viewModel.savedDog(secondStop.dogId), isNull);
+      expect(viewModel.hasSavedPrice(dogId), isTrue);
+      expect(viewModel.hasSavedPrice(secondStop.dogId), isFalse);
     });
 
-    test(
-      'an amount uses the saved pricing while the service is unchanged',
-      () async {
-        appointments.appointments = [
-          buildAppointment(
-            id: 'existing',
-            startAt: startAt,
-            dogs: [secondStop.copyWith(pricing: ServicePricing.daily)],
-          ),
-        ];
-        final viewModel = editing('existing');
-        await viewModel.load();
+    test('the saved price applies only while the service is kept', () async {
+      final viewModel = editing('existing');
+      await viewModel.load();
 
-        expect(viewModel.amountPricing(secondStop.dogId), ServicePricing.daily);
+      viewModel.setService(boardingService.id);
+      expect(viewModel.hasSavedPrice(dogId), isFalse);
+      expect(viewModel.selectedPricing, boardingService.pricing);
 
-        viewModel.setService(boardingService.id);
-        expect(
-          viewModel.amountPricing(secondStop.dogId),
-          boardingService.pricing,
-        );
+      viewModel.setService(serviceId);
+      expect(viewModel.hasSavedPrice(dogId), isTrue);
+    });
 
-        viewModel.setService(serviceId);
-        expect(viewModel.amountPricing(secondStop.dogId), ServicePricing.daily);
-      },
-    );
-
-    test('an added dog uses the pricing of the selected service', () async {
+    test('an added dog has no saved price', () async {
       final viewModel = creating();
       await viewModel.load();
       await viewModel.addDog(customerOne, dogOne);
 
-      expect(viewModel.amountPricing(dogId), isNull);
+      expect(viewModel.selectedPricing, isNull);
 
       viewModel.setService(serviceId);
-      expect(viewModel.amountPricing(dogId), walkService.pricing);
+      expect(viewModel.selectedPricing, walkService.pricing);
+      expect(viewModel.hasSavedPrice(dogId), isFalse);
     });
 
     test('changing the service clears loaded custom prices', () async {
@@ -498,7 +512,7 @@ void main() {
       expect(viewModel.dogs[1].priceOverrideText, '');
       expect(viewModel.dogs[1].priceOverrideRevision, 1);
       expect(viewModel.buildInput().dogs[1].priceOverride, isNull);
-      expect(viewModel.savedDog(dogId), isNull);
+      expect(viewModel.hasSavedPrice(dogId), isFalse);
     });
 
     test('selecting the same service keeps the loaded price', () async {
@@ -638,6 +652,434 @@ void main() {
 
       expect(viewModel.status, LoadStatus.error);
       expect(viewModel.failure, ApiFailure.notFound);
+    });
+  });
+
+  group('preview', () {
+    testWidgets('a new appointment sends the whole form once', (tester) async {
+      final viewModel = await filled();
+      await tester.pump();
+
+      final input = appointments.previewed.last;
+      expect(appointments.previewed, hasLength(1));
+      expect(input.appointmentId, isNull);
+      expect(input.startAt, _day.add(_startTime).toUtc());
+      expect(input.endAt, _day.add(_endTime).toUtc());
+      expect(input.serviceId, serviceId);
+      expect(input.dogs.single.dogId, dogId);
+      expect(input.dogs.single.priceOverride, isNull);
+      expect(input.dogs.single.discount, isNull);
+      expect(viewModel.awaitingPreview, isFalse);
+      expect(
+        viewModel.quotedPrice(dogId)?.price.amountMinor,
+        previewPriceMinor,
+      );
+      expect(viewModel.preview(dogId)?.billing?.qty.value, previewQty);
+    });
+
+    testWidgets('an edited appointment sends its id and amounts', (
+      tester,
+    ) async {
+      appointments.appointments = [
+        buildAppointment(
+          id: 'existing',
+          startAt: _day.add(_startTime),
+          dogs: const [secondStop],
+        ),
+      ];
+      final viewModel = editing('existing');
+
+      await viewModel.load();
+      await tester.pump();
+
+      final input = appointments.previewed.single;
+      expect(input.appointmentId, 'existing');
+      expect(
+        input.dogs.single.priceOverride?.amountMinor,
+        secondStop.price.amountMinor,
+      );
+      expect(
+        input.dogs.single.discount?.amountMinor,
+        secondStop.discount.amountMinor,
+      );
+      expect(
+        viewModel.previewDiscount(secondStop.dogId)?.amountMinor,
+        secondStop.discount.amountMinor,
+      );
+    });
+
+    testWidgets('nothing is sent without a service or a dog', (tester) async {
+      final viewModel = creating();
+      await viewModel.load();
+      await viewModel.addDog(customerOne, dogOne);
+      expect(appointments.previewed, isEmpty);
+      expect(viewModel.awaitingPreview, isFalse);
+
+      viewModel
+        ..removeDog(0)
+        ..setService(serviceId);
+
+      expect(appointments.previewed, isEmpty);
+    });
+
+    testWidgets('without a start time the day start is sent', (tester) async {
+      final viewModel = creating();
+      await viewModel.load();
+      viewModel.setService(serviceId);
+      await viewModel.addDog(customerOne, dogOne);
+      await tester.pump();
+
+      final input = appointments.previewed.single;
+      expect(input.startAt, _day.toUtc());
+      expect(input.endAt, isNull);
+      expect(viewModel.preview(dogId)?.billing, isNull);
+    });
+
+    testWidgets('an end that is not after the start is left out', (
+      tester,
+    ) async {
+      final viewModel = await filled();
+
+      viewModel.setEnd(_earlierTime);
+
+      expect(appointments.previewed.last.endAt, isNull);
+      expect(appointments.previewed.last.startAt, _day.add(_startTime).toUtc());
+    });
+
+    testWidgets('each change of the form sends a new request', (tester) async {
+      final viewModel = await filled();
+      final changes = [
+        () => viewModel.setStart(_earlierTime),
+        () => viewModel.setEnd(_overnightStartTime),
+        () => viewModel.setDate(addDays(_day, _shiftDays)),
+        () => viewModel.setEndDate(addDays(_day, _shiftDays + 1)),
+        () => viewModel.setService(boardingService.id),
+        () => viewModel.removeDog(0),
+      ];
+      await viewModel.addDog(customerTwo, _secondDog);
+      expect(appointments.previewed, hasLength(_requestsAfterSecondDog));
+
+      for (final change in changes) {
+        final before = appointments.previewed.length;
+        change();
+        expect(appointments.previewed, hasLength(before + 1));
+      }
+    });
+
+    testWidgets('unchanged inputs are not sent again', (tester) async {
+      final viewModel = await filled();
+
+      viewModel
+        ..setStart(_startTime)
+        ..setEnd(_endTime)
+        ..setDate(_day)
+        ..setService(serviceId)
+        ..setUser(otherUser.id)
+        ..selectAddress(0, otherAddress.id);
+      await tester.pump(previewDebounce);
+
+      expect(appointments.previewed, hasLength(1));
+    });
+
+    testWidgets('typing waits before sending the amounts', (tester) async {
+      final viewModel = await filled();
+
+      viewModel.setPriceOverrideText(0, _priceText);
+      await tester.pump(previewDebounce ~/ 2);
+      viewModel.setDiscountText(0, _discountText);
+      await tester.pump(previewDebounce ~/ 2);
+      expect(appointments.previewed, hasLength(1));
+      expect(viewModel.awaitingPreview, isTrue);
+
+      await tester.pump(previewDebounce);
+
+      expect(appointments.previewed, hasLength(2));
+      final dog = appointments.previewed.last.dogs.single;
+      expect(dog.priceOverride?.amountMinor, _priceMinor);
+      expect(dog.discount?.amountMinor, _discountMinor);
+      expect(viewModel.awaitingPreview, isFalse);
+    });
+
+    testWidgets('an amount that is not valid yet is left out', (tester) async {
+      final viewModel = await filled();
+
+      viewModel
+        ..setPriceOverrideText(0, _badAmount)
+        ..setDiscountText(0, _badAmount);
+      await tester.pump(previewDebounce);
+
+      expect(appointments.previewed, hasLength(1));
+      expect(viewModel.awaitingPreview, isFalse);
+    });
+
+    testWidgets('an outdated answer is ignored', (tester) async {
+      final gate = Completer<void>();
+      appointments.previewGates.add(gate);
+      final viewModel = await filled();
+      expect(viewModel.awaitingPreview, isTrue);
+      appointments.previewAmountMinor = _priceMinor;
+
+      viewModel.setService(boardingService.id);
+      await tester.pump();
+      gate.complete();
+      await tester.pump();
+
+      expect(viewModel.quotedPrice(dogId)?.price.amountMinor, _priceMinor);
+      expect(viewModel.awaitingPreview, isFalse);
+    });
+
+    testWidgets('a price of another service is not quoted while waiting', (
+      tester,
+    ) async {
+      final viewModel = await filled();
+      await tester.pump();
+      appointments.previewGates.add(Completer<void>());
+
+      viewModel.setService(boardingService.id);
+
+      expect(viewModel.quotedPrice(dogId), isNull);
+      expect(viewModel.preview(dogId), isNotNull);
+      expect(viewModel.awaitingPreview, isTrue);
+    });
+
+    testWidgets('a failed request is tolerated and saving works', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+
+      final viewModel = await filled();
+      await tester.pump();
+
+      expect(viewModel.status, LoadStatus.loaded);
+      expect(viewModel.preview(dogId), isNull);
+      expect(viewModel.quotedPrice(dogId), isNull);
+      expect(viewModel.awaitingPreview, isFalse);
+      expect(await viewModel.submit(), isTrue);
+    });
+  });
+
+  group('unit', () {
+    const walkByDay = Service(
+      id: serviceId,
+      name: 'Walk',
+      pricing: ServicePricing.daily,
+      billingStepMinutes: defaultBillingStepMinutes,
+      defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
+    );
+    const grooming = Service(
+      id: 'service-3',
+      name: 'Grooming',
+      pricing: ServicePricing.unit,
+      billingStepMinutes: defaultBillingStepMinutes,
+      defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
+    );
+
+    Future<AppointmentEditorViewModel> loaded(
+      WidgetTester tester,
+      AppointmentDog saved,
+    ) async {
+      services.services = [walkByDay, grooming];
+      appointments
+        ..previewPricing = ServicePricing.daily
+        ..previewAppliedPricing = ServicePricing.hourly
+        ..appointments = [
+          buildAppointment(
+            id: 'existing',
+            startAt: _day.add(_startTime),
+            dogs: [saved],
+          ),
+        ];
+      final viewModel = editing('existing');
+      await viewModel.load();
+      await tester.pump();
+      return viewModel;
+    }
+
+    testWidgets('a current answer gives the applied pricing', (tester) async {
+      final viewModel = await loaded(tester, secondStop);
+
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+      expect(
+        viewModel.quotedPrice(secondStop.dogId)?.pricing,
+        ServicePricing.daily,
+      );
+    });
+
+    testWidgets('a custom price keeps the saved pricing only while typed', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, secondStop);
+      ServicePricing? unit() => viewModel.unitPricing(viewModel.dogs.single);
+      expect(unit(), ServicePricing.hourly);
+
+      viewModel.setPriceOverrideText(0, '');
+      expect(unit(), ServicePricing.daily);
+
+      viewModel.setPriceOverrideText(0, _priceText);
+      expect(unit(), ServicePricing.hourly);
+
+      viewModel.setService(grooming.id);
+      expect(unit(), ServicePricing.unit);
+
+      viewModel.setService(serviceId);
+      expect(unit(), ServicePricing.hourly);
+      await tester.pump(previewDebounce);
+    });
+
+    testWidgets('a loaded custom price returns with its service', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, secondStop);
+
+      viewModel
+        ..setService(grooming.id)
+        ..setService(serviceId);
+
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+    });
+
+    testWidgets('waiting for an answer falls back to the saved pricing', (
+      tester,
+    ) async {
+      final viewModel = await loaded(tester, secondStop);
+      appointments.previewAppliedPricing = ServicePricing.unit;
+
+      viewModel.setPriceOverrideText(0, _priceText);
+
+      expect(viewModel.awaitingPreview, isTrue);
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+      await tester.pump(previewDebounce);
+      expect(viewModel.unitPricing(viewModel.dogs.single), ServicePricing.unit);
+    });
+
+    testWidgets('a saved list price keeps its pricing when cleared', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, firstStop);
+
+      viewModel
+        ..setPriceOverrideText(0, _priceText)
+        ..setPriceOverrideText(0, '');
+
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+      await tester.pump(previewDebounce);
+    });
+
+    testWidgets('a dog added again keeps what was saved', (tester) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, secondStop);
+
+      viewModel.removeDog(0);
+      await viewModel.addDog(customerOne, dogWithoutPhoto);
+      ServicePricing? unit() => viewModel.unitPricing(viewModel.dogs.single);
+
+      expect(viewModel.dogs.single.savedSource, PriceSource.override);
+      expect(unit(), ServicePricing.daily);
+      viewModel.setPriceOverrideText(0, _priceText);
+      expect(unit(), ServicePricing.hourly);
+      await tester.pump(previewDebounce);
+    });
+
+    testWidgets('an invalid amount is flagged per dog', (tester) async {
+      final viewModel = await loaded(tester, secondStop);
+
+      viewModel.setDiscountText(0, _badAmount);
+      expect(viewModel.dogs.single.hasInvalidAmount, isTrue);
+
+      viewModel.setDiscountText(0, _discountText);
+      expect(viewModel.dogs.single.hasInvalidAmount, isFalse);
+      await tester.pump(previewDebounce);
+    });
+  });
+
+  group('saved price without an answer', () {
+    Future<AppointmentEditorViewModel> loaded(
+      WidgetTester tester, {
+      AppointmentDog saved = firstStop,
+    }) async {
+      appointments.appointments = [
+        buildAppointment(
+          id: 'existing',
+          startAt: _day.add(_startTime),
+          dogs: [saved],
+        ),
+      ];
+      final viewModel = editing('existing');
+      await viewModel.load();
+      await tester.pump();
+      return viewModel;
+    }
+
+    void expectSaved(AppointmentEditorViewModel viewModel) {
+      final quoted = viewModel.quotedPrice(firstStop.dogId);
+      expect(quoted?.price, firstStop.price);
+      expect(quoted?.priceSource, firstStop.priceSource);
+      expect(quoted?.pricing, firstStop.pricing);
+    }
+
+    testWidgets('is quoted on the first load', (tester) async {
+      appointments.previewGates.add(Completer<void>());
+
+      final viewModel = await loaded(tester);
+
+      expect(viewModel.awaitingPreview, isTrue);
+      expectSaved(viewModel);
+    });
+
+    testWidgets('is quoted while waiting after a date change', (tester) async {
+      final viewModel = await loaded(tester);
+      appointments.previewGates.add(Completer<void>());
+
+      viewModel.setDate(addDays(_day, _shiftDays));
+
+      expect(viewModel.awaitingPreview, isTrue);
+      expectSaved(viewModel);
+    });
+
+    testWidgets('is quoted after a failure', (tester) async {
+      appointments.previewFailure = ApiFailure.server;
+
+      final viewModel = await loaded(tester);
+
+      expect(viewModel.awaitingPreview, isFalse);
+      expectSaved(viewModel);
+    });
+
+    testWidgets('is not quoted for another service or a new dog', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester);
+
+      await viewModel.addDog(customerTwo, _secondDog);
+      expect(viewModel.quotedPrice(_secondDogId), isNull);
+      viewModel.setService(boardingService.id);
+      await tester.pump();
+
+      expect(viewModel.quotedPrice(firstStop.dogId), isNull);
+    });
+
+    testWidgets('is not quoted for a custom price', (tester) async {
+      appointments.previewFailure = ApiFailure.server;
+
+      final viewModel = await loaded(tester, saved: secondStop);
+
+      expect(viewModel.quotedPrice(secondStop.dogId), isNull);
     });
   });
 }
