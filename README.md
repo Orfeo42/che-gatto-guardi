@@ -107,8 +107,12 @@ The app has no authentication until [issue #26](https://github.com/Orfeo42/che-g
 
 After the first release, make the GHCR packages `che-gatto-guardi-api`, `che-gatto-guardi-web` and `charts/che-gatto-guardi` public: new GHCR packages are private and the cluster pulls without credentials.
 
+Override image tags only through the `api.image.tag` and `web.image.tag` values (empty means the chart's `appVersion`), so that the `migrate` initContainer and the API container always run the same image.
+
 Routing contract: the API is served at `/api/v1` on the host root, `/api` (API) and `/` (web app) are on the same host, and no prefix is stripped, because `photo_url` and the web build use the root-absolute path `/api/v1`. The API health port 8081 is not exposed by any Service or Ingress.
 
 Migrations run in the `migrate` initContainer of the API pod every time it starts; a Postgres advisory lock makes concurrent starts safe.
+
+To rotate `db-password`, change the Secret, run `ALTER ROLE gatto PASSWORD '<new password>'` with `psql -U gatto -d gatto` through `kubectl exec` into the postgres pod, and restart the API Deployment: the postgres image reads the password file only when it initializes an empty data directory.
 
 To insert the demo data once, run `just seed-cluster <context>` (the namespace and release name default to `che-gatto-guardi` and can be passed as further arguments). It refuses when the database already holds customers or services.

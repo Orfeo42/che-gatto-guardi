@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -36,6 +37,12 @@ const (
 
 	codeInvalidPassword = "28P01"
 	codeInvalidCatalog  = "3D000"
+	codeCannotConnect   = "57P03"
+
+	severityFatal    = "FATAL"
+	sslRefused       = "N"
+	unresolvableHost = "nonexistent.invalid"
+	postgresPort     = 5432
 )
 
 var (
@@ -210,6 +217,62 @@ func TestUp(t *testing.T) {
 		elapsed := time.Since(started)
 		var connectErr *pgconn.ConnectError
 		require.ErrorAs(t, err, &connectErr)
+		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
+		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+	})
+
+	t.Run("server that is starting up is retried until the limit", func(t *testing.T) {
+		listener, err := net.Listen("tcp", loopbackHost+":0")
+		require.NoError(t, err)
+		address, ok := listener.Addr().(*net.TCPAddr)
+		require.True(t, ok)
+		var serving sync.WaitGroup
+		var accepted int
+		serving.Go(func() {
+			for {
+				conn, acceptErr := listener.Accept()
+				if acceptErr != nil {
+					return
+				}
+				accepted++
+				backend := pgproto3.NewBackend(conn, conn)
+				message, receiveErr := backend.ReceiveStartupMessage()
+				if _, isSSL := message.(*pgproto3.SSLRequest); isSSL {
+					_, writeErr := conn.Write([]byte(sslRefused))
+					assert.NoError(t, writeErr)
+					_, receiveErr = backend.ReceiveStartupMessage()
+				}
+				assert.NoError(t, receiveErr)
+				backend.Send(&pgproto3.ErrorResponse{Severity: severityFatal, Code: codeCannotConnect})
+				assert.NoError(t, backend.Flush())
+				assert.NoError(t, conn.Close())
+			}
+		})
+		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+		started := time.Now()
+
+		err = migrate.Up(context.Background(), pg, briefWait)
+
+		elapsed := time.Since(started)
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		assert.Equal(t, codeCannotConnect, pgErr.Code)
+		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
+		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+		require.NoError(t, listener.Close())
+		serving.Wait()
+		assert.GreaterOrEqual(t, accepted, minAttempts)
+	})
+
+	t.Run("unresolvable host is retried until the limit", func(t *testing.T) {
+		pg := config.Postgres{Host: unresolvableHost, Port: postgresPort}
+		started := time.Now()
+
+		err := migrate.Up(context.Background(), pg, briefWait)
+
+		elapsed := time.Since(started)
+		var dnsErr *net.DNSError
+		require.ErrorAs(t, err, &dnsErr)
 		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
 		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
 	})

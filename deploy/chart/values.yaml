@@ -11,6 +11,14 @@ localUser:
   name: Sitter
   email: sitter@example.invalid
 overdueCheckInterval: 1m
+api:
+  image:
+    repository: ghcr.io/orfeo42/che-gatto-guardi-api
+    tag: ""
+web:
+  image:
+    repository: ghcr.io/orfeo42/che-gatto-guardi-web
+    tag: ""
 
 global:
   createDefaultServiceAccount: false
@@ -34,13 +42,41 @@ controllers:
         fsGroup: 65532
     initContainers:
       migrate:
-        image: &apiImage
-          repository: ghcr.io/orfeo42/che-gatto-guardi-api
-          tag: "{{ .Chart.AppVersion }}"
+        image:
+          repository: "{{ .Values.api.image.repository }}"
+          tag: '{{ .Values.api.image.tag | default .Chart.AppVersion }}'
           pullPolicy: IfNotPresent
         args:
           - migrate
-        env: &apiEnv
+        env:
+          POSTGRES_HOST: '{{ include "bjw-s.common.lib.chart.names.fullname" . }}-postgres'
+          POSTGRES_PORT: "5432"
+          POSTGRES_USER: gatto
+          POSTGRES_DB: gatto
+          POSTGRES_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: "{{ .Values.secretName }}"
+                key: db-password
+        securityContext: &containerSecurityContext
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+    containers:
+      app:
+        image:
+          repository: "{{ .Values.api.image.repository }}"
+          tag: '{{ .Values.api.image.tag | default .Chart.AppVersion }}'
+          pullPolicy: IfNotPresent
+        env:
           API_PORT: "8080"
           HEALTH_PORT: "8081"
           WEB_ORIGIN: "https://{{ .Values.host }}"
@@ -72,22 +108,6 @@ controllers:
           DEFAULT_CURRENCY: "{{ .Values.currency }}"
           APP_TIMEZONE: "{{ .Values.timezone }}"
           OVERDUE_CHECK_INTERVAL: "{{ .Values.overdueCheckInterval }}"
-        securityContext: &containerSecurityContext
-          readOnlyRootFilesystem: true
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-              - ALL
-        resources: &apiResources
-          requests:
-            cpu: 20m
-            memory: 32Mi
-          limits:
-            memory: 128Mi
-    containers:
-      app:
-        image: *apiImage
-        env: *apiEnv
         securityContext: *containerSecurityContext
         probes:
           startup:
@@ -113,7 +133,12 @@ controllers:
               httpGet:
                 path: /healthz
                 port: 8081
-        resources: *apiResources
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
 
   web:
     type: deployment
@@ -130,8 +155,8 @@ controllers:
     containers:
       app:
         image:
-          repository: ghcr.io/orfeo42/che-gatto-guardi-web
-          tag: "{{ .Chart.AppVersion }}"
+          repository: "{{ .Values.web.image.repository }}"
+          tag: '{{ .Values.web.image.tag | default .Chart.AppVersion }}'
           pullPolicy: IfNotPresent
         securityContext: *containerSecurityContext
         probes:

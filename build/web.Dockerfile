@@ -11,7 +11,7 @@ COPY app/lib/l10n lib/l10n
 COPY app/packages/cgg_api/pubspec.yaml packages/cgg_api/
 RUN flutter pub get --enforce-lockfile
 COPY app/ ./
-RUN flutter build web --release --dart-define=API_BASE_URL=/api/v1
+RUN flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=/api/v1
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
 COPY build/nginx.conf /etc/nginx/conf.d/default.conf
