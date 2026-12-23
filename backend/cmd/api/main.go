@@ -49,7 +49,14 @@ const (
 	commandSeed    = "seed"
 )
 
-var errUnknownCommand = errors.New("unknown command")
+type unknownCommandError struct {
+	arguments     []string
+	validCommands []string
+}
+
+func (e *unknownCommandError) Error() string {
+	return "unknown command"
+}
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -59,12 +66,28 @@ func main() {
 	err := dispatch(ctx, os.Args[1:])
 	stop()
 	if err != nil {
+		var commandErr *unknownCommandError
+		if errors.As(err, &commandErr) {
+			slog.LogAttrs(context.Background(), slog.LevelError, "unknown command",
+				slog.Any("arguments", commandErr.arguments),
+				slog.Any("valid_commands", commandErr.validCommands),
+			)
+			os.Exit(1)
+		}
+
 		attrs := []slog.Attr{slog.Any("error", err)}
 		var valueErr *config.ValueError
 		if errors.As(err, &valueErr) {
 			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value))
 		}
-		slog.LogAttrs(context.Background(), slog.LevelError, "api stopped with error", attrs...)
+		switch strings.Join(os.Args[1:], " ") {
+		case commandMigrate:
+			slog.LogAttrs(context.Background(), slog.LevelError, "migrate failed", attrs...)
+		case commandSeed:
+			slog.LogAttrs(context.Background(), slog.LevelError, "seed failed", attrs...)
+		default:
+			slog.LogAttrs(context.Background(), slog.LevelError, "api stopped with error", attrs...)
+		}
 		os.Exit(1)
 	}
 }
@@ -104,7 +127,7 @@ func dispatch(ctx context.Context, args []string) error {
 
 		return nil
 	default:
-		return errUnknownCommand
+		return &unknownCommandError{arguments: args, validCommands: []string{commandMigrate, commandSeed}}
 	}
 }
 

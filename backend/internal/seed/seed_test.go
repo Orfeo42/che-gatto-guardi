@@ -2,6 +2,7 @@ package seed_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -65,8 +66,23 @@ const (
 	selectBillableCustomers = `SELECT DISTINCT appointment_dogs.customer_id FROM appointment_dogs
 JOIN appointments ON appointments.id = appointment_dogs.appointment_id WHERE appointments.status = 'done'`
 	countInvoiceRows = "SELECT count(*) FROM invoice_rows"
+	countCustomers   = "SELECT count(*) FROM customers"
 	countInvoices    = "SELECT count(*) FROM invoices"
 	selectLatestDone = "SELECT max(start_at) FROM appointments WHERE status = 'done'"
+
+	insertCustomer   = "INSERT INTO customers (name) VALUES ('Concurrent customer')"
+	lockDogs         = "LOCK TABLE dogs IN EXCLUSIVE MODE"
+	lockCustomerRows = "LOCK TABLE customers IN ROW EXCLUSIVE MODE"
+
+	countWaitingOnCustomers = `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'customers'::regclass
+AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+	countWaitingOnDogs = `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'dogs'::regclass
+AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+
+	oneWaiter   = 1
+	twoWaiters  = 2
+	waitTimeout = 10 * time.Second
+	waitPoll    = 20 * time.Millisecond
 )
 
 type rowCounts struct {
@@ -150,6 +166,16 @@ func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params, periodTo time.T
 	return rows
 }
 
+func waitForLockWaiters(t *testing.T, pool *pgxpool.Pool, query string, want int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := pool.QueryRow(context.Background(), query).Scan(&waiting)
+
+		return err == nil && waiting == want
+	}, waitTimeout, waitPoll)
+}
+
 func TestRun(t *testing.T) {
 	t.Run("inserts billable demo data and refuses a second run", func(t *testing.T) {
 		pool := newDatabase(t)
@@ -193,5 +219,88 @@ func TestRun(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, selectLatestDone).Scan(&latestDone))
 		assert.Less(t, latestDone, time.Date(seedYear, seedMonth, firstDay, 0, 0, 0, 0, p.Location))
 		assert.Equal(t, wantDoneDogs, billedRows(t, pool, p, p.Now))
+	})
+
+	t.Run("refuses when a concurrent customer insert wins the race", func(t *testing.T) {
+		pool := newDatabase(t)
+		p := params(t, midDay)
+		ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+		defer cancel()
+		insert, err := pool.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = insert.Rollback(ctx) }()
+		_, err = insert.Exec(ctx, insertCustomer)
+		require.NoError(t, err)
+
+		var runs sync.WaitGroup
+		var seedErr error
+		runs.Go(func() { seedErr = seed.Run(ctx, pool, p) })
+		waitForLockWaiters(t, pool, countWaitingOnCustomers, oneWaiter)
+		require.NoError(t, insert.Commit(ctx))
+		runs.Wait()
+
+		require.ErrorIs(t, seedErr, seed.ErrNotEmpty)
+		var customers int
+		require.NoError(t, pool.QueryRow(ctx, countCustomers).Scan(&customers))
+		assert.Equal(t, oneWaiter, customers)
+	})
+
+	t.Run("makes a concurrent customer insert wait for the commit", func(t *testing.T) {
+		pool := newDatabase(t)
+		p := params(t, midDay)
+		ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+		defer cancel()
+		blocker, err := pool.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = blocker.Rollback(ctx) }()
+		_, err = blocker.Exec(ctx, lockDogs)
+		require.NoError(t, err)
+
+		var runs sync.WaitGroup
+		var seedErr, insertErr, countErr error
+		var customersAfterInsert int
+		runs.Go(func() { seedErr = seed.Run(ctx, pool, p) })
+		waitForLockWaiters(t, pool, countWaitingOnDogs, oneWaiter)
+		runs.Go(func() {
+			if _, insertErr = pool.Exec(ctx, insertCustomer); insertErr == nil {
+				countErr = pool.QueryRow(ctx, countCustomers).Scan(&customersAfterInsert)
+			}
+		})
+		waitForLockWaiters(t, pool, countWaitingOnCustomers, oneWaiter)
+		require.NoError(t, blocker.Rollback(ctx))
+		runs.Wait()
+
+		require.NoError(t, seedErr)
+		require.NoError(t, insertErr)
+		require.NoError(t, countErr)
+		assert.Equal(t, wantCustomers+oneWaiter, customersAfterInsert)
+	})
+
+	t.Run("lets exactly one of two concurrent runs succeed", func(t *testing.T) {
+		pool := newDatabase(t)
+		p := params(t, midDay)
+		ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+		defer cancel()
+		blocker, err := pool.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = blocker.Rollback(ctx) }()
+		_, err = blocker.Exec(ctx, lockCustomerRows)
+		require.NoError(t, err)
+
+		var runs sync.WaitGroup
+		var firstErr, secondErr error
+		runs.Go(func() { firstErr = seed.Run(ctx, pool, p) })
+		runs.Go(func() { secondErr = seed.Run(ctx, pool, p) })
+		waitForLockWaiters(t, pool, countWaitingOnCustomers, twoWaiters)
+		require.NoError(t, blocker.Rollback(ctx))
+		runs.Wait()
+
+		succeeded, refused := firstErr, secondErr
+		if firstErr != nil {
+			succeeded, refused = secondErr, firstErr
+		}
+		require.NoError(t, succeeded)
+		require.ErrorIs(t, refused, seed.ErrNotEmpty)
+		assert.Equal(t, wantCounts, counts(t, pool))
 	})
 }

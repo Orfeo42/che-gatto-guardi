@@ -6,6 +6,9 @@ RETURNING *;
 -- name: GetCustomer :one
 SELECT * FROM customers WHERE id = @id;
 
+-- name: LockCustomersTable :exec
+LOCK TABLE customers IN SHARE ROW EXCLUSIVE MODE;
+
 -- name: LockCustomer :one
 SELECT id FROM customers WHERE id = @id FOR UPDATE;
 

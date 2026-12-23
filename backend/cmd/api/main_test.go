@@ -5,16 +5,22 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
 )
 
 const (
@@ -29,6 +35,11 @@ const (
 	dummyValue     = "dummy"
 	localUserName  = "Local Admin"
 	localUserEmail = "admin@example.com"
+
+	binaryName     = "api"
+	failureCode    = 1
+	invalidPort    = "abc"
+	insertCustomer = "INSERT INTO customers (name) VALUES ('Existing customer')"
 )
 
 func setDummyEnv(t *testing.T) {
@@ -184,13 +195,18 @@ func TestDispatch(t *testing.T) {
 	t.Run("unknown command returns error", func(t *testing.T) {
 		err := dispatch(context.Background(), []string{"unknown"})
 
-		require.ErrorIs(t, err, errUnknownCommand)
+		var commandErr *unknownCommandError
+		require.ErrorAs(t, err, &commandErr)
+		assert.Equal(t, []string{"unknown"}, commandErr.arguments)
+		assert.Equal(t, []string{commandMigrate, commandSeed}, commandErr.validCommands)
 	})
 
 	t.Run("extra argument returns error", func(t *testing.T) {
 		err := dispatch(context.Background(), []string{commandMigrate, "now"})
 
-		require.ErrorIs(t, err, errUnknownCommand)
+		var commandErr *unknownCommandError
+		require.ErrorAs(t, err, &commandErr)
+		assert.Equal(t, []string{commandMigrate, "now"}, commandErr.arguments)
 	})
 
 	t.Run("migrate does not require the storage settings", func(t *testing.T) {
@@ -233,5 +249,84 @@ func TestDispatch(t *testing.T) {
 		err := dispatch(context.Background(), []string{commandSeed})
 
 		require.ErrorIs(t, err, config.ErrMissingValue)
+	})
+}
+
+type failureLine struct {
+	Level         string   `json:"level"`
+	Msg           string   `json:"msg"`
+	Error         string   `json:"error"`
+	Variable      string   `json:"variable"`
+	Value         string   `json:"value"`
+	Arguments     []string `json:"arguments"`
+	ValidCommands []string `json:"valid_commands"`
+}
+
+func runFailing(t *testing.T, binary string, env []string, args ...string) failureLine {
+	t.Helper()
+
+	command := exec.CommandContext(context.Background(), binary, args...)
+	command.Env = env
+	output, err := command.Output()
+
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr)
+	assert.Equal(t, failureCode, exitErr.ExitCode())
+	var line failureLine
+	require.NoError(t, json.Unmarshal(output, &line))
+	assert.Equal(t, "ERROR", line.Level)
+
+	return line
+}
+
+func TestMainFunction(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test builds the binary and needs Postgres")
+	}
+	binary := filepath.Join(t.TempDir(), binaryName)
+	output, err := exec.CommandContext(context.Background(), "go", "build", "-o", binary, ".").CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	t.Run("unknown command reports the arguments and the valid commands", func(t *testing.T) {
+		line := runFailing(t, binary, []string{}, "sed", "now")
+
+		assert.Equal(t, "unknown command", line.Msg)
+		assert.Equal(t, []string{"sed", "now"}, line.Arguments)
+		assert.Equal(t, []string{commandMigrate, commandSeed}, line.ValidCommands)
+	})
+
+	t.Run("migrate with an invalid port reports the variable and value", func(t *testing.T) {
+		env := []string{"POSTGRES_HOST=" + dummyHost, "POSTGRES_PORT=" + invalidPort}
+
+		line := runFailing(t, binary, env, commandMigrate)
+
+		assert.Equal(t, "migrate failed", line.Msg)
+		assert.Equal(t, "POSTGRES_PORT", line.Variable)
+		assert.Equal(t, invalidPort, line.Value)
+	})
+
+	t.Run("seed on a database with customers reports the refusal", func(t *testing.T) {
+		pg := dbtest.NewScratchDatabase(t)
+		ctx := context.Background()
+		require.NoError(t, migrate.Up(ctx, pg))
+		pool, err := pgxpool.New(ctx, db.ConnString(pg))
+		require.NoError(t, err)
+		defer pool.Close()
+		_, err = pool.Exec(ctx, insertCustomer)
+		require.NoError(t, err)
+		env := []string{
+			"POSTGRES_HOST=" + pg.Host,
+			"POSTGRES_PORT=" + strconv.Itoa(int(pg.Port)),
+			"POSTGRES_USER=" + pg.User,
+			"POSTGRES_PASSWORD=" + pg.Password,
+			"POSTGRES_DB=" + pg.Database,
+			"LOCAL_USER_NAME=" + localUserName,
+			"LOCAL_USER_EMAIL=" + localUserEmail,
+		}
+
+		line := runFailing(t, binary, env, commandSeed)
+
+		assert.Equal(t, "seed failed", line.Msg)
+		assert.Equal(t, "seed database: database already holds customers", line.Error)
 	})
 }

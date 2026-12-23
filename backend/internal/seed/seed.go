@@ -41,6 +41,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, params Params) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := db.New(tx)
 
+	if err = queries.LockCustomersTable(ctx); err != nil {
+		return fmt.Errorf("lock customers: %w", err)
+	}
 	existing, err := queries.CountCustomers(ctx, pgtype.Text{})
 	if err != nil {
 		return fmt.Errorf("count customers: %w", err)
