@@ -15,8 +15,6 @@ import '../fake_user_repository.dart';
 const phoneSize = Size(390, 1600);
 const desktopSize = Size(1280, 800);
 const pixelRatio = 1.0;
-const _walkHint = '5.00';
-const _boardingHint = '30.00';
 
 class _Variant {
   const _Variant(this.name, this.size, this.locale, this.texts);
@@ -49,6 +47,8 @@ class _Texts {
     required this.pricingHourly,
     required this.listedPrices,
     required this.amount,
+    required this.walkHint,
+    required this.boardingHint,
     required this.hourUnit,
     required this.dayUnit,
   });
@@ -73,6 +73,8 @@ class _Texts {
   final String pricingHourly;
   final List<String> listedPrices;
   final String amount;
+  final String walkHint;
+  final String boardingHint;
   final String hourUnit;
   final String dayUnit;
 }
@@ -98,6 +100,8 @@ const _english = _Texts(
   pricingHourly: 'Hourly price',
   listedPrices: ['Walk: €15.00 / hour', 'Walk: €12.50 / hour'],
   amount: 'Amount',
+  walkHint: '5.00',
+  boardingHint: '30.00',
   hourUnit: '€ / hour',
   dayUnit: '€ / day',
 );
@@ -124,6 +128,8 @@ const _italian = _Texts(
   pricingHourly: 'Prezzo orario',
   listedPrices: ['Walk: 15,00\u00a0€ / ora', 'Walk: 12,50\u00a0€ / ora'],
   amount: 'Importo',
+  walkHint: '5,00',
+  boardingHint: '30,00',
   hourUnit: '€ / ora',
   dayUnit: '€ / giorno',
 );
@@ -252,7 +258,7 @@ void main() {
         await tester.tap(find.text('Walk').last);
         await tester.pumpAndSettle();
 
-        expect(decoration().hintText, _walkHint);
+        expect(decoration().hintText, texts.walkHint);
         expect(decoration().suffixText, texts.hourUnit);
 
         await tester.tap(find.byType(DropdownButtonFormField<Service>));
@@ -260,7 +266,7 @@ void main() {
         await tester.tap(find.text('Boarding').last);
         await tester.pumpAndSettle();
 
-        expect(decoration().hintText, _boardingHint);
+        expect(decoration().hintText, texts.boardingHint);
         expect(decoration().suffixText, texts.dayUnit);
       });
 

@@ -90,6 +90,8 @@ class _Texts {
     required this.totalLoading,
     required this.tooHigh,
     required this.price,
+    required this.savedPrice,
+    required this.savedDiscount,
     required this.plainCalculations,
     required this.total,
     required this.discountedTotal,
@@ -144,6 +146,8 @@ class _Texts {
   final String totalLoading;
   final String tooHigh;
   final String price;
+  final String savedPrice;
+  final String savedDiscount;
   final Map<ServicePricing, String> plainCalculations;
   final String total;
   final String discountedTotal;
@@ -199,6 +203,8 @@ const _english = _Texts(
   totalLoading: 'Calculating the total…',
   tooHigh: 'The discount is larger than the amount it applies to',
   price: '5.00',
+  savedPrice: '20.00',
+  savedDiscount: '3.00',
   plainCalculations: {
     ServicePricing.unit: '2 × €5.00',
     ServicePricing.hourly: '2 h × €5.00',
@@ -258,7 +264,9 @@ const _italian = _Texts(
   totalPending: 'Il totale compare quando inizio e fine sono impostati',
   totalLoading: 'Calcolo del totale…',
   tooHigh: "Lo sconto supera l'importo a cui si applica",
-  price: '5.00',
+  price: '5,00',
+  savedPrice: '20,00',
+  savedDiscount: '3,00',
   plainCalculations: {
     ServicePricing.unit: '2 × 5,00\u00a0€',
     ServicePricing.hourly: '2 h × 5,00\u00a0€',
@@ -599,8 +607,8 @@ void main() {
         expect(find.text(texts.editTitle), findsOneWidget);
         expect(find.text(_dogLabel), findsOneWidget);
         expect(find.text(_secondDogLabel), findsOneWidget);
-        expect(find.text('20.00'), findsOneWidget);
-        expect(find.text('3.00'), findsOneWidget);
+        expect(find.text(texts.savedPrice), findsOneWidget);
+        expect(find.text(texts.savedDiscount), findsOneWidget);
 
         await _tap(tester, find.text(texts.save));
 
@@ -610,6 +618,14 @@ void main() {
         expect(input.dogs[1].addressId, otherAddress.id);
         expect(input.dogs[0].newAddress, isNull);
         expect(input.dogs[1].stopOrder, _secondStopOrder);
+        expect(
+          input.dogs[1].priceOverride?.amountMinor,
+          secondStop.price.amountMinor,
+        );
+        expect(
+          input.dogs[1].discount?.amountMinor,
+          secondStop.discount.amountMinor,
+        );
         expect(find.text(texts.editTitle), findsNothing);
         expect(find.text(texts.openRoute), findsOneWidget);
       });
@@ -660,21 +676,21 @@ void main() {
         expect(find.text(texts.savedHelper), findsOneWidget);
         expect(find.text(texts.insteadDaily), findsOneWidget);
         expect(find.text(texts.lookupHelper), findsNothing);
-        expect(find.text('20.00'), findsOneWidget);
+        expect(find.text(texts.savedPrice), findsOneWidget);
         expect(_decoration(tester, firstPrice).hintText, texts.price);
         expect(_decoration(tester, firstPrice).suffixText, texts.dayUnit);
 
         await _tap(tester, find.text('Walk').last);
         await _tap(tester, find.text(texts.boarding).last);
 
-        expect(find.text('20.00'), findsNothing);
+        expect(find.text(texts.savedPrice), findsNothing);
         expect(find.text(texts.savedHelper), findsNothing);
         expect(find.text(texts.dogSource), findsNWidgets(2));
 
         await _tap(tester, find.text(texts.boarding).last);
         await _tap(tester, find.text('Walk').last);
 
-        expect(find.text('20.00'), findsOneWidget);
+        expect(find.text(texts.savedPrice), findsOneWidget);
         expect(find.text(texts.savedHelper), findsOneWidget);
       });
 

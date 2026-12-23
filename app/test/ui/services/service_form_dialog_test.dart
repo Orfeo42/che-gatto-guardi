@@ -20,6 +20,7 @@ const _enteredPriceMinor = 550;
 const _zeroPrice = '0';
 const _currentPrice = Money(amountMinor: 1234, currency: testCurrency);
 const _currentPriceText = '12.34';
+const _italianPriceText = '12,34';
 const _priceLabel = 'Default price';
 const _priceUnits = {
   ServicePricing.unit: '$testCurrency / appointment',
@@ -28,12 +29,19 @@ const _priceUnits = {
 };
 
 class _StepVariant {
-  const _StepVariant(this.name, this.size, this.locale, this.stepLabel);
+  const _StepVariant(
+    this.name,
+    this.size,
+    this.locale,
+    this.stepLabel,
+    this.priceText,
+  );
 
   final String name;
   final Size size;
   final Locale locale;
   final String stepLabel;
+  final String priceText;
 }
 
 const _phoneSize = Size(390, 1600);
@@ -44,15 +52,29 @@ const _stepVariants = [
     _phoneSize,
     Locale('it'),
     'Passo di fatturazione (minuti)',
+    _italianPriceText,
   ),
-  _StepVariant('phone english', _phoneSize, Locale('en'), _stepLabel),
+  _StepVariant(
+    'phone english',
+    _phoneSize,
+    Locale('en'),
+    _stepLabel,
+    _currentPriceText,
+  ),
   _StepVariant(
     'desktop italian',
     _desktopSize,
     Locale('it'),
     'Passo di fatturazione (minuti)',
+    _italianPriceText,
   ),
-  _StepVariant('desktop english', _desktopSize, Locale('en'), _stepLabel),
+  _StepVariant(
+    'desktop english',
+    _desktopSize,
+    Locale('en'),
+    _stepLabel,
+    _currentPriceText,
+  ),
 ];
 const _pricingLabels = {
   ServicePricing.unit: 'Unit price',
@@ -185,6 +207,7 @@ void main() {
 
       expect(find.text(variant.stepLabel), findsOneWidget);
       expect(find.text('$_customBillingStepMinutes'), findsOneWidget);
+      expect(find.text(variant.priceText), findsOneWidget);
     });
   }
 

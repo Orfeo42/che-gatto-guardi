@@ -105,7 +105,7 @@ class _PriceFormDialogState extends State<_PriceFormDialog> {
                 ),
           hint: service == null
               ? null
-              : formatAmountInput(service.defaultPrice.amountMinor),
+              : formatAmountInput(locale, service.defaultPrice.amountMinor),
           required: true,
         ),
         TextFormField(

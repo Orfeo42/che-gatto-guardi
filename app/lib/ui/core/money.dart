@@ -34,8 +34,14 @@ int? parseAmountMinor(String text) {
   return major * minorUnitsPerMajor + int.parse(fraction);
 }
 
-String formatAmountInput(int amountMinor) =>
-    (amountMinor / minorUnitsPerMajor).toStringAsFixed(maxFractionDigits);
+String formatAmountInput(String locale, int amountMinor) {
+  final separator = NumberFormat.decimalPattern(locale).symbols.DECIMAL_SEP;
+  final fraction = (amountMinor % minorUnitsPerMajor).toString().padLeft(
+    maxFractionDigits,
+    '0',
+  );
+  return '${amountMinor ~/ minorUnitsPerMajor}$separator$fraction';
+}
 
 String formatApiDate(DateTime date) => _dateFormat.format(date);
 

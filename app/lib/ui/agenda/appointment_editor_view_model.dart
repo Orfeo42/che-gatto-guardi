@@ -60,12 +60,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
     this._users,
     this._addresses, {
     required this.currency,
+    required this.locale,
     DateTime? today,
   }) : _date = dayStart(today ?? DateTime.now()),
        _endDate = dayStart(today ?? DateTime.now());
 
   final String? appointmentId;
   final String currency;
+  final String locale;
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
   final UserRepository _users;
@@ -255,11 +257,11 @@ class AppointmentEditorViewModel extends ChangeNotifier
               ],
               addressId: dog.address.id,
               loadedPriceText: dog.priceSource == PriceSource.override
-                  ? formatAmountInput(dog.price.amountMinor)
+                  ? formatAmountInput(locale, dog.price.amountMinor)
                   : '',
               discountText: dog.discount.amountMinor == 0
                   ? ''
-                  : formatAmountInput(dog.discount.amountMinor),
+                  : formatAmountInput(locale, dog.discount.amountMinor),
             ),
           );
         }

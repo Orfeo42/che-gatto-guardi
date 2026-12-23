@@ -64,6 +64,7 @@ void main() {
     users,
     addresses,
     currency: testCurrency,
+    locale: 'en',
     today: _day,
   );
 
@@ -74,6 +75,7 @@ void main() {
     users,
     addresses,
     currency: testCurrency,
+    locale: 'en',
     today: _day,
   );
 
@@ -428,6 +430,27 @@ void main() {
       expect(viewModel.dogs[1].discountText, '3.00');
       expect(viewModel.dogs[0].priceOverrideText, '');
       expect(viewModel.dogs[0].discountText, '');
+    });
+
+    test('an Italian prefilled amount saves unchanged', () async {
+      final viewModel = AppointmentEditorViewModel(
+        'existing',
+        appointments,
+        services,
+        users,
+        addresses,
+        currency: testCurrency,
+        locale: 'it',
+        today: _day,
+      );
+
+      await viewModel.load();
+
+      expect(viewModel.dogs[1].priceOverrideText, '20,00');
+      expect(viewModel.dogs[1].discountText, '3,00');
+      final dog = viewModel.buildInput().dogs[1];
+      expect(dog.priceOverride?.amountMinor, secondStop.price.amountMinor);
+      expect(dog.discount?.amountMinor, secondStop.discount.amountMinor);
     });
 
     test('a default price does not fill the custom price', () async {

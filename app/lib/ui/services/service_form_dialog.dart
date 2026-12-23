@@ -48,7 +48,10 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
   late final _price = TextEditingController(
     text: widget.service == null
         ? ''
-        : formatAmountInput(widget.service!.defaultPrice.amountMinor),
+        : formatAmountInput(
+            Localizations.localeOf(context).toString(),
+            widget.service!.defaultPrice.amountMinor,
+          ),
   );
 
   @override

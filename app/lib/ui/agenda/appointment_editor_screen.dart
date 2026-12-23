@@ -58,19 +58,26 @@ class AppointmentEditorScreen extends StatefulWidget {
 }
 
 class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
-  late final AppointmentEditorViewModel _viewModel = AppointmentEditorViewModel(
-    widget.appointmentId,
-    widget.appointments,
-    widget.services,
-    widget.users,
-    widget.addresses,
-    currency: widget.currency,
-  );
+  late final AppointmentEditorViewModel _viewModel;
+  bool _viewModelCreated = false;
   final _formKey = GlobalKey<FormState>();
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_viewModelCreated) {
+      return;
+    }
+    _viewModelCreated = true;
+    _viewModel = AppointmentEditorViewModel(
+      widget.appointmentId,
+      widget.appointments,
+      widget.services,
+      widget.users,
+      widget.addresses,
+      currency: widget.currency,
+      locale: Localizations.localeOf(context).toString(),
+    );
     unawaited(_viewModel.load());
   }
 
@@ -497,7 +504,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                       : l10n.pricePerUnit(unitPricing.name, symbol),
                   hint: quoted == null
                       ? null
-                      : formatAmountInput(quoted.price.amountMinor),
+                      : formatAmountInput(locale, quoted.price.amountMinor),
                   helper: helper,
                   onChanged: (text) =>
                       _viewModel.setPriceOverrideText(index, text),

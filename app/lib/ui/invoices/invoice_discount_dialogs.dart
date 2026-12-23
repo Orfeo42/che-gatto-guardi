@@ -36,7 +36,10 @@ class _RowDiscountDialog extends StatefulWidget {
 
 class _RowDiscountDialogState extends State<_RowDiscountDialog> {
   late final _amount = TextEditingController(
-    text: formatAmountInput(widget.row.discount?.amountMinor ?? 0),
+    text: formatAmountInput(
+      Localizations.localeOf(context).toString(),
+      widget.row.discount?.amountMinor ?? 0,
+    ),
   );
 
   @override
@@ -102,8 +105,14 @@ class _GlobalDiscountDialogState extends State<_GlobalDiscountDialog> {
   };
   late final _value = TextEditingController(
     text: switch (widget.invoice.discount) {
-      PercentDiscount(:final basisPoints) => formatAmountInput(basisPoints),
-      AmountDiscount(:final amount) => formatAmountInput(amount.amountMinor),
+      PercentDiscount(:final basisPoints) => formatAmountInput(
+        Localizations.localeOf(context).toString(),
+        basisPoints,
+      ),
+      AmountDiscount(:final amount) => formatAmountInput(
+        Localizations.localeOf(context).toString(),
+        amount.amountMinor,
+      ),
       null => '',
     },
   );
