@@ -857,4 +857,153 @@ void main() {
       expect(await viewModel.submit(), isTrue);
     });
   });
+
+  group('unit', () {
+    const walkByDay = Service(
+      id: serviceId,
+      name: 'Walk',
+      pricing: ServicePricing.daily,
+      billingStepMinutes: defaultBillingStepMinutes,
+      defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
+    );
+    const grooming = Service(
+      id: 'service-3',
+      name: 'Grooming',
+      pricing: ServicePricing.unit,
+      billingStepMinutes: defaultBillingStepMinutes,
+      defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
+    );
+
+    Future<AppointmentEditorViewModel> loaded(
+      WidgetTester tester,
+      AppointmentDog saved,
+    ) async {
+      services.services = [walkByDay, grooming];
+      appointments
+        ..previewPricing = ServicePricing.daily
+        ..previewAppliedPricing = ServicePricing.hourly
+        ..appointments = [
+          buildAppointment(
+            id: 'existing',
+            startAt: _day.add(_startTime),
+            dogs: [saved],
+          ),
+        ];
+      final viewModel = editing('existing');
+      await viewModel.load();
+      await tester.pump();
+      return viewModel;
+    }
+
+    testWidgets('a current answer gives the applied pricing', (tester) async {
+      final viewModel = await loaded(tester, secondStop);
+
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+      expect(
+        viewModel.quotedPrice(secondStop.dogId)?.pricing,
+        ServicePricing.daily,
+      );
+    });
+
+    testWidgets('a custom price keeps the saved pricing only while typed', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, secondStop);
+      ServicePricing? unit() => viewModel.unitPricing(viewModel.dogs.single);
+      expect(unit(), ServicePricing.hourly);
+
+      viewModel.setPriceOverrideText(0, '');
+      expect(unit(), ServicePricing.daily);
+
+      viewModel.setPriceOverrideText(0, _priceText);
+      expect(unit(), ServicePricing.hourly);
+
+      viewModel.setService(grooming.id);
+      expect(unit(), ServicePricing.unit);
+
+      viewModel.setService(serviceId);
+      expect(unit(), ServicePricing.hourly);
+      await tester.pump(previewDebounce);
+    });
+
+    testWidgets('a loaded custom price returns with its service', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, secondStop);
+
+      viewModel
+        ..setService(grooming.id)
+        ..setService(serviceId);
+
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+    });
+
+    testWidgets('waiting for an answer falls back to the saved pricing', (
+      tester,
+    ) async {
+      final viewModel = await loaded(tester, secondStop);
+      appointments.previewAppliedPricing = ServicePricing.unit;
+
+      viewModel.setPriceOverrideText(0, _priceText);
+
+      expect(viewModel.awaitingPreview, isTrue);
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+      await tester.pump(previewDebounce);
+      expect(viewModel.unitPricing(viewModel.dogs.single), ServicePricing.unit);
+    });
+
+    testWidgets('a saved list price keeps its pricing when cleared', (
+      tester,
+    ) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, firstStop);
+
+      viewModel
+        ..setPriceOverrideText(0, _priceText)
+        ..setPriceOverrideText(0, '');
+
+      expect(
+        viewModel.unitPricing(viewModel.dogs.single),
+        ServicePricing.hourly,
+      );
+      await tester.pump(previewDebounce);
+    });
+
+    testWidgets('a dog added again keeps what was saved', (tester) async {
+      appointments.previewFailure = ApiFailure.server;
+      final viewModel = await loaded(tester, secondStop);
+
+      viewModel.removeDog(0);
+      await viewModel.addDog(customerOne, dogWithoutPhoto);
+      ServicePricing? unit() => viewModel.unitPricing(viewModel.dogs.single);
+
+      expect(viewModel.dogs.single.savedSource, PriceSource.override);
+      expect(unit(), ServicePricing.daily);
+      viewModel.setPriceOverrideText(0, _priceText);
+      expect(unit(), ServicePricing.hourly);
+      await tester.pump(previewDebounce);
+    });
+
+    testWidgets('an invalid amount is flagged per dog', (tester) async {
+      final viewModel = await loaded(tester, secondStop);
+
+      viewModel.setDiscountText(0, _badAmount);
+      expect(viewModel.dogs.single.hasInvalidAmount, isTrue);
+
+      viewModel.setDiscountText(0, _discountText);
+      expect(viewModel.dogs.single.hasInvalidAmount, isFalse);
+      await tester.pump(previewDebounce);
+    });
+  });
 }

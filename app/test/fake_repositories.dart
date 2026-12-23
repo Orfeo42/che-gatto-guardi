@@ -453,6 +453,9 @@ class FakeAppointmentRepository implements AppointmentRepository {
   int previewAmountMinor = previewPriceMinor;
   PriceSource previewSource = PriceSource.default2;
   ServicePricing previewPricing = ServicePricing.hourly;
+  int previewAppliedAmountMinor = previewPriceMinor;
+  PriceSource previewAppliedSource = PriceSource.default2;
+  ServicePricing previewAppliedPricing = ServicePricing.hourly;
   String previewQuantity = previewQty;
   int previewGross = previewGrossMinor;
 
@@ -537,6 +540,11 @@ class FakeAppointmentRepository implements AppointmentRepository {
       priceSource: previewSource,
       pricing: previewPricing,
     );
+    final applied = AppliedPrice(
+      price: Money(amountMinor: previewAppliedAmountMinor, currency: 'EUR'),
+      priceSource: previewAppliedSource,
+      pricing: previewAppliedPricing,
+    );
     final quantity = Quantity(previewQuantity);
     final gross = previewGross;
     if (previewGates.isNotEmpty) {
@@ -551,14 +559,14 @@ class FakeAppointmentRepository implements AppointmentRepository {
           AppointmentPreviewDog(
             dogId: dog.dogId,
             applied: dog.priceOverride == null
-                ? quoted
+                ? applied
                 : AppliedPrice(
                     price: Money(
                       amountMinor: dog.priceOverride!.amountMinor,
                       currency: dog.priceOverride!.currency,
                     ),
                     priceSource: PriceSource.override,
-                    pricing: previewPricing,
+                    pricing: applied.pricing,
                   ),
             withoutOverride: quoted,
             billing: input.endAt == null

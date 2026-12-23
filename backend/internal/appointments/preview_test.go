@@ -28,6 +28,7 @@ const (
 	rowDiscount      = 100
 	discountedHourly = 1025
 	hugeDiscount     = 2000
+	overrideHourly   = 1875
 )
 
 func (e env) previewInput(t *testing.T, serviceID uuid.UUID, duration time.Duration, dogs ...api.AppointmentPreviewDogInput) *api.AppointmentPreviewInput {
@@ -152,6 +153,59 @@ func TestPreviewAppointment(t *testing.T) {
 
 		assert.Equal(t, applied(defaultPrice, api.Default, api.Hourly), got[0].Applied)
 		assert.Equal(t, got[0].Applied, got[0].WithoutOverride)
+	})
+
+	t.Run("keeps the saved pricing of a custom price after the service became daily", func(t *testing.T) {
+		serviceID := e.createService(t)
+		fixture := e.createCustomerWithDog(t)
+		override := eur(priceAmount)
+		saved := stop(fixture.dogID, firstStop)
+		saved.PriceOverride = &override
+		body := e.input(futureStart(), saved)
+		body.ServiceId = serviceID
+		created := e.create(t, body)
+		e.setTerms(t, serviceID, api.Daily, defaultStep)
+		e.setDefaultPrice(t, serviceID, changedPrice, currencyEUR)
+		dog := previewDog(fixture.dogID)
+		dog.PriceOverride = &override
+		request := e.previewInput(t, serviceID, hourlyDuration, dog)
+		request.AppointmentId = &created.Id
+
+		got := e.mustPreview(t, request)
+		body.StartAt, body.EndAt = request.StartAt, *request.EndAt
+		updated := e.mustUpdate(t, created.Id, body)
+
+		assert.Equal(t, applied(priceAmount, api.Override, api.Hourly), got[0].Applied)
+		assert.Equal(t, billed(hourlyQty, overrideHourly, overrideHourly), got[0].Billing)
+		assert.Equal(t, applied(changedPrice, api.Default, api.Daily), got[0].WithoutOverride)
+		require.Len(t, updated.Dogs, 1)
+		assert.Equal(t, got[0].Applied, api.AppliedPrice{Price: updated.Dogs[0].Price, PriceSource: updated.Dogs[0].PriceSource, Pricing: updated.Dogs[0].Pricing})
+	})
+
+	t.Run("takes the daily default when a custom price saved as hourly is removed", func(t *testing.T) {
+		serviceID := e.createService(t)
+		fixture := e.createCustomerWithDog(t)
+		override := eur(priceAmount)
+		saved := stop(fixture.dogID, firstStop)
+		saved.PriceOverride = &override
+		body := e.input(futureStart(), saved)
+		body.ServiceId = serviceID
+		created := e.create(t, body)
+		e.setTerms(t, serviceID, api.Daily, defaultStep)
+		e.setDefaultPrice(t, serviceID, changedPrice, currencyEUR)
+		request := e.previewInput(t, serviceID, hourlyDuration, previewDog(fixture.dogID))
+		request.AppointmentId = &created.Id
+
+		got := e.mustPreview(t, request)
+		body.StartAt, body.EndAt = request.StartAt, *request.EndAt
+		body.Dogs = []api.AppointmentDogInput{stop(fixture.dogID, firstStop)}
+		updated := e.mustUpdate(t, created.Id, body)
+
+		assert.Equal(t, applied(changedPrice, api.Default, api.Daily), got[0].Applied)
+		assert.Equal(t, got[0].Applied, got[0].WithoutOverride)
+		assert.Equal(t, billed(unitQty, changedPrice, changedPrice), got[0].Billing)
+		require.Len(t, updated.Dogs, 1)
+		assert.Equal(t, got[0].Applied, api.AppliedPrice{Price: updated.Dogs[0].Price, PriceSource: updated.Dogs[0].PriceSource, Pricing: updated.Dogs[0].Pricing})
 	})
 
 	t.Run("previews an appointment that is done", func(t *testing.T) {

@@ -3,6 +3,7 @@ package appointments
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,25 +41,12 @@ func (h *Handlers) PreviewAppointment(ctx context.Context, request api.PreviewAp
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := db.New(tx)
 
-	var saved map[uuid.UUID]db.AppointmentDog
-	if body.AppointmentId != nil {
-		appointment, getErr := queries.GetAppointment(ctx, *body.AppointmentId)
-		if getErr != nil {
-			return nil, fmt.Errorf("get appointment: %w", apperr.FromDB(getErr))
-		}
-		rows, listErr := queries.ListAppointmentDogs(ctx, []uuid.UUID{appointment.ID})
-		if listErr != nil {
-			return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(listErr))
-		}
-		saved = keptDogs(rows, appointment.ServiceID, body.ServiceId)
-	}
-
-	found, err := queries.CountDogsByID(ctx, dogIDs)
+	saved, err := savedDogs(ctx, queries, body.AppointmentId, body.ServiceId)
 	if err != nil {
-		return nil, fmt.Errorf("count dogs: %w", apperr.FromDB(err))
+		return nil, err
 	}
-	if found != int64(len(dogIDs)) {
-		return nil, fmt.Errorf("dog not found: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
+	if err = requireDogs(ctx, queries, dogIDs); err != nil {
+		return nil, err
 	}
 
 	applied, err := ResolvePrices(ctx, queries, h.priceRequest(body.ServiceId, body.StartAt, dogIDs, overrides, saved))
@@ -72,37 +60,70 @@ func (h *Handlers) PreviewAppointment(ctx context.Context, request api.PreviewAp
 
 	items := make([]api.AppointmentPreviewDog, 0, len(body.Dogs))
 	for _, input := range body.Dogs {
-		price := applied[input.DogId]
-		replaced := withoutOverride[input.DogId]
-		item := api.AppointmentPreviewDog{
-			DogId: input.DogId,
-			Applied: api.AppliedPrice{
-				Price:       api.Money{AmountMinor: price.Amount, Currency: h.currency},
-				PriceSource: api.PriceSource(price.Source),
-				Pricing:     api.ServicePricing(price.Pricing),
-			},
-			WithoutOverride: api.AppliedPrice{
-				Price:       api.Money{AmountMinor: replaced.Amount, Currency: h.currency},
-				PriceSource: api.PriceSource(replaced.Source),
-				Pricing:     api.ServicePricing(replaced.Pricing),
-			},
-		}
-		if body.EndAt != nil {
-			quantity, gross := billing.BilledLine(price.Pricing, body.StartAt, *body.EndAt, price.BillingStepMinutes, price.Amount, h.location)
-			item.Billing = &api.AppointmentPreviewBilling{
-				Qty:   fmt.Sprintf(quantityFormat, quantity/billing.Hundredths, quantity%billing.Hundredths),
-				Gross: api.Money{AmountMinor: gross, Currency: h.currency},
-			}
-			var discount int64
-			if input.Discount != nil {
-				discount = input.Discount.AmountMinor
-			}
-			if discount <= gross {
-				item.Billing.Total = &api.Money{AmountMinor: gross - discount, Currency: h.currency}
-			}
-		}
-		items = append(items, item)
+		items = append(items, h.toPreviewDog(input, applied[input.DogId], withoutOverride[input.DogId], body.StartAt, body.EndAt))
 	}
 
 	return api.PreviewAppointment200JSONResponse{Dogs: items}, nil
+}
+
+func savedDogs(ctx context.Context, queries *db.Queries, appointmentID *uuid.UUID, serviceID uuid.UUID) (map[uuid.UUID]db.AppointmentDog, error) {
+	if appointmentID == nil {
+		return nil, nil
+	}
+	appointment, err := queries.GetAppointment(ctx, *appointmentID)
+	if err != nil {
+		return nil, fmt.Errorf("get appointment: %w", apperr.FromDB(err))
+	}
+	rows, err := queries.ListAppointmentDogs(ctx, []uuid.UUID{appointment.ID})
+	if err != nil {
+		return nil, fmt.Errorf("list appointment dogs: %w", apperr.FromDB(err))
+	}
+
+	return keptDogs(rows, appointment.ServiceID, serviceID), nil
+}
+
+func requireDogs(ctx context.Context, queries *db.Queries, dogIDs []uuid.UUID) error {
+	found, err := queries.CountDogsByID(ctx, dogIDs)
+	if err != nil {
+		return fmt.Errorf("count dogs: %w", apperr.FromDB(err))
+	}
+	if found != int64(len(dogIDs)) {
+		return fmt.Errorf("dog not found: %w", apperr.With(apperr.ReasonNotFound, apperr.ErrNotFound))
+	}
+
+	return nil
+}
+
+func (h *Handlers) toPreviewDog(input api.AppointmentPreviewDogInput, price, replaced Price, startAt time.Time, endAt *time.Time) api.AppointmentPreviewDog {
+	item := api.AppointmentPreviewDog{
+		DogId:           input.DogId,
+		Applied:         h.toAppliedPrice(price),
+		WithoutOverride: h.toAppliedPrice(replaced),
+	}
+	if endAt == nil {
+		return item
+	}
+
+	quantity, gross := billing.BilledLine(price.Pricing, startAt, *endAt, price.BillingStepMinutes, price.Amount, h.location)
+	item.Billing = &api.AppointmentPreviewBilling{
+		Qty:   fmt.Sprintf(quantityFormat, quantity/billing.Hundredths, quantity%billing.Hundredths),
+		Gross: api.Money{AmountMinor: gross, Currency: h.currency},
+	}
+	var discount int64
+	if input.Discount != nil {
+		discount = input.Discount.AmountMinor
+	}
+	if discount <= gross {
+		item.Billing.Total = &api.Money{AmountMinor: gross - discount, Currency: h.currency}
+	}
+
+	return item
+}
+
+func (h *Handlers) toAppliedPrice(price Price) api.AppliedPrice {
+	return api.AppliedPrice{
+		Price:       api.Money{AmountMinor: price.Amount, Currency: h.currency},
+		PriceSource: api.PriceSource(price.Source),
+		Pricing:     api.ServicePricing(price.Pricing),
+	}
 }

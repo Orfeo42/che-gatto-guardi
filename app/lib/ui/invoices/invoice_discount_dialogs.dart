@@ -61,6 +61,7 @@ class _RowDiscountDialogState extends State<_RowDiscountDialog> {
       fields: [
         TextFormField(
           controller: _amount,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             labelText: l10n.appointmentDiscountField,
@@ -193,7 +194,9 @@ class _GlobalDiscountDialogState extends State<_GlobalDiscountDialog> {
         ),
         if (_kind != DiscountKind.none)
           TextFormField(
+            key: ValueKey(_kind),
             controller: _value,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: _kind == DiscountKind.percent

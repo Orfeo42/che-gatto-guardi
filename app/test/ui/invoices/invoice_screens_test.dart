@@ -72,6 +72,7 @@ class _Texts {
     required this.notDraft,
     required this.kindAmount,
     required this.emptyAmount,
+    required this.amountError,
     required this.percentValue,
     required this.amountValue,
     required this.kindNone,
@@ -115,6 +116,7 @@ class _Texts {
   final String notDraft;
   final String kindAmount;
   final String emptyAmount;
+  final String amountError;
   final String percentValue;
   final String amountValue;
   final String kindNone;
@@ -159,6 +161,7 @@ const _english = _Texts(
   notDraft: 'Only a draft can be changed: reload the invoice',
   kindAmount: 'Amount',
   emptyAmount: '0.00',
+  amountError: 'Enter an amount like 12.50',
   percentValue: '10.00',
   amountValue: '1.50',
   kindNone: 'No discount',
@@ -203,6 +206,7 @@ const _italian = _Texts(
   notDraft: 'Solo una bozza può essere modificata: ricarica la fattura',
   kindAmount: 'Importo',
   emptyAmount: '0,00',
+  amountError: 'Inserisci un importo come 12,50',
   percentValue: '10,00',
   amountValue: '1,50',
   kindNone: 'Nessuno sconto',
@@ -578,6 +582,19 @@ void main() {
         expect(_inDialog(find.text(texts.emptyAmount)), findsOneWidget);
       });
 
+      testWidgets('an invalid row discount is reported while typing', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant, invoices: [buildInvoice()]);
+        await _openDetail(tester, customerOne.name);
+        await _tap(tester, find.byTooltip(texts.editRowDiscount).first);
+
+        await tester.enterText(_inDialog(find.byType(TextFormField)), 'abc');
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.amountError), findsOneWidget);
+      });
+
       for (final isPercent in [true, false]) {
         testWidgets(
           'the global discount is prefilled in the locale, percent $isPercent',
@@ -702,6 +719,7 @@ void main() {
           _inDialog(find.byType(TextFormField)).first,
         );
         expect(value.controller!.text, isEmpty);
+        expect(find.text(texts.amountError), findsNothing);
       });
 
       testWidgets('choosing no discount removes it with its reason', (

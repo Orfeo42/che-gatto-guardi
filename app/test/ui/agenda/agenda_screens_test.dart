@@ -38,6 +38,13 @@ const _groomingService = Service(
   defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
 );
 const _noonRange = '12:00–13:00';
+const _walkByDay = Service(
+  id: serviceId,
+  name: 'Walk',
+  pricing: ServicePricing.daily,
+  billingStepMinutes: defaultBillingStepMinutes,
+  defaultPrice: Money(amountMinor: walkDefaultPriceMinor, currency: 'EUR'),
+);
 
 class _Texts {
   const _Texts({
@@ -92,6 +99,8 @@ class _Texts {
     required this.price,
     required this.savedPrice,
     required this.savedDiscount,
+    required this.endBeforeStart,
+    required this.amountError,
     required this.plainCalculations,
     required this.total,
     required this.discountedTotal,
@@ -148,6 +157,8 @@ class _Texts {
   final String price;
   final String savedPrice;
   final String savedDiscount;
+  final String endBeforeStart;
+  final String amountError;
   final Map<ServicePricing, String> plainCalculations;
   final String total;
   final String discountedTotal;
@@ -205,6 +216,8 @@ const _english = _Texts(
   price: '5.00',
   savedPrice: '20.00',
   savedDiscount: '3.00',
+  endBeforeStart: 'End must be after start',
+  amountError: 'Enter an amount like 12.50',
   plainCalculations: {
     ServicePricing.unit: '2 × €5.00',
     ServicePricing.hourly: '2 h × €5.00',
@@ -267,6 +280,8 @@ const _italian = _Texts(
   price: '5,00',
   savedPrice: '20,00',
   savedDiscount: '3,00',
+  endBeforeStart: "La fine deve essere dopo l'inizio",
+  amountError: 'Inserisci un importo come 12,50',
   plainCalculations: {
     ServicePricing.unit: '2 × 5,00\u00a0€',
     ServicePricing.hourly: '2 h × 5,00\u00a0€',
@@ -341,17 +356,29 @@ Future<FakeRepositories> _openEditor(
   required List<AppointmentDog> dogs,
   ServicePricing pricing = ServicePricing.hourly,
   PriceSource source = PriceSource.list,
+  ServicePricing? appliedPricing,
+  List<Service>? services,
+  ApiFailure? previewFailure,
+  Duration length = const Duration(hours: 1),
 }) async {
   final fakes = await _pumpApp(
     tester,
     variant,
     appointments: [
-      buildAppointment(startAt: _noonOf(dayStart(DateTime.now())), dogs: dogs),
+      buildAppointment(
+        startAt: _noonOf(dayStart(DateTime.now())),
+        length: length,
+        dogs: dogs,
+      ),
     ],
   );
   fakes.appointments.previewPricing = pricing;
   fakes.appointments.previewSource = source;
-  await _tap(tester, find.text('$_noonRange · Walk'));
+  fakes.appointments.previewAppliedPricing = appliedPricing ?? pricing;
+  fakes.appointments.previewAppliedSource = source;
+  fakes.appointments.previewFailure = previewFailure;
+  fakes.services.services = services ?? fakes.services.services;
+  await _tap(tester, find.textContaining('· Walk'));
   await _tap(tester, find.byTooltip(variant.texts.edit));
   return fakes;
 }
@@ -893,6 +920,102 @@ void main() {
         await _tap(tester, find.text(texts.save));
 
         expect(fakes.appointments.updated, hasLength(1));
+      });
+
+      testWidgets('a custom price keeps its unit and names the other one', (
+        tester,
+      ) async {
+        await _openEditor(
+          tester,
+          variant,
+          dogs: const [secondStop],
+          pricing: ServicePricing.daily,
+          appliedPricing: ServicePricing.hourly,
+          services: const [_walkByDay, boardingService],
+        );
+        final price = _amountField(texts.priceLabel);
+
+        expect(_decoration(tester, price).suffixText, texts.hourUnit);
+        expect(find.text(texts.insteadDaily), findsOneWidget);
+        expect(
+          find.text(
+            '${texts.plainCalculations[ServicePricing.hourly]!} − '
+            '${formatMoney(texts.locale, secondStop.discount)}',
+          ),
+          findsNothing,
+        );
+        expect(find.textContaining('2 h × '), findsOneWidget);
+      });
+
+      testWidgets('without an answer the unit follows the custom price', (
+        tester,
+      ) async {
+        await _openEditor(
+          tester,
+          variant,
+          dogs: const [secondStop],
+          services: const [_walkByDay, boardingService],
+          previewFailure: ApiFailure.server,
+        );
+        final price = _amountField(texts.priceLabel);
+        expect(_decoration(tester, price).suffixText, texts.hourUnit);
+
+        await _type(tester, price, '');
+        expect(_decoration(tester, price).suffixText, texts.dayUnit);
+
+        await _type(tester, price, _typedPrice);
+        expect(_decoration(tester, price).suffixText, texts.hourUnit);
+      });
+
+      for (final invalid in ['abc', '1.234,50']) {
+        for (final isPrice in [true, false]) {
+          testWidgets(
+            'the invalid ${isPrice ? 'price' : 'discount'} "$invalid" '
+            'hides only its total',
+            (tester) async {
+              await _openEditor(
+                tester,
+                variant,
+                dogs: [
+                  firstStop,
+                  secondStop.copyWith(discount: noDiscount),
+                ],
+              );
+              final block = find.byKey(const ValueKey('total-$dogId'));
+              final height = tester.getSize(block).height;
+              expect(find.text(texts.total), findsNWidgets(2));
+
+              await _type(
+                tester,
+                _amountField(isPrice ? texts.priceLabel : texts.discountLabel)
+                    .first,
+                invalid,
+              );
+
+              expect(find.text(texts.amountError), findsOneWidget);
+              expect(find.text(texts.total), findsOneWidget);
+              expect(
+                find.descendant(of: block, matching: find.text(texts.total)),
+                findsNothing,
+              );
+              expect(tester.getSize(block).height, height);
+            },
+          );
+        }
+      }
+
+      testWidgets('an end that is not after the start is explained', (
+        tester,
+      ) async {
+        await _openEditor(
+          tester,
+          variant,
+          dogs: const [firstStop],
+          length: Duration.zero,
+        );
+
+        expect(find.text(texts.endBeforeStart), findsOneWidget);
+        expect(find.text(texts.totalPending), findsNothing);
       });
 
       testWidgets('price and discount stack only on a narrow screen', (

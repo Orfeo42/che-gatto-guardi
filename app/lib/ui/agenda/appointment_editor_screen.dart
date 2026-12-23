@@ -378,7 +378,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     final selected = newAddress != null ? _chosenAddressKey : dog.addressId;
     final symbol = currencySymbol(locale, widget.currency);
     final quoted = _viewModel.quotedPrice(dog.dogId);
-    final unitPricing = quoted?.pricing ?? _viewModel.selectedPricing;
+    final unitPricing = _viewModel.unitPricing(dog);
     final String helper;
     if (_viewModel.serviceId == null) {
       helper = l10n.appointmentChooseServiceHelper;
@@ -399,10 +399,20 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     final preview = _viewModel.preview(dog.dogId);
     final billing = preview?.billing;
     final awaiting = _viewModel.awaitingPreview;
+    final startAt = _viewModel.startAt;
+    final endAt = _viewModel.endAt;
+    final endBeforeStart =
+        startAt != null && endAt != null && !endAt.isAfter(startAt);
+    final hasTotalBlock = preview != null || awaiting;
     var calculation = '';
     String? totalText;
-    var tooHigh = false;
-    if (preview != null && billing != null) {
+    var totalIsError = false;
+    if (dog.hasInvalidAmount) {
+      totalText = hasTotalBlock ? '' : null;
+    } else if (endBeforeStart && hasTotalBlock) {
+      totalText = l10n.errorEndBeforeStart;
+      totalIsError = true;
+    } else if (preview != null && billing != null) {
       calculation = l10n.invoiceRowQuantity(
         formatQuantity(locale, billing.qty.value),
         preview.applied.pricing.name,
@@ -413,7 +423,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
         calculation = '$calculation − ${formatMoney(locale, discount)}';
       }
       final total = billing.total;
-      tooHigh = total == null;
+      totalIsError = total == null;
       totalText = total == null
           ? l10n.problemDiscountExceedsAmount
           : l10n.appointmentTotalLine(
@@ -537,7 +547,8 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
             if (totalText != null) ...[
               const SizedBox(height: gap),
               Opacity(
-                opacity: awaiting && billing != null ? staleOpacity : 1,
+                key: ValueKey('total-${dog.dogId}'),
+                opacity: awaiting && calculation.isNotEmpty ? staleOpacity : 1,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -546,7 +557,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
                       totalText,
                       textAlign: TextAlign.end,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: tooHigh
+                        color: totalIsError
                             ? Theme.of(context).colorScheme.error
                             : null,
                       ),

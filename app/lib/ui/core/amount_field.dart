@@ -35,6 +35,7 @@ class AmountField extends StatelessWidget {
       controller: controller,
       initialValue: initialValue,
       onChanged: onChanged,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: label,

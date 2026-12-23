@@ -84,6 +84,17 @@ void main() {
     expect(find.text(_amountError), findsOneWidget);
   });
 
+  testWidgets('typing an invalid amount shows the error at once', (
+    tester,
+  ) async {
+    await _pumpField(tester);
+
+    await tester.enterText(find.byType(TextFormField), _badAmount);
+    await tester.pumpAndSettle();
+
+    expect(find.text(_amountError), findsOneWidget);
+  });
+
   testWidgets('an amount that does not parse is rejected', (tester) async {
     final formKey = await _pumpField(tester);
 
