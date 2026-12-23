@@ -98,7 +98,7 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
 
 Without arguments the API binary serves. It also has two subcommands:
 
-- `migrate`: applies every pending migration from the migrations embedded in the binary, then exits. It needs only the `POSTGRES_*` settings. It first waits for the database, retrying connection failures and a server that is still starting every 2 seconds for up to 2 minutes, and fails at once on any other error, such as a wrong password. A Postgres advisory lock lets several runs start at once: one applies, the others wait for it.
+- `migrate`: applies every pending migration from the migrations embedded in the binary, then exits. It needs only the `POSTGRES_*` settings. It first waits for the database, retrying connection failures and a server that is starting or shutting down every 2 seconds for up to 2 minutes, and fails at once on any other error the server reports, such as a wrong password. A Postgres advisory lock lets several runs start at once: one applies, the others wait for it.
 - `seed`: inserts Italian demo data (fictional customers, dogs, services, prices and appointments dated relative to today in `APP_TIMEZONE`, no invoices and no photos) in one transaction, then exits. It refuses with a non-zero exit when the database already holds a customer or a service. It needs the `POSTGRES_*` settings, `LOCAL_USER_NAME` and `LOCAL_USER_EMAIL`; `DEFAULT_CURRENCY` (default `EUR`) and `APP_TIMEZONE` (default `Europe/Rome`) are optional.
 
 ## Deploy

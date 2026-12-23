@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,8 +26,12 @@ const (
 	unlockRetrySeconds uint64 = 1
 	unlockMaxRetries   uint64 = 60
 
+	sqlStateAdminShutdown    = "57P01"
+	sqlStateCrashShutdown    = "57P02"
 	sqlStateCannotConnectNow = "57P03"
 )
+
+var transientSQLStates = []string{sqlStateAdminShutdown, sqlStateCrashShutdown, sqlStateCannotConnectNow}
 
 type Wait struct {
 	Interval       time.Duration
@@ -77,20 +81,13 @@ func waitForDatabase(ctx context.Context, conn *sql.DB, wait Wait) error {
 	for {
 		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, wait.AttemptTimeout)
 		err := conn.PingContext(attemptCtx)
-		attemptErr := attemptCtx.Err()
 		cancelAttempt()
 		if err == nil {
 			return nil
 		}
 
-		var opErr *net.OpError
-		var dnsErr *net.DNSError
-		transient := errors.Is(attemptErr, context.DeadlineExceeded) || errors.As(err, &opErr) || errors.As(err, &dnsErr)
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
-			transient = pgErr.Code == sqlStateCannotConnectNow
-		}
-		if !transient && ctx.Err() == nil {
+		if errors.As(err, &pgErr) && !slices.Contains(transientSQLStates, pgErr.Code) {
 			return fmt.Errorf("connect to database: %w", err)
 		}
 

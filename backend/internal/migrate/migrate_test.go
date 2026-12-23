@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
@@ -276,6 +277,39 @@ func TestUp(t *testing.T) {
 		serving.Wait()
 		assert.GreaterOrEqual(t, accepted, minAttempts)
 		assert.Equal(t, accepted-1, strings.Count(logs.String(), retryLogLine))
+	})
+
+	t.Run("connection closed during the handshake is retried until the limit", func(t *testing.T) {
+		listener, err := net.Listen("tcp", loopbackHost+":0")
+		require.NoError(t, err)
+		address, ok := listener.Addr().(*net.TCPAddr)
+		require.True(t, ok)
+		var serving sync.WaitGroup
+		var accepted int
+		serving.Go(func() {
+			for {
+				conn, acceptErr := listener.Accept()
+				if acceptErr != nil {
+					return
+				}
+				accepted++
+				_, receiveErr := pgproto3.NewBackend(conn, conn).ReceiveStartupMessage()
+				assert.NoError(t, receiveErr)
+				assert.NoError(t, conn.Close())
+			}
+		})
+		pg := config.Postgres{Host: loopbackHost, Port: uint16(address.Port)}
+		started := time.Now()
+
+		err = migrate.Up(context.Background(), pg, briefWait)
+
+		elapsed := time.Since(started)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		assert.GreaterOrEqual(t, elapsed, briefWait.Limit)
+		assert.Less(t, elapsed, briefWait.Limit+promptReturn)
+		require.NoError(t, listener.Close())
+		serving.Wait()
+		assert.GreaterOrEqual(t, accepted, minAttempts)
 	})
 
 	t.Run("unresolvable host is retried until the limit", func(t *testing.T) {
