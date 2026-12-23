@@ -115,7 +115,7 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pg := dbtest.NewScratchDatabase(t)
 	ctx := context.Background()
-	require.NoError(t, migrate.Up(ctx, pg))
+	require.NoError(t, migrate.Up(ctx, pg, migrate.Wait{Interval: time.Second, AttemptTimeout: time.Minute, Limit: time.Minute}))
 	pool, err := db.NewPool(ctx, pg)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)

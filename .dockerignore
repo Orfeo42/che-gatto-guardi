@@ -1,0 +1,13 @@
+*
+!app
+!backend
+!build/nginx.conf
+app/android
+app/build
+app/.fvm
+app/lib/l10n/app_localizations*.dart
+backend/bin
+**/.dart_tool
+**/.flutter-plugins-dependencies
+**/.env*
+**/*.dump

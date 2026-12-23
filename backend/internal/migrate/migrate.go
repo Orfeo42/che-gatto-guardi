@@ -2,10 +2,15 @@ package migrate
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
@@ -20,15 +25,31 @@ const (
 	lockMaxRetries     uint64 = 300
 	unlockRetrySeconds uint64 = 1
 	unlockMaxRetries   uint64 = 60
+
+	sqlStateAdminShutdown    = "57P01"
+	sqlStateCrashShutdown    = "57P02"
+	sqlStateCannotConnectNow = "57P03"
 )
 
-func Up(ctx context.Context, pg config.Postgres) error {
+var transientSQLStates = []string{sqlStateAdminShutdown, sqlStateCrashShutdown, sqlStateCannotConnectNow}
+
+type Wait struct {
+	Interval       time.Duration
+	AttemptTimeout time.Duration
+	Limit          time.Duration
+}
+
+func Up(ctx context.Context, pg config.Postgres, wait Wait) error {
 	connConfig, err := pgx.ParseConfig(db.ConnString(pg))
 	if err != nil {
 		return fmt.Errorf("parse postgres connection config: %w", err)
 	}
 	conn := stdlib.OpenDB(*connConfig)
 	defer func() { _ = conn.Close() }()
+
+	if err = waitForDatabase(ctx, conn, wait); err != nil {
+		return err
+	}
 
 	locker, err := lock.NewPostgresSessionLocker(
 		lock.WithLockTimeout(lockRetrySeconds, lockMaxRetries),
@@ -52,4 +73,34 @@ func Up(ctx context.Context, pg config.Postgres) error {
 	}
 
 	return nil
+}
+
+func waitForDatabase(ctx context.Context, conn *sql.DB, wait Wait) error {
+	waitCtx, cancel := context.WithTimeout(ctx, wait.Limit)
+	defer cancel()
+	for {
+		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, wait.AttemptTimeout)
+		err := conn.PingContext(attemptCtx)
+		cancelAttempt()
+		if err == nil {
+			return nil
+		}
+
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && !slices.Contains(transientSQLStates, pgErr.Code) {
+			return fmt.Errorf("connect to database: %w", err)
+		}
+
+		select {
+		case <-waitCtx.Done():
+		case <-time.After(wait.Interval):
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("wait for database: %w", ctx.Err())
+		}
+		if waitCtx.Err() != nil {
+			return fmt.Errorf("wait for database: %w", err)
+		}
+		slog.LogAttrs(ctx, slog.LevelWarn, "waiting for database", slog.Any("error", err))
+	}
 }

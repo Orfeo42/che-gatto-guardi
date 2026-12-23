@@ -27,6 +27,7 @@ const (
 	pollAttempts   = 50
 	pollInterval   = 100 * time.Millisecond
 	runStopTimeout = 5 * time.Second
+	commandTimeout = time.Second
 	healthPortEnv  = "HEALTH_PORT"
 	apiPortEnv     = "API_PORT"
 	dummyHost      = "localhost"
@@ -214,9 +215,12 @@ func TestDispatch(t *testing.T) {
 		t.Setenv("S3_HOST", "")
 		t.Setenv("POSTGRES_PORT", strconv.Itoa(freePort(t)))
 
-		_, err := dispatch(context.Background(), []string{commandMigrate})
+		ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+		defer cancel()
 
-		require.Error(t, err)
+		_, err := dispatch(ctx, []string{commandMigrate})
+
+		require.ErrorIs(t, err, context.DeadlineExceeded)
 		var valueErr *config.ValueError
 		assert.NotErrorAs(t, err, &valueErr)
 	})
@@ -322,7 +326,11 @@ func TestMainFunction(t *testing.T) {
 	t.Run("seed on a database with customers reports the refusal", func(t *testing.T) {
 		pg := dbtest.NewScratchDatabase(t)
 		ctx := context.Background()
-		require.NoError(t, migrate.Up(ctx, pg))
+		require.NoError(t, migrate.Up(ctx, pg, migrate.Wait{
+			Interval:       migrateWaitInterval,
+			AttemptTimeout: migrateAttemptTimeout,
+			Limit:          migrateWaitLimit,
+		}))
 		pool, err := pgxpool.New(ctx, db.ConnString(pg))
 		require.NoError(t, err)
 		defer pool.Close()

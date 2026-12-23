@@ -43,6 +43,10 @@ const (
 	idleTimeout       = 60 * time.Second
 	serverCount       = 2
 
+	migrateWaitInterval   = 2 * time.Second
+	migrateAttemptTimeout = 5 * time.Second
+	migrateWaitLimit      = 2 * time.Minute
+
 	commandServe   = ""
 	commandMigrate = "migrate"
 	commandSeed    = "seed"
@@ -100,7 +104,12 @@ func dispatch(ctx context.Context, args []string) (string, error) {
 		if err := cfg.ValidateMigrate(); err != nil {
 			return commandMigrate, fmt.Errorf("validate config: %w", err)
 		}
-		if err := migrate.Up(ctx, cfg.Postgres()); err != nil {
+		wait := migrate.Wait{
+			Interval:       migrateWaitInterval,
+			AttemptTimeout: migrateAttemptTimeout,
+			Limit:          migrateWaitLimit,
+		}
+		if err := migrate.Up(ctx, cfg.Postgres(), wait); err != nil {
 			return commandMigrate, fmt.Errorf("migrate database: %w", err)
 		}
 
