@@ -76,7 +76,11 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 					return
 				}
-				slog.WarnContext(r.Context(), "response interrupted after it started", slog.Any("error", err))
+				if errors.Is(err, apperr.ErrUpstream) {
+					slog.WarnContext(r.Context(), "response interrupted after it started", slog.Any("error", err))
+				} else {
+					slog.ErrorContext(r.Context(), "response failed after it started", slog.Any("error", err), slog.String("stack", string(debug.Stack())))
+				}
 				panic(http.ErrAbortHandler)
 			}
 			status := http.StatusInternalServerError

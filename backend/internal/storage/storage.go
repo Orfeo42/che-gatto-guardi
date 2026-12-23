@@ -35,6 +35,19 @@ type Object struct {
 	Size        int64
 }
 
+type upstreamBody struct {
+	io.ReadCloser
+}
+
+func (b upstreamBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || errors.Is(err, io.EOF) {
+		return n, err
+	}
+
+	return n, fmt.Errorf("read object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
+}
+
 type S3 struct {
 	client *s3.Client
 	bucket string
@@ -93,5 +106,5 @@ func (s *S3) Get(ctx context.Context, key string) (Object, error) {
 		return Object{}, fmt.Errorf("get object: %w", apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, err)))
 	}
 
-	return Object{Body: output.Body, ContentType: aws.ToString(output.ContentType), Size: aws.ToInt64(output.ContentLength)}, nil
+	return Object{Body: upstreamBody{output.Body}, ContentType: aws.ToString(output.ContentType), Size: aws.ToInt64(output.ContentLength)}, nil
 }

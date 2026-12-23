@@ -807,11 +807,11 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &logs
 }
 
-func assertAbortedPhoto(t *testing.T, pool *pgxpool.Pool, dogID uuid.UUID, size int64) {
+func abortedPhotoLogs(t *testing.T, pool *pgxpool.Pool, dogID uuid.UUID, failure error, size int64) string {
 	t.Helper()
 	partial := strings.Repeat("x", streamedBytes)
 	logs := captureLogs(t)
-	backend := httptest.NewUnstartedServer(photoHandler(t, pool, io.MultiReader(strings.NewReader(partial), iotest.ErrReader(errUnclassified)), size))
+	backend := httptest.NewUnstartedServer(photoHandler(t, pool, io.MultiReader(strings.NewReader(partial), iotest.ErrReader(failure)), size))
 	backend.Config.ErrorLog = slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)
 	backend.Start()
 	defer backend.Close()
@@ -828,7 +828,8 @@ func assertAbortedPhoto(t *testing.T, pool *pgxpool.Pool, dogID uuid.UUID, size 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.True(t, strings.HasPrefix(partial, string(body)))
 	assert.Equal(t, 1, strings.Count(logs.String(), "level="))
-	assert.Contains(t, logs.String(), `level=WARN msg="response interrupted after it started"`)
+
+	return logs.String()
 }
 
 func TestServerFailureAfterResponseStarted(t *testing.T) {
@@ -850,11 +851,26 @@ func TestServerFailureAfterResponseStarted(t *testing.T) {
 		assert.Contains(t, logs.String(), `level=INFO msg="client went away during the response"`)
 	})
 
+	upstream := apperr.With(apperr.ReasonStorageUnavailable, errors.Join(apperr.ErrUpstream, errUnclassified))
+
 	t.Run("storage read fails mid-stream without a content length", func(t *testing.T) {
-		assertAbortedPhoto(t, pool, dogID, 0)
+		logs := abortedPhotoLogs(t, pool, dogID, upstream, 0)
+
+		assert.Contains(t, logs, `level=WARN msg="response interrupted after it started"`)
+		assert.NotContains(t, logs, "stack=")
 	})
 
 	t.Run("storage read fails mid-stream with a content length", func(t *testing.T) {
-		assertAbortedPhoto(t, pool, dogID, streamedBytes+1)
+		logs := abortedPhotoLogs(t, pool, dogID, upstream, streamedBytes+1)
+
+		assert.Contains(t, logs, `level=WARN msg="response interrupted after it started"`)
+		assert.NotContains(t, logs, "stack=")
+	})
+
+	t.Run("own fault mid-stream", func(t *testing.T) {
+		logs := abortedPhotoLogs(t, pool, dogID, errUnclassified, 0)
+
+		assert.Contains(t, logs, `level=ERROR msg="response failed after it started"`)
+		assert.Contains(t, logs, "stack=")
 	})
 }

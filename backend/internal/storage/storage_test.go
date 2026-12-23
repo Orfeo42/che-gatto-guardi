@@ -29,6 +29,7 @@ const (
 	testBucket  = "bucket"
 	missingKey  = "missing"
 	deniedKey   = "denied"
+	shortKey    = "short"
 
 	noSuchKeyBody    = "<Error><Code>NoSuchKey</Code></Error>"
 	accessDeniedBody = "<Error><Code>AccessDenied</Code></Error>"
@@ -56,6 +57,10 @@ func newFakeStore(t *testing.T) *storage.S3 {
 		case "/" + testBucket + "/" + deniedKey:
 			w.WriteHeader(http.StatusForbidden)
 			_, err := io.WriteString(w, accessDeniedBody)
+			assert.NoError(t, err)
+		case "/" + testBucket + "/" + shortKey:
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)+1))
+			_, err := io.WriteString(w, payload)
 			assert.NoError(t, err)
 		default:
 			w.Header().Set("Content-Type", contentType)
@@ -133,6 +138,18 @@ func TestS3Get(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, object.Body.Close())
 		assert.Equal(t, payload, string(body))
+	})
+
+	t.Run("a body cut short is unavailable storage", func(t *testing.T) {
+		object, err := newFakeStore(t).Get(t.Context(), shortKey)
+		require.NoError(t, err)
+
+		_, err = io.ReadAll(object.Body)
+
+		require.NoError(t, object.Body.Close())
+		require.ErrorIs(t, err, apperr.ErrUpstream)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.Equal(t, apperr.ReasonStorageUnavailable, apperr.ReasonOf(err))
 	})
 
 	t.Run("no such key is not found", func(t *testing.T) {
