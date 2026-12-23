@@ -568,3 +568,54 @@ func TestTimeZone(t *testing.T) {
 		assert.Equal(t, "Mars/Olympus", valueErr.Value)
 	})
 }
+
+func TestValidateMigrate(t *testing.T) {
+	t.Run("requires only the database settings", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("S3_HOST", "")
+		t.Setenv("LOCAL_USER_NAME", "")
+
+		cfg := config.Load()
+		require.NoError(t, cfg.ValidateMigrate())
+		assert.Equal(t, "gatto", cfg.Postgres().Database)
+		assert.NotZero(t, cfg.Postgres().Port)
+	})
+
+	t.Run("missing database host returns error", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("POSTGRES_HOST", "")
+
+		cfg := config.Load()
+		require.ErrorIs(t, cfg.ValidateMigrate(), config.ErrMissingValue)
+	})
+}
+
+func TestValidateSeed(t *testing.T) {
+	t.Run("does not require the storage settings", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("S3_HOST", "")
+		t.Setenv("APP_TIMEZONE", "")
+
+		cfg := config.Load()
+		require.NoError(t, cfg.ValidateSeed())
+		assert.Equal(t, validEmail, cfg.LocalUser().Email)
+		assert.Equal(t, "EUR", cfg.DefaultCurrency())
+		assert.Equal(t, "Europe/Rome", cfg.TimeZone().String())
+	})
+
+	t.Run("missing database host returns error", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("POSTGRES_HOST", "")
+
+		cfg := config.Load()
+		require.ErrorIs(t, cfg.ValidateSeed(), config.ErrMissingValue)
+	})
+
+	t.Run("missing local user returns error", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("LOCAL_USER_NAME", "")
+
+		cfg := config.Load()
+		require.ErrorIs(t, cfg.ValidateSeed(), config.ErrMissingValue)
+	})
+}

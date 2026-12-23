@@ -4,23 +4,22 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
+	"github.com/Orfeo42/che-gatto-guardi/backend/migrations"
 )
 
 const (
-	migrationsDir         = "../../migrations"
-	versionBeforePricing  = 5
-	versionPricing        = 6
-	scratchDatabasePrefix = "migration_test_"
+	versionBeforePricing = 5
+	versionPricing       = 6
 
 	seedPricingRows = `
 INSERT INTO users (id, oidc_subject, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'migration-subject', 'Sitter', 'sitter@example.com', 'sitter');
@@ -50,31 +49,12 @@ type scratchDatabase struct {
 
 func newScratchDatabase(t *testing.T) scratchDatabase {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("integration test needs Postgres")
-	}
-
-	ctx := context.WithoutCancel(t.Context())
-	config, err := pgx.ParseConfig("")
+	config, err := pgx.ParseConfig(db.ConnString(dbtest.NewScratchDatabase(t)))
 	require.NoError(t, err)
-
-	admin := stdlib.OpenDB(*config)
-	t.Cleanup(func() { require.NoError(t, admin.Close()) })
-
-	name := scratchDatabasePrefix + strings.ReplaceAll(uuid.NewString(), "-", "")
-	_, err = admin.ExecContext(ctx, "CREATE DATABASE "+name)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, dropErr := admin.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-		require.NoError(t, dropErr)
-	})
-
-	scratchConfig := config.Copy()
-	scratchConfig.Database = name
-	conn := stdlib.OpenDB(*scratchConfig)
+	conn := stdlib.OpenDB(*config)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS(migrationsDir))
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.Files)
 	require.NoError(t, err)
 
 	return scratchDatabase{conn: conn, provider: provider}

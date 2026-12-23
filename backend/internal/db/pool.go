@@ -18,7 +18,7 @@ const (
 	sslModeDisable = "disable"
 )
 
-func NewPool(ctx context.Context, pg config.Postgres) (*pgxpool.Pool, error) {
+func ConnString(pg config.Postgres) string {
 	connString := url.URL{
 		Scheme:   postgresScheme,
 		User:     url.UserPassword(pg.User, pg.Password),
@@ -27,7 +27,11 @@ func NewPool(ctx context.Context, pg config.Postgres) (*pgxpool.Pool, error) {
 		RawQuery: url.Values{sslModeKey: {sslModeDisable}}.Encode(),
 	}
 
-	poolConfig, err := pgxpool.ParseConfig(connString.String())
+	return connString.String()
+}
+
+func NewPool(ctx context.Context, pg config.Postgres) (*pgxpool.Pool, error) {
+	poolConfig, err := pgxpool.ParseConfig(ConnString(pg))
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres connection config: %w", err)
 	}

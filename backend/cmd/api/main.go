@@ -24,9 +24,11 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/prices"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/seed"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/server"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/services"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/settings"
@@ -40,23 +42,91 @@ const (
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 60 * time.Second
 	serverCount       = 2
+
+	commandServe   = ""
+	commandMigrate = "migrate"
+	commandSeed    = "seed"
 )
+
+type unknownCommandError struct {
+	arguments     []string
+	validCommands []string
+}
+
+func (e *unknownCommandError) Error() string {
+	return "unknown command"
+}
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 
-	err := run(ctx)
+	command, err := dispatch(ctx, os.Args[1:])
 	stop()
 	if err != nil {
+		var commandErr *unknownCommandError
+		if errors.As(err, &commandErr) {
+			slog.LogAttrs(context.Background(), slog.LevelError, "unknown command",
+				slog.Any("arguments", commandErr.arguments),
+				slog.Any("valid_commands", commandErr.validCommands),
+			)
+			os.Exit(1)
+		}
+
 		attrs := []slog.Attr{slog.Any("error", err)}
 		var valueErr *config.ValueError
 		if errors.As(err, &valueErr) {
 			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value))
 		}
-		slog.LogAttrs(context.Background(), slog.LevelError, "api stopped with error", attrs...)
+		switch command {
+		case commandMigrate:
+			slog.LogAttrs(context.Background(), slog.LevelError, "migrate failed", attrs...)
+		case commandSeed:
+			slog.LogAttrs(context.Background(), slog.LevelError, "seed failed", attrs...)
+		default:
+			slog.LogAttrs(context.Background(), slog.LevelError, "api stopped with error", attrs...)
+		}
 		os.Exit(1)
+	}
+}
+
+func dispatch(ctx context.Context, args []string) (string, error) {
+	switch {
+	case len(args) == 0:
+		return commandServe, run(ctx)
+	case len(args) == 1 && args[0] == commandMigrate:
+		cfg := config.Load()
+		if err := cfg.ValidateMigrate(); err != nil {
+			return commandMigrate, fmt.Errorf("validate config: %w", err)
+		}
+		if err := migrate.Up(ctx, cfg.Postgres()); err != nil {
+			return commandMigrate, fmt.Errorf("migrate database: %w", err)
+		}
+
+		return commandMigrate, nil
+	case len(args) == 1 && args[0] == commandSeed:
+		cfg := config.Load()
+		if err := cfg.ValidateSeed(); err != nil {
+			return commandSeed, fmt.Errorf("validate config: %w", err)
+		}
+		pool, err := db.NewPool(ctx, cfg.Postgres())
+		if err != nil {
+			return commandSeed, fmt.Errorf("connect database: %w", err)
+		}
+		defer pool.Close()
+		if err = seed.Run(ctx, pool, seed.Params{
+			User:     cfg.LocalUser(),
+			Currency: cfg.DefaultCurrency(),
+			Location: cfg.TimeZone(),
+			Now:      time.Now(),
+		}); err != nil {
+			return commandSeed, fmt.Errorf("seed database: %w", err)
+		}
+
+		return commandSeed, nil
+	default:
+		return "", &unknownCommandError{arguments: args, validCommands: []string{commandMigrate, commandSeed}}
 	}
 }
 

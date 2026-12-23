@@ -137,6 +137,15 @@ func (q *Queries) LockCustomer(ctx context.Context, id uuid.UUID) (uuid.UUID, er
 	return id_2, err
 }
 
+const lockCustomersTable = `-- name: LockCustomersTable :exec
+LOCK TABLE customers IN SHARE ROW EXCLUSIVE MODE
+`
+
+func (q *Queries) LockCustomersTable(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCustomersTable)
+	return err
+}
+
 const updateCustomer = `-- name: UpdateCustomer :one
 UPDATE customers
 SET name = $1, phone = $2, email = $3, notes = $4

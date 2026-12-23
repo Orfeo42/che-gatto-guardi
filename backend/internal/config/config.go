@@ -173,6 +173,45 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: webOriginEnv, Value: c.rawWebOrigin, Err: ErrInvalidOrigin}
 	}
 
+	if err = c.validatePostgres(); err != nil {
+		return err
+	}
+	if err = c.validateS3(); err != nil {
+		return err
+	}
+	if err = c.validateData(); err != nil {
+		return err
+	}
+
+	overdueInterval, err := time.ParseDuration(c.rawOverdueInterval)
+	if err != nil {
+		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: errors.Join(ErrInvalidInterval, err)}
+	}
+	if overdueInterval <= 0 {
+		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: ErrInvalidInterval}
+	}
+
+	c.healthPort = healthPort
+	c.apiPort = apiPort
+	c.webOrigin = c.rawWebOrigin
+	c.overdueInterval = overdueInterval
+
+	return nil
+}
+
+func (c *Config) ValidateMigrate() error {
+	return c.validatePostgres()
+}
+
+func (c *Config) ValidateSeed() error {
+	if err := c.validatePostgres(); err != nil {
+		return err
+	}
+
+	return c.validateData()
+}
+
+func (c *Config) validatePostgres() error {
 	if c.postgres.Host == "" {
 		return &ValueError{Variable: postgresHostEnv, Err: ErrMissingValue}
 	}
@@ -193,10 +232,12 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: postgresDBEnv, Err: ErrMissingValue}
 	}
 
-	if err = c.validateS3(); err != nil {
-		return err
-	}
+	c.postgres.Port = uint16(postgresPort)
 
+	return nil
+}
+
+func (c *Config) validateData() error {
 	if c.localUser.Name == "" {
 		return &ValueError{Variable: localUserNameEnv, Err: ErrMissingValue}
 	}
@@ -215,26 +256,13 @@ func (c *Config) Validate() error {
 		return &ValueError{Variable: defaultCurrencyEnv, Value: c.rawCurrency, Err: ErrInvalidCurrency}
 	}
 
-	overdueInterval, err := time.ParseDuration(c.rawOverdueInterval)
-	if err != nil {
-		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: errors.Join(ErrInvalidInterval, err)}
-	}
-	if overdueInterval <= 0 {
-		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: ErrInvalidInterval}
-	}
-
 	timezone, err := time.LoadLocation(c.rawTimezone)
 	if err != nil {
 		return &ValueError{Variable: timezoneEnv, Value: c.rawTimezone, Err: errors.Join(ErrInvalidTimezone, err)}
 	}
 
-	c.healthPort = healthPort
-	c.apiPort = apiPort
-	c.webOrigin = c.rawWebOrigin
-	c.postgres.Port = uint16(postgresPort)
 	c.localUser.Email = c.rawLocalUserMail
 	c.currency = c.rawCurrency
-	c.overdueInterval = overdueInterval
 	c.timezone = timezone
 
 	return nil
