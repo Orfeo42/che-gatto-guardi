@@ -1341,6 +1341,29 @@ func TestServerNeverLogsRejectedDeviceTokens(t *testing.T) {
 	}
 }
 
+func TestServerNeverLogsRejectedParameters(t *testing.T) {
+	const secret = "secret-value"
+	handler := newHandler(t, db.New(nil), uuid.New())
+
+	tests := []struct{ name, method, target, wantLog string }{
+		{name: "path parameter", method: http.MethodDelete, target: "/api/v1/devices/" + secret, wantLog: "device_id"},
+		{name: "integer query parameter", method: http.MethodGet, target: "/api/v1/customers?limit=" + secret, wantLog: "an invalid integer"},
+		{name: "date query parameter", method: http.MethodGet, target: "/api/v1/appointments?from=" + secret, wantLog: "from"},
+		{name: "enum query parameter", method: http.MethodGet, target: "/api/v1/appointments?status=" + secret, wantLog: "status"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			logs := captureLogs(t)
+
+			rec := do(t, handler, test.method, test.target, nil)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Contains(t, logs.String(), test.wantLog)
+			assert.NotContains(t, logs.String(), secret)
+		})
+	}
+}
+
 func TestServerRoutesAppointmentPreview(t *testing.T) {
 	pool, dogID := createDogWithPhoto(t)
 	serviceID := uuid.New()

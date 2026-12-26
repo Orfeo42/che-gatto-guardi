@@ -137,7 +137,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	router := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 		BaseURL: api.BasePath,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			slog.InfoContext(r.Context(), "invalid request parameters", slog.Any("error", err))
+			slog.InfoContext(r.Context(), "invalid request parameters", slog.String("error", describeParameterError(err)))
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 	})
@@ -156,7 +156,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 				return
 			}
-			slog.InfoContext(ctx, "request validation failed", slog.Any("error", err), slog.Int("status", opts.StatusCode))
+			slog.InfoContext(ctx, "request validation failed", slog.String("error", describeValidationError(err)), slog.Int("status", opts.StatusCode))
 			switch opts.StatusCode {
 			case http.StatusBadRequest:
 				problem.WriteReason(w, opts.StatusCode, apperr.ReasonValidationFailed)
@@ -208,6 +208,39 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 // describeSchemaError leaves out the rejected value, which can hold the Firebase installation ID of a device.
 func describeSchemaError(err *openapi3.SchemaError) string {
 	return fmt.Sprintf("error at \"/%s\": %s", strings.Join(err.JSONPointer(), "/"), err.Reason)
+}
+
+// describeParameterError names the parameter and leaves out its value.
+func describeParameterError(err error) string {
+	var invalid *api.InvalidParamFormatError
+	if errors.As(err, &invalid) {
+		return fmt.Sprintf("parameter %q has an invalid format", invalid.ParamName)
+	}
+
+	return err.Error()
+}
+
+// describeValidationError leaves out the value of a parameter that cannot be parsed.
+func describeValidationError(err error) string {
+	var rejected *openapi3filter.RequestError
+	var unparsed *openapi3filter.ParseError
+	if !errors.As(err, &rejected) || rejected.Parameter == nil || !errors.As(err, &unparsed) {
+		return err.Error()
+	}
+
+	return fmt.Sprintf("parameter %q in %s has an error: %s", rejected.Parameter.Name, rejected.Parameter.In, parseReason(unparsed))
+}
+
+func parseReason(err *openapi3filter.ParseError) string {
+	if err.Reason != "" {
+		return err.Reason
+	}
+	var cause *openapi3filter.ParseError
+	if errors.As(err.Cause, &cause) {
+		return parseReason(cause)
+	}
+
+	return "invalid format"
 }
 
 type trackingWriter struct {
