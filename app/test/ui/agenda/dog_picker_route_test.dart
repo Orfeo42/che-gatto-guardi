@@ -208,8 +208,9 @@ void main() {
 
     await _tap(tester, menu);
     expect(find.text(otherUser.name), findsWidgets);
-    await tester.tapAt(Offset.zero);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(find.text(otherUser.name), findsNothing);
 
     expect(fakes.appointments.listCalls, hasLength(listed));
 
