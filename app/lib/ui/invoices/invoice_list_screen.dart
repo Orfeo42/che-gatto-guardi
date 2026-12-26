@@ -13,7 +13,6 @@ import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
 import '../customers/customer_picker_dialog.dart';
-import 'invoice_generate_dialog.dart';
 import 'invoice_list_view_model.dart';
 import 'invoice_paths.dart';
 import 'invoice_period.dart';
@@ -39,10 +38,22 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     widget.customers,
   );
 
+  bool _covered = false;
+
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && _covered) {
+      unawaited(_refresh());
+    }
+    _covered = !current;
   }
 
   @override
@@ -51,11 +62,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     super.dispose();
   }
 
-  Future<void> _open(String path) async {
-    await context.push(path);
-    if (!mounted) {
-      return;
-    }
+  Future<void> _refresh() async {
     await _viewModel.refresh();
     final failure = _viewModel.reloadFailure;
     if (mounted && failure != null) {
@@ -63,16 +70,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     }
   }
 
-  Future<void> _generate() async {
-    final invoice = await showInvoiceGenerateDialog(
-      context,
-      invoices: widget.invoices,
-      customers: widget.customers,
-    );
-    if (invoice != null && mounted) {
-      await _open(invoicePath(invoice.id));
-    }
-  }
+  void _open(String path) => unawaited(context.push(path));
 
   Future<void> _pickCustomer() async {
     final customer = await showCustomerPicker(
@@ -91,7 +89,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.invoiceNew,
-        onPressed: _generate,
+        onPressed: () => _open(newInvoicePath),
         child: const Icon(Icons.add),
       ),
       body: ListenableBuilder(
