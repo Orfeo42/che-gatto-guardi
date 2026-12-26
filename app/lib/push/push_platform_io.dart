@@ -16,6 +16,27 @@ Future<PushPlatform> createPushPlatform() async {
       UnsupportedNotifications(),
     );
   }
+  return PushPlatform(DevicePlatform.android, await _startNotifications());
+}
+
+/// The app must start also when the notifications do not.
+Future<DeviceNotifications> _startNotifications() async {
+  try {
+    return await _startAndroidNotifications();
+  } on Object catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'push notifications',
+        context: ErrorDescription('while starting the notifications'),
+      ),
+    );
+    return const UnsupportedNotifications();
+  }
+}
+
+Future<DeviceNotifications> _startAndroidNotifications() async {
   final plugin = FlutterLocalNotificationsPlugin();
   final notifications = AndroidNotifications(
     permissions: PluginAndroidPermissions(plugin),
@@ -31,5 +52,5 @@ Future<PushPlatform> createPushPlatform() async {
     FirebaseMessaging.onMessage.map((message) => message.data),
     display,
   );
-  return PushPlatform(DevicePlatform.android, notifications);
+  return notifications;
 }

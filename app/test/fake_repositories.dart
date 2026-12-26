@@ -446,6 +446,9 @@ class FakeAppointmentRepository implements AppointmentRepository {
   final updatedIds = <String>[];
   final cancelled = <String>[];
   final doneIds = <String>[];
+
+  /// Holds [done] until completed.
+  Completer<void>? doneGate;
   final noShowIds = <String>[];
   final reopened = <String>[];
   final previewed = <AppointmentPreviewInput>[];
@@ -597,6 +600,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
   @override
   Future<Appointment> done(String id) async {
     doneIds.add(id);
+    await doneGate?.future;
     return _setStatus(id, AppointmentStatus.done);
   }
 

@@ -26,6 +26,7 @@ class PushMessage {
   static const _doneMessageKey = 'done_message';
   static const _noShowMessageKey = 'no_show_message';
   static const _changedMessageKey = 'changed_message';
+  static const _notStartedMessageKey = 'not_started_message';
   static const _failedMessageKey = 'failed_message';
   static const _keys = [
     _kindKey,
@@ -37,10 +38,17 @@ class PushMessage {
     _doneMessageKey,
     _noShowMessageKey,
     _changedMessageKey,
+    _notStartedMessageKey,
     _failedMessageKey,
   ];
 
-  /// Returns null for a message of another kind or with a missing field.
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  /// Returns null for a message of another kind, with a missing field or with
+  /// an appointment id that is not a UUID.
   static PushMessage? fromData(Map<String, Object?> data) {
     final fields = <String, String>{};
     for (final key in _keys) {
@@ -51,7 +59,7 @@ class PushMessage {
       fields[key] = value;
     }
     if (!_kinds.contains(fields[_kindKey]) ||
-        fields[_appointmentIdKey]!.isEmpty) {
+        !_uuid.hasMatch(fields[_appointmentIdKey]!)) {
       return null;
     }
     return PushMessage._(fields);
@@ -79,6 +87,7 @@ class PushMessage {
   String get doneMessage => _data[_doneMessageKey]!;
   String get noShowMessage => _data[_noShowMessageKey]!;
   String get changedMessage => _data[_changedMessageKey]!;
+  String get notStartedMessage => _data[_notStartedMessageKey]!;
   String get failedMessage => _data[_failedMessageKey]!;
 
   String encode() => jsonEncode(_data);

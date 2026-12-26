@@ -1,3 +1,5 @@
+import 'package:cgg_api/generated/exports.dart';
+
 import '../data/api_exception.dart';
 import '../data/appointment_repository.dart';
 import 'push_message.dart';
@@ -14,21 +16,35 @@ abstract class PushDisplay {
 
 /// Runs a notification button and shows how it went.
 class PushActionHandler {
-  const PushActionHandler(this._appointments, this._display, this._onHandled);
+  PushActionHandler(this._appointments, this._openDisplay, this._onHandled);
 
   final AppointmentRepository _appointments;
-  final PushDisplay _display;
+  final Future<PushDisplay> Function() _openDisplay;
   final void Function(String appointmentId) _onHandled;
+
+  /// The appointments with a button at work.
+  final _running = <String>{};
 
   Future<void> handle(String? actionId, String? payload) async {
     final action = PushAction.byId(actionId);
     final message = PushMessage.decode(payload);
-    if (action == null || message == null) {
+    if (action == null ||
+        message == null ||
+        !_running.add(message.appointmentId)) {
       return;
     }
-    await _display.showPending(message);
+    try {
+      await _handle(action, message);
+    } finally {
+      _running.remove(message.appointmentId);
+    }
+  }
+
+  Future<void> _handle(PushAction action, PushMessage message) async {
+    final display = await _openDisplay();
+    await display.showPending(message);
     final result = await _run(action, message);
-    await _display.showResult(message, result);
+    await display.showResult(message, result);
     _onHandled(message.appointmentId);
   }
 
@@ -43,9 +59,14 @@ class PushActionHandler {
           return message.noShowMessage;
       }
     } on ApiException catch (error) {
-      return error.failure == ApiFailure.conflict
-          ? message.changedMessage
-          : message.failedMessage;
+      return _failureText(error, message);
     }
   }
+
+  String _failureText(ApiException error, PushMessage message) =>
+      switch (error.code) {
+        ProblemCode.appointmentNotScheduled => message.changedMessage,
+        ProblemCode.appointmentNotStarted => message.notStartedMessage,
+        _ => message.failedMessage,
+      };
 }

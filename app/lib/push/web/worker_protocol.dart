@@ -3,6 +3,7 @@ import '../../ui/agenda/agenda_paths.dart';
 const _workerFile = 'firebase-messaging-sw.js';
 const _apiParameter = 'api';
 const _agendaParameter = 'agenda';
+const _savingParameter = 'saving';
 const _typeKey = 'type';
 const _appointmentIdKey = 'appointment_id';
 
@@ -39,7 +40,11 @@ class WorkerEvent {
 
 /// The worker is a static file, so its settings travel in the query of its
 /// address, which the browser keeps while the app is closed.
-String workerPath({required Uri page, required String apiBaseUrl}) => Uri(
+String workerPath({
+  required Uri page,
+  required String apiBaseUrl,
+  required String savingText,
+}) => Uri(
   path: _workerFile,
   queryParameters: {
     _apiParameter: page.resolve(apiBaseUrl).toString(),
@@ -47,5 +52,6 @@ String workerPath({required Uri page, required String apiBaseUrl}) => Uri(
         .resolve('.')
         .replace(fragment: agendaPath)
         .toString(),
+    _savingParameter: savingText,
   },
 ).toString();

@@ -41,6 +41,17 @@ void main() {
     expect(viewModel.status, NotificationsStatus.unsupported);
   });
 
+  test('keeps the device registered while unsupported', () async {
+    push.store.stored = deviceId;
+    push.notifications.supported = false;
+
+    await viewModel.load();
+
+    expect(viewModel.status, NotificationsStatus.unsupported);
+    expect(push.store.stored, deviceId);
+    expect(push.devices.deleted, isEmpty);
+  });
+
   test('starts off without asking for the permission', () async {
     await viewModel.load();
 
