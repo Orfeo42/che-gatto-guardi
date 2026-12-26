@@ -1,3 +1,5 @@
+import 'package:che_gatto_guardi/l10n/app_localizations.dart';
+import 'package:che_gatto_guardi/locale.dart';
 import 'package:che_gatto_guardi/push/web/worker_protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,6 +32,23 @@ void main() {
 
     expect(path.queryParameters['api'], 'http://localhost:8080/api/v1');
   });
+
+  for (final locale in appLocales) {
+    test('the worker saves with the text of the $locale language', () {
+      final path = Uri.parse(
+        localizedWorkerPath(
+          page: Uri.parse('https://gatto.example/'),
+          apiBaseUrl: '/api/v1',
+          locales: [locale],
+        ),
+      );
+
+      expect(
+        path.queryParameters['saving'],
+        lookupAppLocalizations(locale).notificationsSaving,
+      );
+    });
+  }
 
   test('reads the messages of the worker', () {
     final opened = WorkerEvent.parse({

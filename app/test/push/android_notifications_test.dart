@@ -39,8 +39,11 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
   }
 }
 
-LocalPushDisplay _display(_FakePlugin plugin) =>
-    LocalPushDisplay(plugin, 'Appointments', _savingText);
+LocalPushDisplay _display(_FakePlugin plugin) => LocalPushDisplay(
+  plugin,
+  channelName: 'Appointments',
+  pendingText: _savingText,
+);
 
 NotificationResponse _tap(String? payload) => NotificationResponse(
   notificationResponseType: NotificationResponseType.selectedNotification,

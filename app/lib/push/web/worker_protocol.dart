@@ -1,3 +1,6 @@
+import 'dart:ui';
+
+import '../../locale.dart';
 import '../../ui/agenda/agenda_paths.dart';
 
 const _workerFile = 'firebase-messaging-sw.js';
@@ -37,6 +40,18 @@ class WorkerEvent {
   final WorkerEventType type;
   final String appointmentId;
 }
+
+/// The worker has no access to the texts of the app, so it gets the one it
+/// shows while a button is at work in the language of the user.
+String localizedWorkerPath({
+  required Uri page,
+  required String apiBaseUrl,
+  required List<Locale> locales,
+}) => workerPath(
+  page: page,
+  apiBaseUrl: apiBaseUrl,
+  savingText: resolveLocalizations(locales).notificationsSaving,
+);
 
 /// The worker is a static file, so its settings travel in the query of its
 /// address, which the browser keeps while the app is closed.

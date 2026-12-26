@@ -16,7 +16,11 @@ int _notificationId(String appointmentId) => int.parse(
 );
 
 class LocalPushDisplay implements PushDisplay {
-  const LocalPushDisplay(this._plugin, this._channelName, this._pendingText);
+  const LocalPushDisplay(
+    this._plugin, {
+    required this._channelName,
+    required this._pendingText,
+  });
 
   final FlutterLocalNotificationsPlugin _plugin;
   final String _channelName;

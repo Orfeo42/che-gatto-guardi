@@ -30,8 +30,8 @@ Future<LocalPushDisplay> initializeLocalNotifications(
   final l10n = resolveLocalizations(PlatformDispatcher.instance.locales);
   return LocalPushDisplay(
     plugin,
-    l10n.notificationsChannel,
-    l10n.notificationsSaving,
+    channelName: l10n.notificationsChannel,
+    pendingText: l10n.notificationsSaving,
   );
 }
 
