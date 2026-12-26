@@ -2,41 +2,63 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../data/api_exception.dart';
-import '../../data/customer_repository.dart';
 import '../../data/dog_repository.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
 
 class DogPickerViewModel extends ChangeNotifier with SafeChangeNotifier {
-  DogPickerViewModel(this._customers, this._dogs);
+  DogPickerViewModel(this._dogs, {required this._excludedDogIds});
 
-  final CustomerRepository _customers;
   final DogRepository _dogs;
+  final Set<String> _excludedDogIds;
+  final Map<String, DogSearchResult> _selection = {};
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
-  List<Customer> _customerList = const [];
-  Customer? _customer;
-  List<Dog> _dogList = const [];
+  List<DogSearchResult> _results = const [];
+  int _total = 0;
+  String _query = '';
+  ApiFailure? _loadMoreFailure;
+  bool _loadingMore = false;
   int _generation = 0;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
-  List<Customer> get customers => _customerList;
-  Customer? get customer => _customer;
-  List<Dog> get dogs => _dogList;
+  List<DogSearchResult> get results => _results;
+  List<DogSearchResult> get selection => List.unmodifiable(_selection.values);
+  bool get hasMore => _results.length < _total;
+  bool get loadingMore => _loadingMore;
+  ApiFailure? get loadMoreFailure => _loadMoreFailure;
 
-  Future<void> search(String query) async {
+  bool isExcluded(String dogId) => _excludedDogIds.contains(dogId);
+
+  bool isSelected(String dogId) => _selection.containsKey(dogId);
+
+  void toggle(DogSearchResult result) {
+    final dogId = result.dog.id;
+    if (isExcluded(dogId)) {
+      return;
+    }
+    if (_selection.remove(dogId) == null) {
+      _selection[dogId] = result;
+    }
+    notifyListeners();
+  }
+
+  Future<void> load({String? query}) async {
+    _query = query ?? _query;
     final generation = ++_generation;
-    _customer = null;
     _status = LoadStatus.loading;
+    _loadingMore = false;
+    _loadMoreFailure = null;
     notifyListeners();
     try {
-      final result = await _customers.list(query: query);
+      final page = await _dogs.search(query: _query);
       if (generation != _generation) {
         return;
       }
-      _customerList = result.items;
+      _results = page.items;
+      _total = page.total;
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
       if (generation != _generation) {
@@ -48,32 +70,28 @@ class DogPickerViewModel extends ChangeNotifier with SafeChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> selectCustomer(Customer customer) async {
-    final generation = ++_generation;
-    _customer = customer;
-    _status = LoadStatus.loading;
+  Future<void> loadMore() async {
+    if (_status != LoadStatus.loaded || _loadingMore || !hasMore) {
+      return;
+    }
+    final generation = _generation;
+    _loadingMore = true;
+    _loadMoreFailure = null;
     notifyListeners();
     try {
-      final dogs = await _dogs.listByCustomer(customer.id);
+      final page = await _dogs.search(query: _query, offset: _results.length);
       if (generation != _generation) {
         return;
       }
-      _dogList = dogs;
-      _status = LoadStatus.loaded;
+      _results = [..._results, ...page.items];
+      _total = page.total;
     } on ApiException catch (error) {
       if (generation != _generation) {
         return;
       }
-      _failure = error.failure;
-      _status = LoadStatus.error;
+      _loadMoreFailure = error.failure;
     }
-    notifyListeners();
-  }
-
-  void back() {
-    _generation++;
-    _customer = null;
-    _status = LoadStatus.loaded;
+    _loadingMore = false;
     notifyListeners();
   }
 }

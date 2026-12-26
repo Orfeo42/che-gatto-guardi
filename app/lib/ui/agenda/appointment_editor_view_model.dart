@@ -385,29 +385,39 @@ class AppointmentEditorViewModel extends ChangeNotifier
     notifyListeners();
   }
 
-  Future<void> addDog(Customer customer, Dog dog) async {
-    if (_dogs.any((existing) => existing.dogId == dog.id)) {
-      return;
+  Future<void> addDogs(List<DogSearchResult> picks) async {
+    final pending = _notYetAdded(picks);
+    final addresses = {
+      for (final customerId in {
+        for (final pick in pending) pick.dog.customerId,
+      })
+        customerId: await _addresses.list(customerId),
+    };
+    for (final pick in _notYetAdded(pending)) {
+      _dogs.add(_newDog(pick, addresses[pick.dog.customerId]!));
     }
-    final addresses = await _addresses.list(customer.id);
-    if (_dogs.any((existing) => existing.dogId == dog.id)) {
-      return;
-    }
-    final defaultAddress = addresses.where((address) => address.isDefault);
-    _dogs.add(
-      EditorDog(
-        dogId: dog.id,
-        dogName: dog.name,
-        customerId: customer.id,
-        customerName: customer.name,
-        addresses: addresses,
-        addressId: (defaultAddress.firstOrNull ?? addresses.firstOrNull)?.id,
-        savedPricing: _savedDogs[dog.id]?.pricing,
-        savedSource: _savedDogs[dog.id]?.priceSource,
-      ),
-    );
     _refreshPreview();
     notifyListeners();
+  }
+
+  List<DogSearchResult> _notYetAdded(List<DogSearchResult> picks) => [
+    for (final pick in picks)
+      if (!_dogs.any((existing) => existing.dogId == pick.dog.id)) pick,
+  ];
+
+  EditorDog _newDog(DogSearchResult pick, List<CustomerAddress> addresses) {
+    final dog = pick.dog;
+    final defaultAddress = addresses.where((address) => address.isDefault);
+    return EditorDog(
+      dogId: dog.id,
+      dogName: dog.name,
+      customerId: dog.customerId,
+      customerName: pick.customerName,
+      addresses: addresses,
+      addressId: (defaultAddress.firstOrNull ?? addresses.firstOrNull)?.id,
+      savedPricing: _savedDogs[dog.id]?.pricing,
+      savedSource: _savedDogs[dog.id]?.priceSource,
+    );
   }
 
   void removeDog(int index) {

@@ -71,7 +71,6 @@ GoRouter buildRouter({
                           services: repositories.services,
                           users: repositories.users,
                           addresses: repositories.addresses,
-                          customers: repositories.customers,
                           dogs: repositories.dogs,
                           currency: shellViewModel.currency,
                         ),
@@ -103,7 +102,6 @@ GoRouter buildRouter({
                                 services: repositories.services,
                                 users: repositories.users,
                                 addresses: repositories.addresses,
-                                customers: repositories.customers,
                                 dogs: repositories.dogs,
                                 currency: shellViewModel.currency,
                               );

@@ -44,6 +44,28 @@ const _secondDog = Dog(
   notes: null,
   photoUrl: null,
 );
+const _secondResult = DogSearchResult(
+  dog: _secondDog,
+  customerName: 'Anna Verdi',
+);
+const _secondAddress = CustomerAddress(
+  id: 'address-3',
+  customerId: _secondCustomerId,
+  label: 'Villa',
+  street: 'Via Mare 4',
+  city: 'Genova',
+  zip: '16100',
+  notes: null,
+  isDefault: true,
+);
+const _sameCustomerDog = Dog(
+  id: 'dog-4',
+  customerId: _secondCustomerId,
+  name: 'Fido',
+  breed: null,
+  notes: null,
+  photoUrl: null,
+);
 const _newAddress = AppointmentDogInputNewAddress(
   label: 'Park',
   street: 'Via Verde 3',
@@ -93,7 +115,7 @@ void main() {
       ..setStart(_startTime)
       ..setEnd(_endTime)
       ..setService(serviceId);
-    await viewModel.addDog(customerOne, dogOne);
+    await viewModel.addDogs([dogOneResult]);
     return viewModel;
   }
 
@@ -124,7 +146,7 @@ void main() {
       expect(viewModel.failure, ApiFailure.network);
     });
 
-    test('addDog preselects the default address', () async {
+    test('addDogs preselects the default address', () async {
       final viewModel = await filled();
 
       final dog = viewModel.dogs.single;
@@ -137,9 +159,59 @@ void main() {
     test('the same dog is not added twice', () async {
       final viewModel = await filled();
 
-      await viewModel.addDog(customerOne, dogOne);
+      await viewModel.addDogs([dogOneResult]);
 
       expect(viewModel.dogs, hasLength(1));
+    });
+
+    test('dogs of different customers get each their own address', () async {
+      addresses.addressesByCustomer = {
+        _secondCustomerId: [_secondAddress],
+      };
+      final viewModel = creating();
+      await viewModel.load();
+
+      await viewModel.addDogs([_secondResult, dogOneResult]);
+
+      expect(
+        [for (final dog in viewModel.dogs) dog.dogId],
+        [_secondDogId, dogId],
+      );
+      expect(
+        [for (final dog in viewModel.dogs) dog.customerName],
+        ['Anna Verdi', 'Mario Rossi'],
+      );
+      expect(
+        [for (final dog in viewModel.dogs) dog.addressId],
+        [_secondAddress.id, defaultAddress.id],
+      );
+    });
+
+    test('the addresses of a customer are read once', () async {
+      final viewModel = creating();
+      await viewModel.load();
+
+      await viewModel.addDogs([
+        _secondResult,
+        const DogSearchResult(
+          dog: _sameCustomerDog,
+          customerName: 'Anna Verdi',
+        ),
+      ]);
+
+      expect(addresses.listed, [_secondCustomerId]);
+      expect(viewModel.dogs, hasLength(2));
+    });
+
+    test('a dog already on the appointment is skipped among others', () async {
+      final viewModel = await filled();
+
+      await viewModel.addDogs([dogOneResult, _secondResult]);
+
+      expect(
+        [for (final dog in viewModel.dogs) dog.dogId],
+        [dogId, _secondDogId],
+      );
     });
 
     test('a failing address load leaves the dogs untouched', () async {
@@ -147,7 +219,7 @@ void main() {
       addresses.failure = ApiFailure.server;
 
       await expectLater(
-        viewModel.addDog(customerTwo, _secondDog),
+        viewModel.addDogs([_secondResult]),
         throwsA(isA<ApiException>()),
       );
 
@@ -159,7 +231,7 @@ void main() {
       await viewModel.load();
       addresses.addresses = [];
 
-      await viewModel.addDog(customerOne, dogOne);
+      await viewModel.addDogs([dogOneResult]);
 
       expect(viewModel.dogs.single.addressId, isNull);
     });
@@ -168,7 +240,7 @@ void main() {
       'buildInput sends UTC times, stop order and the chosen address',
       () async {
         final viewModel = await filled();
-        await viewModel.addDog(customerTwo, _secondDog);
+        await viewModel.addDogs([_secondResult]);
         viewModel
           ..setPriceOverrideText(0, _priceText)
           ..setDiscountText(0, _discountText)
@@ -224,7 +296,7 @@ void main() {
 
     test('moving a dog changes the stop order', () async {
       final viewModel = await filled();
-      await viewModel.addDog(customerTwo, _secondDog);
+      await viewModel.addDogs([_secondResult]);
 
       viewModel.moveDog(0, 1);
       final dogs = viewModel.buildInput().dogs;
@@ -238,7 +310,7 @@ void main() {
 
     test('removing a dog renumbers the rest', () async {
       final viewModel = await filled();
-      await viewModel.addDog(customerTwo, _secondDog);
+      await viewModel.addDogs([_secondResult]);
 
       viewModel.removeDog(0);
 
@@ -344,7 +416,7 @@ void main() {
       expect(viewModel.validate(), EditorError.noDogs);
 
       addresses.addresses = [];
-      await viewModel.addDog(customerOne, dogOne);
+      await viewModel.addDogs([dogOneResult]);
       expect(viewModel.validate(), EditorError.addressRequired);
 
       viewModel.setNewAddress(0, _newAddress);
@@ -494,7 +566,7 @@ void main() {
     test('an added dog has no saved price', () async {
       final viewModel = creating();
       await viewModel.load();
-      await viewModel.addDog(customerOne, dogOne);
+      await viewModel.addDogs([dogOneResult]);
 
       expect(viewModel.selectedPricing, isNull);
 
@@ -711,7 +783,7 @@ void main() {
     testWidgets('nothing is sent without a service or a dog', (tester) async {
       final viewModel = creating();
       await viewModel.load();
-      await viewModel.addDog(customerOne, dogOne);
+      await viewModel.addDogs([dogOneResult]);
       expect(appointments.previewed, isEmpty);
       expect(viewModel.awaitingPreview, isFalse);
 
@@ -726,7 +798,7 @@ void main() {
       final viewModel = creating();
       await viewModel.load();
       viewModel.setService(serviceId);
-      await viewModel.addDog(customerOne, dogOne);
+      await viewModel.addDogs([dogOneResult]);
       await tester.pump();
 
       final input = appointments.previewed.single;
@@ -756,7 +828,7 @@ void main() {
         () => viewModel.setService(boardingService.id),
         () => viewModel.removeDog(0),
       ];
-      await viewModel.addDog(customerTwo, _secondDog);
+      await viewModel.addDogs([_secondResult]);
       expect(appointments.previewed, hasLength(_requestsAfterSecondDog));
 
       for (final change in changes) {
@@ -985,7 +1057,7 @@ void main() {
       final viewModel = await loaded(tester, secondStop);
 
       viewModel.removeDog(0);
-      await viewModel.addDog(customerOne, dogWithoutPhoto);
+      await viewModel.addDogs([dogWithoutPhotoResult]);
       ServicePricing? unit() => viewModel.unitPricing(viewModel.dogs.single);
 
       expect(viewModel.dogs.single.savedSource, PriceSource.override);
@@ -1066,7 +1138,7 @@ void main() {
       appointments.previewFailure = ApiFailure.server;
       final viewModel = await loaded(tester);
 
-      await viewModel.addDog(customerTwo, _secondDog);
+      await viewModel.addDogs([_secondResult]);
       expect(viewModel.quotedPrice(_secondDogId), isNull);
       viewModel.setService(boardingService.id);
       await tester.pump();
