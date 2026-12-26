@@ -60,7 +60,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     unawaited(_viewModel.load());
     _writes = widget.dataChanges.stream
         .where((change) => change == DataChange.dog)
-        .listen((_) => unawaited(_reload()));
+        .listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
@@ -153,15 +153,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   Future<void> _openDog(String dogId) async {
     await context.push('/customers/${widget.customerId}/dogs/$dogId');
     if (mounted) {
-      await _reload();
-    }
-  }
-
-  Future<void> _reload() async {
-    await _viewModel.refresh();
-    final reloadFailure = _viewModel.reloadFailure;
-    if (mounted && reloadFailure != null) {
-      showFailure(context, reloadFailure);
+      await _viewModel.refresh();
+      final reloadFailure = _viewModel.reloadFailure;
+      if (mounted && reloadFailure != null) {
+        showFailure(context, reloadFailure);
+      }
     }
   }
 

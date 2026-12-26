@@ -80,6 +80,17 @@ const _newAddress = AppointmentDogInputNewAddress(
   zip: '00100',
 );
 
+/// Fails only for the second customer.
+class _GoneCustomerAddresses extends FakeAddressRepository {
+  @override
+  Future<List<CustomerAddress>> list(String customerId) async {
+    if (customerId == _secondCustomerId) {
+      throw ApiException(failure!);
+    }
+    return addresses;
+  }
+}
+
 void main() {
   late FakeAppointmentRepository appointments;
   late FakeServiceRepository services;
@@ -241,6 +252,27 @@ void main() {
       await viewModel.load();
       expect(viewModel.start, _startTime);
       viewModel.dispose();
+    });
+
+    test('a dog of a deleted customer is left out of the draft', () async {
+      final before = await open();
+      before.setStart(_startTime);
+      before.addDogs([_pickedOne, _pickedSecond]);
+      edits.save();
+      before.dispose();
+      reload();
+
+      final gone = _GoneCustomerAddresses()..failure = ApiFailure.network;
+      addresses = gone;
+      final after = await open();
+      expect(after.status, LoadStatus.error);
+      gone.failure = ApiFailure.notFound;
+      await after.load();
+
+      expect(after.status, LoadStatus.loaded);
+      expect(after.start, _startTime);
+      expect(after.dogs.map((dog) => dog.dogId), [dogOne.id]);
+      after.dispose();
     });
 
     test('stored values of another shape are dropped', () async {

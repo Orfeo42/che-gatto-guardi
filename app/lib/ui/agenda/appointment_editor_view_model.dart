@@ -450,8 +450,16 @@ class AppointmentEditorViewModel extends ChangeNotifier
           'discount': final String discount,
         }) {
           final loaded = _dogs.where((dog) => dog.dogId == dogId).firstOrNull;
-          final addresses =
-              loaded?.addresses ?? await _addresses.list(customerId);
+          final List<CustomerAddress> addresses;
+          try {
+            addresses = loaded?.addresses ?? await _addresses.list(customerId);
+          } on ApiException catch (error) {
+            if (error.failure != ApiFailure.notFound) {
+              rethrow;
+            }
+            // The customer was deleted meanwhile: the rest is still wanted.
+            continue;
+          }
           final dog =
               EditorDog(
                   dogId: dogId,

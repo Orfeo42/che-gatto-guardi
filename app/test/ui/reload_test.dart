@@ -165,6 +165,22 @@ void main() {
     expect(repositories.appointments.listCalls, hasLength(loads + 2));
   });
 
+  testWidgets('a failed reload after a save shows only on return', (
+    tester,
+  ) async {
+    final repositories = _repositories();
+    await pumpApp(tester, size: _tall, repositories: repositories);
+    await _tap(tester, find.byType(ListTile).first);
+    await _tap(tester, find.byTooltip('Edit'));
+
+    repositories.appointments.listFailure = ApiFailure.network;
+    await _tap(tester, find.text('Save'));
+    expect(find.byType(SnackBar), findsNothing);
+    await _tap(tester, find.byTooltip('Back'));
+
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
   testWidgets('the login returns to an editor left on another tab', (
     tester,
   ) async {

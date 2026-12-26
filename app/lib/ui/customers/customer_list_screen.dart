@@ -43,7 +43,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     unawaited(_viewModel.load());
     _writes = widget.dataChanges.stream
         .where((change) => change == DataChange.customer)
-        .listen((_) => unawaited(_reload()));
+        .listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
@@ -65,11 +65,9 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   Future<void> _open(String customerId) async {
     await context.push('/customers/$customerId');
     if (mounted) {
-      await _reload();
+      await _showLoadFailure(_viewModel.refresh());
     }
   }
-
-  Future<void> _reload() => _showLoadFailure(_viewModel.refresh());
 
   Future<void> _loadMore() => _showLoadFailure(_viewModel.loadMore());
 
