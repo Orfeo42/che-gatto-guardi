@@ -136,7 +136,8 @@ class _BillableAppointmentsScreenState
           header: true,
           child: Text(
             formatMonthHeading(locale, month.month, today: DateTime.now()),
-            style: Theme.of(context).textTheme.titleSmall,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
       ),
@@ -182,7 +183,9 @@ class _BillableAppointmentsScreenState
       subtitle: Text(appointment.dogNames.join(', ')),
       secondary: Text(
         formatMoney(locale, appointment.amount),
-        style: theme.textTheme.titleSmall,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -228,7 +231,9 @@ class _BillableAppointmentsScreenState
                             Text(l10n.invoiceTotal, style: textTheme.bodySmall),
                             Text(
                               formatMoney(locale, total),
-                              style: textTheme.titleLarge,
+                              style: textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ],
                         ],

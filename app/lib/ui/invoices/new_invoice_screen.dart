@@ -105,7 +105,10 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
     return Card.filled(
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-        title: Text(customer.customerName),
+        title: Text(
+          customer.customerName,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -129,7 +132,9 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
                     currency: total.currency,
                   ),
                 ),
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             const Icon(Icons.chevron_right),
           ],
