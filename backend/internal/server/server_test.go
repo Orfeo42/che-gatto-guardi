@@ -1055,7 +1055,7 @@ func TestServerWritesReasonCodes(t *testing.T) {
 	})
 
 	t.Run("invalid carries its reason", func(t *testing.T) {
-		assertCode(t, apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid), http.StatusUnprocessableEntity, "nothing_to_bill")
+		assertCode(t, apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid), http.StatusUnprocessableEntity, "currency_mismatch")
 	})
 
 	t.Run("too large carries its reason", func(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -437,9 +436,8 @@ func (e env) requirePreviewMatches(t *testing.T, handlers *invoices.Handlers, se
 	t.Cleanup(func() {
 		e.exec(t, "DELETE FROM invoices WHERE customer_id = @customer_id", pgx.NamedArgs{"customer_id": fixture.customerID})
 	})
-	day := openapi_types.Date{Time: request.StartAt}
 	resp, err := handlers.GenerateInvoice(t.Context(), api.GenerateInvoiceRequestObject{
-		Body: &api.InvoiceGenerateInput{CustomerId: fixture.customerID, PeriodFrom: day, PeriodTo: day},
+		Body: &api.InvoiceGenerateInput{CustomerId: fixture.customerID, AppointmentIds: []uuid.UUID{created.Id}},
 	})
 	require.NoError(t, err)
 	invoice, ok := resp.(api.GenerateInvoice201JSONResponse)

@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -75,8 +74,6 @@ const (
   (SELECT count(*) FROM appointments WHERE status = 'cancelled'),
   (SELECT count(*) FROM appointments WHERE status = 'scheduled'),
   (SELECT count(*) FROM appointments WHERE calendar_sync_status <> 'synced')`
-	selectBillableCustomers = `SELECT DISTINCT appointment_dogs.customer_id FROM appointment_dogs
-JOIN appointments ON appointments.id = appointment_dogs.appointment_id WHERE appointments.status = 'done'`
 	selectPriceSources = `SELECT services.name, appointment_dogs.price_source::text, min(appointment_dogs.price), max(appointment_dogs.price)
 FROM appointment_dogs
 JOIN appointments ON appointments.id = appointment_dogs.appointment_id
@@ -171,17 +168,17 @@ func counts(t *testing.T, pool *pgxpool.Pool) rowCounts {
 func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params, periodTo time.Time) int {
 	t.Helper()
 	ctx := context.Background()
-	found, err := pool.Query(ctx, selectBillableCustomers)
-	require.NoError(t, err)
-	customerIDs, err := pgx.CollectRows(found, pgx.RowTo[uuid.UUID])
-	require.NoError(t, err)
-
 	handlers := invoices.NewHandlers(pool, p.Currency, p.Location)
-	for _, customerID := range customerIDs {
+	listed, err := handlers.ListBillableCustomers(ctx, api.ListBillableCustomersRequestObject{})
+	require.NoError(t, err)
+	customers, ok := listed.(api.ListBillableCustomers200JSONResponse)
+	require.True(t, ok)
+
+	lastDay := db.LocalDate(periodTo, p.Location).Time
+	for _, customer := range customers.Items {
 		response, generateErr := handlers.GenerateInvoice(ctx, api.GenerateInvoiceRequestObject{Body: &api.GenerateInvoiceJSONRequestBody{
-			CustomerId: customerID,
-			PeriodFrom: openapi_types.Date{Time: time.Date(seedYear, seedMonth-1, firstDay, 0, 0, 0, 0, time.UTC)},
-			PeriodTo:   openapi_types.Date{Time: time.Date(periodTo.Year(), periodTo.Month(), periodTo.Day(), 0, 0, 0, 0, time.UTC)},
+			CustomerId:     customer.CustomerId,
+			AppointmentIds: billableUpTo(t, handlers, customer.CustomerId, lastDay),
 		}})
 		require.NoError(t, generateErr)
 		require.IsType(t, api.GenerateInvoice201JSONResponse{}, response)
@@ -191,6 +188,23 @@ func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params, periodTo time.T
 	require.NoError(t, pool.QueryRow(ctx, countInvoiceRows).Scan(&rows))
 
 	return rows
+}
+
+func billableUpTo(t *testing.T, handlers *invoices.Handlers, customerID uuid.UUID, lastDay time.Time) []uuid.UUID {
+	t.Helper()
+	response, err := handlers.ListBillableAppointments(context.Background(), api.ListBillableAppointmentsRequestObject{CustomerId: customerID})
+	require.NoError(t, err)
+	billable, ok := response.(api.ListBillableAppointments200JSONResponse)
+	require.True(t, ok)
+
+	ids := make([]uuid.UUID, 0, len(billable.Items))
+	for _, item := range billable.Items {
+		if !item.ServiceDate.After(lastDay) {
+			ids = append(ids, item.AppointmentId)
+		}
+	}
+
+	return ids
 }
 
 func waitForLockWaiters(t *testing.T, pool *pgxpool.Pool, query string, want int) {
