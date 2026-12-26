@@ -55,7 +55,7 @@ var italian = texts{
 	doneMessage:       "Appuntamento segnato come completato.",
 	noShowMessage:     "Appuntamento segnato come non presentato.",
 	changedMessage:    "Lo stato era già stato cambiato: non è stato modificato nulla.",
-	notStartedMessage: "L'appuntamento è stato spostato e non è ancora iniziato",
+	notStartedMessage: "L'appuntamento è stato spostato e non è ancora iniziato.",
 	failedMessage:     "Salvataggio non confermato. Apri l'appuntamento per controllare.",
 }
 
@@ -71,7 +71,7 @@ var english = texts{
 	doneMessage:       "Appointment marked as done.",
 	noShowMessage:     "Appointment marked as no-show.",
 	changedMessage:    "The status had already been changed: nothing was modified.",
-	notStartedMessage: "The appointment was moved and has not started yet",
+	notStartedMessage: "The appointment was moved and has not started yet.",
 	failedMessage:     "Saving not confirmed. Open the appointment to check.",
 }
 

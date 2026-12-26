@@ -221,7 +221,7 @@ func TestFirebaseTexts(t *testing.T) {
 			"done_message":        "Appuntamento segnato come completato.",
 			"no_show_message":     "Appuntamento segnato come non presentato.",
 			"changed_message":     "Lo stato era già stato cambiato: non è stato modificato nulla.",
-			"not_started_message": "L'appuntamento è stato spostato e non è ancora iniziato",
+			"not_started_message": "L'appuntamento è stato spostato e non è ancora iniziato.",
 			"failed_message":      "Salvataggio non confermato. Apri l'appuntamento per controllare.",
 		}, data)
 	})
@@ -239,7 +239,7 @@ func TestFirebaseTexts(t *testing.T) {
 			"done_message":        "Appointment marked as done.",
 			"no_show_message":     "Appointment marked as no-show.",
 			"changed_message":     "The status had already been changed: nothing was modified.",
-			"not_started_message": "The appointment was moved and has not started yet",
+			"not_started_message": "The appointment was moved and has not started yet.",
 			"failed_message":      "Saving not confirmed. Open the appointment to check.",
 		}, data)
 	})
@@ -630,15 +630,22 @@ func TestServiceAccountTokens(t *testing.T) {
 		assert.NotContains(t, err.Error(), account.PrivateKey)
 	})
 
-	t.Run("a server error is not a configuration error", func(t *testing.T) {
-		var requests atomic.Int32
-		server := newTokenServer(t, &requests, answer{status: http.StatusServiceUnavailable, body: `{}`})
+	temporary := map[string]int{
+		"a server error":    http.StatusServiceUnavailable,
+		"a request timeout": http.StatusRequestTimeout,
+		"a rate limit":      http.StatusTooManyRequests,
+	}
+	for name, status := range temporary {
+		t.Run(name+" is not a configuration error", func(t *testing.T) {
+			var requests atomic.Int32
+			server := newTokenServer(t, &requests, answer{status: status, body: `{}`})
 
-		_, err := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), sendTimeout).AccessToken(t.Context())
+			_, err := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), sendTimeout).AccessToken(t.Context())
 
-		require.Error(t, err)
-		assert.NotErrorIs(t, err, notify.ErrConfiguration)
-	})
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, notify.ErrConfiguration)
+		})
+	}
 
 	t.Run("a hanging server is abandoned at the timeout on every retry", func(t *testing.T) {
 		server := newHangingTokenServer(t)

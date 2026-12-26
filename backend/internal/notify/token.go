@@ -86,7 +86,16 @@ func isRefused(err error) bool {
 		return false
 	}
 
-	return answer.Response.StatusCode >= http.StatusBadRequest && answer.Response.StatusCode < http.StatusInternalServerError
+	return isClientError(answer.Response.StatusCode)
+}
+
+// isClientError leaves out the client errors that pass by themselves.
+func isClientError(status int) bool {
+	if status == http.StatusRequestTimeout || status == http.StatusTooManyRequests {
+		return false
+	}
+
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError
 }
 
 func (s *ServiceAccountTokens) load() *oauth2.Token {
