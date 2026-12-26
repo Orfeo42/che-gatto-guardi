@@ -27,20 +27,20 @@ $InvoiceGenerateInputCopyWith<InvoiceGenerateInput> get copyWith => _$InvoiceGen
 @override
 bool operator ==(Object other) {
   final _this = this as InvoiceGenerateInput;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is InvoiceGenerateInput&&(identical(other.customerId, _this.customerId) || other.customerId == _this.customerId)&&const DeepCollectionEquality().equals(other.appointmentIds, _this.appointmentIds)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is InvoiceGenerateInput&&(identical(other.customerId, _this.customerId) || other.customerId == _this.customerId)&&const DeepCollectionEquality().equals(other.appointmentIds, _this.appointmentIds)&&(identical(other.expectedTotal, _this.expectedTotal) || other.expectedTotal == _this.expectedTotal)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as InvoiceGenerateInput;
-  return Object.hash(runtimeType,_this.customerId,const DeepCollectionEquality().hash(_this.appointmentIds),const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.customerId,const DeepCollectionEquality().hash(_this.appointmentIds),_this.expectedTotal,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as InvoiceGenerateInput;
-  return 'InvoiceGenerateInput(customerId: ${_this.customerId}, appointmentIds: ${_this.appointmentIds}, additionalProperties: ${_this.additionalProperties})';
+  return 'InvoiceGenerateInput(customerId: ${_this.customerId}, appointmentIds: ${_this.appointmentIds}, expectedTotal: ${_this.expectedTotal}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,11 +51,11 @@ abstract mixin class $InvoiceGenerateInputCopyWith<$Res>  {
   factory $InvoiceGenerateInputCopyWith(InvoiceGenerateInput value, $Res Function(InvoiceGenerateInput) _then) = _$InvoiceGenerateInputCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "customer_id", required: true, disallowNullValue: true) String customerId,@JsonKey(name: "appointment_ids", required: true, disallowNullValue: true) List<String> appointmentIds,@JsonKey(readValue: InvoiceGenerateInput._extras, fromJson: InvoiceGenerateInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "customer_id", required: true, disallowNullValue: true) String customerId,@JsonKey(name: "appointment_ids", required: true, disallowNullValue: true) List<String> appointmentIds,@JsonKey(name: "expected_total", required: true, disallowNullValue: true) Money expectedTotal,@JsonKey(readValue: InvoiceGenerateInput._extras, fromJson: InvoiceGenerateInput._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
-
+$MoneyCopyWith<$Res> get expectedTotal;
 
 }
 /// @nodoc
@@ -68,15 +68,25 @@ class _$InvoiceGenerateInputCopyWithImpl<$Res>
 
 /// Create a copy of InvoiceGenerateInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? customerId = null,Object? appointmentIds = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? customerId = null,Object? appointmentIds = null,Object? expectedTotal = null,Object? additionalProperties = null,}) {
   return _then(InvoiceGenerateInput(
 customerId: null == customerId ? _self.customerId : customerId // ignore: cast_nullable_to_non_nullable
 as String,appointmentIds: null == appointmentIds ? _self.appointmentIds : appointmentIds // ignore: cast_nullable_to_non_nullable
-as List<String>,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as List<String>,expectedTotal: null == expectedTotal ? _self.expectedTotal : expectedTotal // ignore: cast_nullable_to_non_nullable
+as Money,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }
-
+/// Create a copy of InvoiceGenerateInput
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$MoneyCopyWith<$Res> get expectedTotal {
+  
+  return $MoneyCopyWith<$Res>(_self.expectedTotal, (value) {
+    return _then(_self.copyWith(expectedTotal: value));
+  });
+}
 }
 
 

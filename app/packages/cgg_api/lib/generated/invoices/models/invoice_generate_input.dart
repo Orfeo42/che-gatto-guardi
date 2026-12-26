@@ -2,6 +2,8 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../services/models/money.dart';
+
 part 'invoice_generate_input.freezed.dart';
 part 'invoice_generate_input.g.dart';
 
@@ -18,6 +20,10 @@ class const InvoiceGenerateInput({
   @JsonKey(name: "appointment_ids", required: true, disallowNullValue: true)
   required final List<String> appointmentIds,
 
+  /// Sum of the amounts shown for the selected appointments.
+  @JsonKey(name: "expected_total", required: true, disallowNullValue: true)
+  required final Money expectedTotal,
+
   @JsonKey(
     readValue: InvoiceGenerateInput._extras,
     fromJson: InvoiceGenerateInput._readExtras,
@@ -25,7 +31,11 @@ class const InvoiceGenerateInput({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$InvoiceGenerateInput {
-  static const _knownKeys = <String>{"customer_id", "appointment_ids"};
+  static const _knownKeys = <String>{
+    "customer_id",
+    "appointment_ids",
+    "expected_total",
+  };
 
   factory InvoiceGenerateInput.fromJson(Map<String, Object?> json) =>
       _$InvoiceGenerateInputFromJson(json);

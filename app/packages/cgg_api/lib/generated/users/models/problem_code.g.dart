@@ -17,6 +17,7 @@ const _$ProblemCodeEnumMap = {
   ProblemCode.invoiceNotDraft: 'invoice_not_draft',
   ProblemCode.invoiceNotSent: 'invoice_not_sent',
   ProblemCode.lastInvoiceRow: 'last_invoice_row',
+  ProblemCode.invoiceTotalChanged: 'invoice_total_changed',
   ProblemCode.appointmentNotScheduled: 'appointment_not_scheduled',
   ProblemCode.appointmentNotStarted: 'appointment_not_started',
   ProblemCode.appointmentAlreadyScheduled: 'appointment_already_scheduled',
