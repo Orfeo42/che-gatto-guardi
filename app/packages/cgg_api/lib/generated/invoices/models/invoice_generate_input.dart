@@ -5,7 +5,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'invoice_generate_input.freezed.dart';
 part 'invoice_generate_input.g.dart';
 
-/// An appointment belongs to the period by its start date in the business time zone; period_from and period_to are both included. Only done appointments not yet billed are taken.
 @Freezed(fromJson: false, toJson: false)
 @JsonSerializable(
   explicitToJson: true,
@@ -16,11 +15,8 @@ class const InvoiceGenerateInput({
   @JsonKey(name: "customer_id", required: true, disallowNullValue: true)
   required final String customerId,
 
-  @JsonKey(name: "period_from", required: true, disallowNullValue: true)
-  required final String periodFrom,
-
-  @JsonKey(name: "period_to", required: true, disallowNullValue: true)
-  required final String periodTo,
+  @JsonKey(name: "appointment_ids", required: true, disallowNullValue: true)
+  required final List<String> appointmentIds,
 
   @JsonKey(
     readValue: InvoiceGenerateInput._extras,
@@ -29,7 +25,7 @@ class const InvoiceGenerateInput({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$InvoiceGenerateInput {
-  static const _knownKeys = <String>{"customer_id", "period_from", "period_to"};
+  static const _knownKeys = <String>{"customer_id", "appointment_ids"};
 
   factory InvoiceGenerateInput.fromJson(Map<String, Object?> json) =>
       _$InvoiceGenerateInputFromJson(json);

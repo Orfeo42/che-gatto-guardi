@@ -9,13 +9,14 @@ part of 'invoice_generate_input.dart';
 InvoiceGenerateInput _$InvoiceGenerateInputFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['customer_id', 'period_from', 'period_to'],
-    disallowNullValues: const ['customer_id', 'period_from', 'period_to'],
+    requiredKeys: const ['customer_id', 'appointment_ids'],
+    disallowNullValues: const ['customer_id', 'appointment_ids'],
   );
   return InvoiceGenerateInput(
     customerId: json['customer_id'] as String,
-    periodFrom: json['period_from'] as String,
-    periodTo: json['period_to'] as String,
+    appointmentIds: (json['appointment_ids'] as List<dynamic>)
+        .map((e) => e as String)
+        .toList(),
     additionalProperties:
         InvoiceGenerateInput._extras(json, 'additionalProperties') == null
         ? const {}
@@ -29,6 +30,5 @@ Map<String, dynamic> _$InvoiceGenerateInputToJson(
   InvoiceGenerateInput instance,
 ) => <String, dynamic>{
   'customer_id': instance.customerId,
-  'period_from': instance.periodFrom,
-  'period_to': instance.periodTo,
+  'appointment_ids': instance.appointmentIds,
 };

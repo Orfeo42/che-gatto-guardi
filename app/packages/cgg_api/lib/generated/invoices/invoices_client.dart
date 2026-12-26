@@ -18,6 +18,8 @@ import 'package:retrofit/retrofit.dart'
         Headers,
         Path;
 
+import 'models/billable_appointment_list.dart' show BillableAppointmentList;
+import 'models/billable_customer_list.dart' show BillableCustomerList;
 import 'models/invoice.dart' show Invoice;
 import 'models/invoice_generate_input.dart' show InvoiceGenerateInput;
 import 'models/invoice_list.dart' as models show InvoiceList;
@@ -130,7 +132,7 @@ abstract class InvoicesClient {
 
   /// Generate an invoice
   ///
-  /// Creates a draft invoice with one row per done appointment dog of the customer that starts inside the period and is not billed yet. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step (ties up), never below one step. The unit price, its pricing and the billing step are the ones saved on the appointment dog. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when there is nothing to bill, and when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings). Error codes: 404 not_found; 422 invalid_period, nothing_to_bill, currency_mismatch, discount_exceeds_amount.
+  /// Creates a draft invoice from the selected appointments, with one row for each selected appointment and dog of the customer that is not billed yet, whatever the date. The period of the invoice goes from the first to the last service date of its rows. Answers 409 and creates nothing when a selected appointment is not billable for the customer anymore, for example because it was reopened or billed in the meantime. Quantity per pricing: unit is 1; daily is the number of calendar days between the start and end dates in the business time zone (end date minus start date), never below 1; hourly is the duration rounded to the nearest billing step (ties up), never below one step. The unit price, its pricing and the billing step are the ones saved on the appointment dog. Hourly amounts are computed from the billed minutes: amount = round_half_up(billed_minutes × unit_price / 60) − discount. The row qty is billed_minutes / 60 rounded half-up to 2 decimals and is for display only. Answers 422 when an appointment dog is in a currency other than the invoice currency. The invoice currency is the server's default currency (see getSettings). Error codes: 404 not_found; 409 appointment_not_billable; 422 currency_mismatch, discount_exceeds_amount.
   @POST('/invoices')
   @Headers({'Content-Type': 'application/json'})
   Future<Invoice> generateInvoice({
@@ -153,6 +155,126 @@ abstract class InvoicesClient {
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Body() required InvoiceGenerateInput body,
+  });
+  Future<BillableCustomerList> _listBillableCustomersWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/billable-customers",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return BillableCustomerList.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// List the customers with something to bill
+  ///
+  /// Lists every customer with at least one done appointment dog that is not on an invoice yet, ordered by customer name.
+  @GET('/billable-customers')
+  Future<BillableCustomerList> listBillableCustomers({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+  });
+  Future<BillableAppointmentList> _listBillableAppointmentsWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String customerId,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/customers/" + customerId.toString() + "/billable-appointments",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return BillableAppointmentList.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// List the appointments of a customer that can be billed
+  ///
+  /// Lists every done appointment with at least one dog of the customer that is not on an invoice yet, from the oldest. Dogs and amount only cover the dogs of the customer that are not billed yet. Error codes: 404 not_found.
+  @GET('/customers/{customer_id}/billable-appointments')
+  Future<BillableAppointmentList> listBillableAppointments({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Customer id.
+    @Path('customer_id') required String customerId,
   });
   Future<Invoice> _getInvoiceWithOptions({
     Map<String, Object?> extra = const {
@@ -571,6 +693,75 @@ class _InvoicesClientWithOptions extends _InvoicesClient {
             cancelToken: cancelToken,
             options: options,
             body: body,
+          );
+  }
+
+  @override
+  Future<BillableCustomerList> listBillableCustomers({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) {
+    return options == null
+        ? super.listBillableCustomers(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+          )
+        : _listBillableCustomersWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+          );
+  }
+
+  @override
+  Future<BillableAppointmentList> listBillableAppointments({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String customerId,
+  }) {
+    return options == null
+        ? super.listBillableAppointments(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            customerId: customerId,
+          )
+        : _listBillableAppointmentsWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            customerId: customerId,
           );
   }
 
