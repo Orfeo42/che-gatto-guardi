@@ -1,0 +1,250 @@
+import 'dart:async';
+
+import 'package:cgg_api/generated/exports.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/customer_repository.dart';
+import '../../data/invoice_repository.dart';
+import '../../l10n/app_localizations.dart';
+import '../core/date_time_format.dart';
+import '../core/failure_message.dart';
+import '../core/layout.dart';
+import '../core/load_status.dart';
+import '../core/money.dart';
+import '../core/page_body.dart';
+import 'billable_appointments_view_model.dart';
+import 'invoice_step_page.dart';
+
+class BillableAppointmentsScreen extends StatefulWidget {
+  const BillableAppointmentsScreen({
+    super.key,
+    required this.customerId,
+    required this.invoices,
+    required this.customers,
+  });
+
+  final String customerId;
+  final InvoiceRepository invoices;
+  final CustomerRepository customers;
+
+  @override
+  State<BillableAppointmentsScreen> createState() =>
+      _BillableAppointmentsScreenState();
+}
+
+class _BillableAppointmentsScreenState
+    extends State<BillableAppointmentsScreen> {
+  late final BillableAppointmentsViewModel _viewModel =
+      BillableAppointmentsViewModel(
+        widget.customerId,
+        widget.invoices,
+        widget.customers,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_viewModel.load());
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final invoice = await _viewModel.create();
+    if (invoice != null && mounted) {
+      Navigator.of(context).pop(invoice);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (context, _) {
+        final loaded = _viewModel.status == LoadStatus.loaded;
+        final hasWork = loaded && _viewModel.appointments.isNotEmpty;
+        return InvoiceStepPage(
+          title: _viewModel.customerName,
+          subtitle: hasWork
+              ? l10n.invoiceSelectedCount(
+                  _viewModel.selectedCount,
+                  _viewModel.appointments.length,
+                )
+              : '',
+          body: _buildBody(context, l10n),
+          footer: hasWork ? _buildFooter(context, l10n) : null,
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(BuildContext context, AppLocalizations l10n) {
+    return switch (_viewModel.status) {
+      LoadStatus.loading => const Center(child: CircularProgressIndicator()),
+      LoadStatus.error => LoadErrorView(
+        failure: _viewModel.failure,
+        onRetry: _viewModel.load,
+      ),
+      LoadStatus.loaded =>
+        _viewModel.appointments.isEmpty
+            ? _buildNothingLeft(context, l10n)
+            : ListView(
+                padding: const EdgeInsets.only(bottom: gap),
+                children: [
+                  for (final month in _viewModel.months)
+                    ..._buildMonth(context, l10n, month),
+                ],
+              ),
+    };
+  }
+
+  Widget _buildNothingLeft(BuildContext context, AppLocalizations l10n) {
+    final error = _viewModel.error;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(pagePadding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: gap,
+          children: [
+            if (error != null) _buildError(context, l10n),
+            Text(
+              l10n.invoiceCustomerNothingToBill,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildMonth(
+    BuildContext context,
+    AppLocalizations l10n,
+    BillableMonth month,
+  ) {
+    final locale = Localizations.localeOf(context).toString();
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(pagePadding, gap, pagePadding, 0),
+        child: Semantics(
+          header: true,
+          child: Text(
+            formatMonthHeading(locale, month.month, today: DateTime.now()),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+      ),
+      for (final appointment in month.appointments) ...[
+        _buildAppointment(context, locale, appointment),
+        const Divider(height: 1, indent: pagePadding, endIndent: pagePadding),
+      ],
+    ];
+  }
+
+  Widget _buildAppointment(
+    BuildContext context,
+    String locale,
+    BillableAppointment appointment,
+  ) {
+    final theme = Theme.of(context);
+    final id = appointment.appointmentId;
+    final day = formatShortDay(
+      locale,
+      DateTime.parse(appointment.serviceDate),
+      today: DateTime.now(),
+    );
+    return CheckboxListTile(
+      key: ValueKey(id),
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: const EdgeInsets.symmetric(horizontal: pagePadding),
+      value: _viewModel.isSelected(id),
+      onChanged: _viewModel.saving
+          ? null
+          : (selected) =>
+                _viewModel.setSelected(id, selected: selected ?? false),
+      title: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: day,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            TextSpan(text: ' · ${appointment.serviceName}'),
+          ],
+        ),
+      ),
+      subtitle: Text(appointment.dogNames.join(', ')),
+      secondary: Text(
+        formatMoney(locale, appointment.amount),
+        style: theme.textTheme.titleSmall,
+      ),
+    );
+  }
+
+  Widget _buildError(BuildContext context, AppLocalizations l10n) {
+    final error = _viewModel.error!;
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        error.code?.message(l10n) ?? error.failure.message(l10n),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    );
+  }
+
+  Widget _buildFooter(BuildContext context, AppLocalizations l10n) {
+    final textTheme = Theme.of(context).textTheme;
+    final locale = Localizations.localeOf(context).toString();
+    final total = _viewModel.selectedTotal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: pagePadding,
+            vertical: gap,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [
+              if (_viewModel.error != null) _buildError(context, l10n),
+              Row(
+                spacing: gap,
+                children: [
+                  Expanded(
+                    child: MergeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (total != null) ...[
+                            Text(l10n.invoiceTotal, style: textTheme.bodySmall),
+                            Text(
+                              formatMoney(locale, total),
+                              style: textTheme.titleLarge,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: _viewModel.canCreate ? _create : null,
+                    child: Text(l10n.invoiceCreateDraft),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

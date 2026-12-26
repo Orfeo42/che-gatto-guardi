@@ -13,7 +13,6 @@ import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
 import '../customers/customer_picker_dialog.dart';
-import 'invoice_generate_dialog.dart';
 import 'invoice_list_view_model.dart';
 import 'invoice_paths.dart';
 import 'invoice_period.dart';
@@ -53,9 +52,12 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
 
   Future<void> _open(String path) async {
     await context.push(path);
-    if (!mounted) {
-      return;
+    if (mounted) {
+      await _refresh();
     }
+  }
+
+  Future<void> _refresh() async {
     await _viewModel.refresh();
     final failure = _viewModel.reloadFailure;
     if (mounted && failure != null) {
@@ -63,15 +65,16 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     }
   }
 
-  Future<void> _generate() async {
-    final invoice = await showInvoiceGenerateDialog(
-      context,
-      invoices: widget.invoices,
-      customers: widget.customers,
-    );
-    if (invoice != null && mounted) {
-      await _open(invoicePath(invoice.id));
+  Future<void> _create() async {
+    final invoice = await context.push<Invoice>(newInvoicePath);
+    if (!mounted) {
+      return;
     }
+    if (invoice == null) {
+      await _refresh();
+      return;
+    }
+    await _open(invoicePath(invoice.id));
   }
 
   Future<void> _pickCustomer() async {
@@ -91,7 +94,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.invoiceNew,
-        onPressed: _generate,
+        onPressed: _create,
         child: const Icon(Icons.add),
       ),
       body: ListenableBuilder(
