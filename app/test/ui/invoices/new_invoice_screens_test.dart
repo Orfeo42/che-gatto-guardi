@@ -105,8 +105,8 @@ const _english = _Texts(
   noneSelected: '0 of 2 selected',
   createDraft: 'Create draft',
   notBillable:
-      'A selected appointment cannot be billed anymore. Check the updated list '
-      'and the invoices',
+      'No new draft was created: a selected appointment cannot be billed '
+      'anymore. Check the updated list and the invoices',
   network: 'Unable to reach the server',
   retry: 'Retry',
   back: 'Back',
@@ -139,8 +139,8 @@ const _italian = _Texts(
   noneSelected: '0 di 2 selezionati',
   createDraft: 'Crea bozza',
   notBillable:
-      'Un appuntamento selezionato non è più fatturabile. Controlla '
-      "l'elenco aggiornato e le fatture",
+      'Nessuna nuova bozza creata: un appuntamento selezionato non è più '
+      "fatturabile. Controlla l'elenco aggiornato e le fatture",
   network: 'Impossibile raggiungere il server',
   retry: 'Riprova',
   back: 'Indietro',
@@ -554,6 +554,40 @@ void main() {
         expect(find.textContaining('Boarding'), findsOneWidget);
       });
 
+      testWidgets('a failed reload of the work is shown on the tab', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        await _tap(tester, _destination(texts.agenda));
+        fakes.invoices.failure = ApiFailure.network;
+
+        await _tap(tester, _destination(texts.invoices));
+
+        expect(find.text(texts.network), findsOneWidget);
+        expect(find.text(texts.bothSelected), findsOneWidget);
+      });
+
+      testWidgets('the work is not reloaded while the draft is being saved', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        fakes.invoices.generateGate = Completer<void>();
+        await _openCustomer(tester);
+        await tester.tap(_createButton(texts));
+        await tester.pump();
+
+        await tester.tap(_destination(texts.agenda));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(_destination(texts.invoices));
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(fakes.invoices.billableRequests, hasLength(1));
+        fakes.invoices.generateGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(texts.rows), findsOneWidget);
+      });
+
       testWidgets('coming back to the tab keeps what was left out', (
         tester,
       ) async {
@@ -655,8 +689,18 @@ void main() {
 
           await _tap(tester, _destination(texts.invoices));
 
+          expect(find.byType(FloatingActionButton), findsOneWidget);
           expect(find.text(customerOne.name), findsOneWidget);
           expect(find.text(texts.billableCustomers), findsNothing);
+
+          await _tap(tester, find.text(customerOne.name));
+          expect(find.text(texts.rows), findsOneWidget);
+          await _tap(tester, find.byTooltip(texts.back));
+
+          expect(find.byType(FloatingActionButton), findsOneWidget);
+          expect(find.text(texts.billableCustomers), findsNothing);
+          expect(find.text(texts.newInvoice), findsNothing);
+          expect(find.text(texts.createDraft), findsNothing);
           expect(tester.takeException(), isNull);
         });
       }

@@ -348,7 +348,7 @@
   "problemAppointmentAlreadyScheduled": "L'appuntamento è già in programma",
   "problemAppointmentInvoiced": "L'appuntamento è già in una fattura: non può essere riaperto",
   "problemInvoiceTotalChanged": "Gli importi sono cambiati: ricontrolla il totale prima di creare la bozza",
-  "problemAppointmentNotBillable": "Un appuntamento selezionato non è più fatturabile. Controlla l'elenco aggiornato e le fatture",
+  "problemAppointmentNotBillable": "Nessuna nuova bozza creata: un appuntamento selezionato non è più fatturabile. Controlla l'elenco aggiornato e le fatture",
   "problemDuplicateDog": "Lo stesso cane è presente due volte nell'appuntamento",
   "problemDuplicateStopOrder": "Due cani dell'appuntamento hanno lo stesso ordine di tappa",
   "problemAddressAmbiguous": "Per lo stesso cane sono indicati sia un indirizzo esistente sia uno nuovo",

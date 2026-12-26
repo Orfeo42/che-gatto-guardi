@@ -262,7 +262,7 @@
   "problemAppointmentAlreadyScheduled": "The appointment is already scheduled",
   "problemAppointmentInvoiced": "The appointment is already on an invoice: it cannot be reopened",
   "problemInvoiceTotalChanged": "The amounts have changed: check the total again before creating the draft",
-  "problemAppointmentNotBillable": "A selected appointment cannot be billed anymore. Check the updated list and the invoices",
+  "problemAppointmentNotBillable": "No new draft was created: a selected appointment cannot be billed anymore. Check the updated list and the invoices",
   "problemDuplicateDog": "The same dog appears twice in the appointment",
   "problemDuplicateStopOrder": "Two dogs of the appointment share the same stop order",
   "problemAddressAmbiguous": "Both an existing address and a new one are given for the same dog",

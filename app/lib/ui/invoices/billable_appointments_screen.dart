@@ -44,6 +44,7 @@ class _BillableAppointmentsScreenState extends State<BillableAppointmentsScreen>
         widget.invoices,
         widget.customers,
       );
+  bool _createdWhileHidden = false;
 
   @override
   void initState() {
@@ -58,7 +59,17 @@ class _BillableAppointmentsScreenState extends State<BillableAppointmentsScreen>
   }
 
   @override
-  void onVisibleAgain() => unawaited(_refresh());
+  void onVisibleAgain() {
+    if (!_createdWhileHidden) {
+      unawaited(_refresh());
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.go(invoicesPath);
+      }
+    });
+  }
 
   Future<void> _refresh() async {
     await _viewModel.refresh();
@@ -77,7 +88,7 @@ class _BillableAppointmentsScreenState extends State<BillableAppointmentsScreen>
       context.go(invoicePath(invoice.id));
       return;
     }
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    _createdWhileHidden = true;
   }
 
   @override
