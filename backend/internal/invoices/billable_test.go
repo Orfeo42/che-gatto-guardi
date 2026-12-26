@@ -394,16 +394,20 @@ func TestListBillableAppointments(t *testing.T) {
 	e := newEnv(t)
 
 	t.Run("lists the work from the oldest with the amount of its rows", func(t *testing.T) {
-		const expectedAmount int64 = 2650
+		const (
+			secondDogPrice    int64 = 1100
+			secondDogDiscount int64 = 150
+			expectedAmount    int64 = 2650
+		)
 		service := e.newService(t, pricingHourly, stepTwenty)
 		d := e.newCustomer(t)
 		second := e.newDog(t, d.customerID, d.addressID)
 		e.renameDog(t, d, dogLastName)
 		e.renameDog(t, second, dogFirstName)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
-		e.setPrice(t, second, service, amountPrice+halfPrice*2, currencyEUR, longAgo)
+		e.setPrice(t, second, service, secondDogPrice, currencyEUR, longAgo)
 		discounted := line(second)
-		discounted.discount = cheapDiscount / 2
+		discounted.discount = secondDogDiscount
 		newer := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d), discounted))
 		older := e.insert(t, e.newAppointment(service, januaryStart, januaryEnd, line(d)))
 
