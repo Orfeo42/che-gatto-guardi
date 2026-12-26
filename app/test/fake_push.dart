@@ -39,7 +39,7 @@ const pushData = <String, Object?>{
   'no_show_message': 'Marked as no-show',
   'changed_message': 'Already changed',
   'not_started_message': 'Not started yet',
-  'failed_message': 'Not saved',
+  'failed_message': 'Saving not confirmed',
 };
 
 final pushMessage = PushMessage.fromData(pushData)!;

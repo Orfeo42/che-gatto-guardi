@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and later. Keep the same paths in backup_rules.xml. -->
+<!-- The excluded file holds every preference saved with SharedPreferencesAsync,
+     today only the device id. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/FlutterSharedPreferences.preferences_pb"/>

@@ -64,13 +64,16 @@ void main() {
     ApiFailure.server,
     ApiFailure.notFound,
   ]) {
-    test('a ${failure.name} failure says that nothing was saved', () async {
-      appointments.failure = failure;
+    test(
+      'a ${failure.name} failure says that saving is not confirmed',
+      () async {
+        appointments.failure = failure;
 
-      await handler.handle('done', pushMessage.encode());
+        await handler.handle('done', pushMessage.encode());
 
-      expect(display.results, [pushMessage.failedMessage]);
-    });
+        expect(display.results, [pushMessage.failedMessage]);
+      },
+    );
   }
 
   group('while a button is at work', () {

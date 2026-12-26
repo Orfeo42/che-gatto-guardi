@@ -16,7 +16,7 @@ void main() {
     expect(message.noShowMessage, 'Marked as no-show');
     expect(message.changedMessage, 'Already changed');
     expect(message.notStartedMessage, 'Not started yet');
-    expect(message.failedMessage, 'Not saved');
+    expect(message.failedMessage, 'Saving not confirmed');
   });
 
   test('accepts the reminder', () {
