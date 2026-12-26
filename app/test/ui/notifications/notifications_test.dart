@@ -106,14 +106,16 @@ void main() {
     );
   });
 
-  testWidgets('an unsupported browser is explained in Italian', (tester) async {
+  testWidgets('unsupported notifications are explained in Italian', (
+    tester,
+  ) async {
     fakes.push.notifications.supported = false;
     await _pumpApp(tester, fakes, locale: const Locale('it'));
     await tester.tap(find.byTooltip('Notifiche'));
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Questo browser non può ricevere notifiche'),
+      find.textContaining('Qui le notifiche non sono disponibili'),
       findsOneWidget,
     );
     expect(find.byType(Switch), findsNothing);
