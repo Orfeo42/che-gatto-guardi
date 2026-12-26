@@ -38,6 +38,8 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     widget.customers,
   );
 
+  bool _covered = false;
+
   @override
   void initState() {
     super.initState();
@@ -45,16 +47,19 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && _covered) {
+      unawaited(_refresh());
+    }
+    _covered = !current;
+  }
+
+  @override
   void dispose() {
     _viewModel.dispose();
     super.dispose();
-  }
-
-  Future<void> _open(String path) async {
-    await context.push(path);
-    if (mounted) {
-      await _refresh();
-    }
   }
 
   Future<void> _refresh() async {
@@ -65,17 +70,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     }
   }
 
-  Future<void> _create() async {
-    final invoice = await context.push<Invoice>(newInvoicePath);
-    if (!mounted) {
-      return;
-    }
-    if (invoice == null) {
-      await _refresh();
-      return;
-    }
-    await _open(invoicePath(invoice.id));
-  }
+  void _open(String path) => unawaited(context.push(path));
 
   Future<void> _pickCustomer() async {
     final customer = await showCustomerPicker(
@@ -94,7 +89,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.invoiceNew,
-        onPressed: _create,
+        onPressed: () => _open(newInvoicePath),
         child: const Icon(Icons.add),
       ),
       body: ListenableBuilder(

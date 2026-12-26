@@ -43,14 +43,8 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
   }
 
   Future<void> _open(String customerId) async {
-    final invoice = await context.push<Invoice>(
-      billableCustomerPath(customerId),
-    );
+    await context.push(billableCustomerPath(customerId));
     if (!mounted) {
-      return;
-    }
-    if (invoice != null) {
-      Navigator.of(context).pop(invoice);
       return;
     }
     await _viewModel.refresh();

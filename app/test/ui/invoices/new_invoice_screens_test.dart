@@ -4,6 +4,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/core/money.dart';
+import 'package:che_gatto_guardi/ui/invoices/invoice_paths.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +52,8 @@ class _Texts {
     required this.retry,
     required this.back,
     required this.rows,
+    required this.deleteDraft,
+    required this.delete,
   });
 
   final String locale;
@@ -72,6 +75,8 @@ class _Texts {
   final String retry;
   final String back;
   final String rows;
+  final String deleteDraft;
+  final String delete;
 }
 
 const _english = _Texts(
@@ -96,6 +101,8 @@ const _english = _Texts(
   retry: 'Retry',
   back: 'Back',
   rows: 'Rows',
+  deleteDraft: 'Delete draft',
+  delete: 'Delete',
 );
 
 const _italian = _Texts(
@@ -120,6 +127,8 @@ const _italian = _Texts(
   retry: 'Riprova',
   back: 'Indietro',
   rows: 'Righe',
+  deleteDraft: 'Elimina bozza',
+  delete: 'Elimina',
 );
 
 class _Variant {
@@ -158,12 +167,17 @@ Future<FakeRepositories> _pumpApp(
   _Variant variant, {
   List<BillableCustomer>? customers,
   List<BillableAppointment>? appointments,
+  String? route,
 }) async {
   tester.view.physicalSize = variant.size;
   tester.view.devicePixelRatio = _pixelRatio;
   tester.platformDispatcher.localesTestValue = [Locale(variant.texts.locale)];
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+  if (route != null) {
+    tester.platformDispatcher.defaultRouteNameTestValue = route;
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+  }
   final fakes = FakeRepositories();
   fakes.invoices.customersToBill = customers ?? [_customer];
   fakes.invoices.appointmentsToBill = appointments ?? [_november, _december];
@@ -178,6 +192,9 @@ Future<FakeRepositories> _pumpApp(
     ),
   );
   await tester.pumpAndSettle();
+  if (route != null) {
+    return fakes;
+  }
   final navigation = find.byWidgetPredicate(
     (widget) => widget is NavigationBar || widget is NavigationRail,
   );
@@ -339,6 +356,88 @@ void main() {
 
         expect(find.byType(FloatingActionButton), findsOneWidget);
         expect(find.text(customerOne.name), findsOneWidget);
+      });
+
+      testWidgets('a draft created after a reload opens and is listed', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(
+          tester,
+          variant,
+          route: billableCustomerPath(customerId),
+        );
+        expect(find.text(texts.bothSelected), findsOneWidget);
+
+        await _tap(tester, _createButton(texts));
+
+        expect(fakes.invoices.generated, hasLength(1));
+        expect(find.text(texts.rows), findsOneWidget);
+
+        await _tap(tester, find.byTooltip(texts.back));
+
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+        expect(find.text(customerOne.name), findsOneWidget);
+      });
+
+      testWidgets('a new draft that is deleted leaves the list', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        await _tap(tester, _createButton(texts));
+
+        await tester.ensureVisible(find.text(texts.deleteDraft));
+        await _tap(tester, find.text(texts.deleteDraft));
+        await _tap(
+          tester,
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(texts.delete),
+          ),
+        );
+
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+        expect(find.text(customerOne.name), findsNothing);
+      });
+
+      testWidgets('there is no way out while the draft is being created', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        fakes.invoices.generateGate = Completer<void>();
+        await _openCustomer(tester);
+        await tester.tap(_createButton(texts));
+        await tester.pump();
+
+        await tester.tap(find.byTooltip(texts.back));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+
+        expect(find.text(texts.bothSelected), findsOneWidget);
+
+        fakes.invoices.generateGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(texts.rows), findsOneWidget);
+      });
+
+      testWidgets('after a failed creation it is possible to go back', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        fakes.invoices.generateGate = Completer<void>();
+        fakes.invoices.writeFailure = ApiFailure.network;
+        await _openCustomer(tester);
+        await tester.tap(_createButton(texts));
+        await tester.pump();
+
+        fakes.invoices.generateGate!.complete();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.billableCustomers), findsOneWidget);
+        await _tap(tester, find.byTooltip(texts.back));
+        expect(find.byType(FloatingActionButton), findsOneWidget);
       });
 
       testWidgets('a double tap creates one draft', (tester) async {

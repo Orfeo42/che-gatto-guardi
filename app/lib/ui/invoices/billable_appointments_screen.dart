@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/customer_repository.dart';
@@ -13,6 +14,7 @@ import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
 import 'billable_appointments_view_model.dart';
+import 'invoice_paths.dart';
 import 'invoice_step_page.dart';
 
 class BillableAppointmentsScreen extends StatefulWidget {
@@ -56,7 +58,7 @@ class _BillableAppointmentsScreenState
   Future<void> _create() async {
     final invoice = await _viewModel.create();
     if (invoice != null && mounted) {
-      Navigator.of(context).pop(invoice);
+      context.go(invoicePath(invoice.id));
     }
   }
 
@@ -78,6 +80,7 @@ class _BillableAppointmentsScreenState
               : '',
           body: _buildBody(context, l10n),
           footer: hasWork ? _buildFooter(context, l10n) : null,
+          canLeave: !_viewModel.saving,
         );
       },
     );
