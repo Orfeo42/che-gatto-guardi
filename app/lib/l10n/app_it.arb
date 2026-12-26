@@ -163,6 +163,9 @@
       }
     }
   },
+  "agendaRangeUntil": "Fino al",
+  "agendaPendingTitle": "Passati da segnare",
+  "agendaPendingUnavailable": "Impossibile controllare i passati",
   "agendaToday": "Oggi",
   "agendaPrevious": "Precedente",
   "agendaNext": "Successivo",

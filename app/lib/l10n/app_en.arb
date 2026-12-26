@@ -132,6 +132,9 @@
       }
     }
   },
+  "agendaRangeUntil": "Until",
+  "agendaPendingTitle": "Past appointments to mark",
+  "agendaPendingUnavailable": "Couldn't check past appointments",
   "agendaToday": "Today",
   "agendaPrevious": "Previous",
   "agendaNext": "Next",

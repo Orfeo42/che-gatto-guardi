@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cgg_api/generated/exports.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -70,6 +72,9 @@ class AgendaListView extends StatelessWidget {
                     _ListEntry(
                       appointment: appointment,
                       serviceName: viewModel.serviceName(appointment.serviceId),
+                      userName: viewModel.hasSeveralUsers
+                          ? viewModel.userName(appointment.userId)
+                          : null,
                       onTap: () => onOpen(appointment),
                     ),
                 ],
@@ -95,19 +100,20 @@ class _DayBadge extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
     final theme = Theme.of(context);
     final date = formatFullDay(locale, day);
+    final numberSize = MediaQuery.textScalerOf(context).scale(_dayNumberSize);
     return Semantics(
       container: true,
       header: true,
       label: isToday ? '${l10n.agendaToday}, $date' : date,
       excludeSemantics: true,
       child: SizedBox(
-        width: _dayColumnWidth,
+        width: max(_dayColumnWidth, numberSize),
         child: Column(
           children: [
             Text(formatWeekday(locale, day), style: theme.textTheme.bodySmall),
             Container(
-              width: _dayNumberSize,
-              height: _dayNumberSize,
+              width: numberSize,
+              height: numberSize,
               alignment: Alignment.center,
               decoration: isToday
                   ? BoxDecoration(
@@ -133,11 +139,13 @@ class _ListEntry extends StatelessWidget {
   const _ListEntry({
     required this.appointment,
     required this.serviceName,
+    required this.userName,
     required this.onTap,
   });
 
   final Appointment appointment;
   final String serviceName;
+  final String? userName;
   final VoidCallback onTap;
 
   @override
@@ -145,6 +153,7 @@ class _ListEntry extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
     final textTheme = Theme.of(context).textTheme;
+    final userName = this.userName;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -170,6 +179,7 @@ class _ListEntry extends StatelessWidget {
                 dogsByCustomerLabel(l10n, appointment),
                 style: textTheme.bodyMedium,
               ),
+              if (userName != null) Text(userName, style: textTheme.bodySmall),
               if (appointment.status != AppointmentStatus.scheduled)
                 Text(
                   appointment.status.label(l10n),

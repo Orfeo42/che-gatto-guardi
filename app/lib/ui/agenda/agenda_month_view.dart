@@ -12,6 +12,7 @@ import 'appointment_labels.dart';
 import 'appointment_status_label.dart';
 
 const double _cellHeight = 48;
+const double _numberLineHeight = 24;
 const double _dotSize = 6;
 const double _dotSpacing = 2;
 const double _todayBorderWidth = 2;
@@ -51,7 +52,8 @@ class AgendaMonthView extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
-        if (appointments.isEmpty) _buildEmptyDay(context, selected),
+        if (viewModel.markedCountOn(selected) == 0)
+          _buildEmptyDay(context, selected, appointments.isEmpty),
         for (final appointment in appointments)
           _MonthEntry(
             appointment: appointment,
@@ -69,10 +71,14 @@ class AgendaMonthView extends StatelessWidget {
         children: [
           for (var offset = 0; offset < daysPerWeek; offset++)
             Expanded(
-              child: Text(
-                formatWeekday(locale, addDays(monday, offset)),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  formatWeekday(locale, addDays(monday, offset)),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ),
         ],
@@ -100,23 +106,22 @@ class AgendaMonthView extends StatelessWidget {
 
   Widget _buildCell(DateTime? day) {
     if (day == null) {
-      return const SizedBox(height: _cellHeight);
+      return const SizedBox.shrink();
     }
     return _DayCell(
       day: day,
-      count: viewModel.appointmentsOn(day).length,
+      count: viewModel.markedCountOn(day),
       isToday: day == viewModel.today,
       isSelected: day == viewModel.date,
       onTap: () => viewModel.selectDay(day),
     );
   }
 
-  Widget _buildEmptyDay(BuildContext context, DateTime day) {
+  Widget _buildEmptyDay(BuildContext context, DateTime day, bool hasNone) {
     final l10n = AppLocalizations.of(context);
     return Column(
       children: [
-        Text(l10n.agendaEmpty),
-        const SizedBox(height: gap),
+        if (hasNone) ...[Text(l10n.agendaEmpty), const SizedBox(height: gap)],
         OutlinedButton.icon(
           onPressed: () => onCreate(day),
           icon: const Icon(Icons.add),
@@ -165,7 +170,12 @@ class _DayCell extends StatelessWidget {
         onTap: onTap,
         borderRadius: radius,
         child: Container(
-          height: _cellHeight,
+          height: max(
+            _cellHeight,
+            MediaQuery.textScalerOf(context).scale(_numberLineHeight) +
+                _dotSize +
+                _todayBorderWidth * 2,
+          ),
           decoration: BoxDecoration(
             color: isSelected ? colors.primary : null,
             borderRadius: radius,
@@ -225,29 +235,36 @@ class _MonthEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final status = Chip(label: Text(appointment.status.label(l10n)));
+    final stacksStatus = usesLargeText(context);
+    final details = Row(
+      children: [
+        _buildTimes(context),
+        const SizedBox(width: dialogFieldGap),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(serviceName, style: textTheme.titleSmall),
+              Text(dogsByCustomerLabel(l10n, appointment)),
+            ],
+          ),
+        ),
+        if (!stacksStatus) ...[const SizedBox(width: gap), status],
+      ],
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(dialogFieldGap),
-          child: Row(
-            children: [
-              _buildTimes(context),
-              const SizedBox(width: dialogFieldGap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(serviceName, style: textTheme.titleSmall),
-                    Text(dogsByCustomerLabel(l10n, appointment)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: gap),
-              Chip(label: Text(appointment.status.label(l10n))),
-            ],
-          ),
+          child: stacksStatus
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [details, status],
+                )
+              : details,
         ),
       ),
     );

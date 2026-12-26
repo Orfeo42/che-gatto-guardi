@@ -22,6 +22,7 @@ import 'agenda_paths.dart';
 import 'agenda_view_model.dart';
 import 'appointment_status_label.dart';
 
+const double _segmentPadding = 4;
 const Color _bannerLightColor = Color(0xFFF5DBA6);
 const Color _bannerLightText = Color(0xFF3A2A00);
 const Color _bannerDarkColor = Color(0xFF5C4300);
@@ -57,16 +58,21 @@ class _AgendaScreenState extends State<AgendaScreen> {
     now: widget.now,
   );
   late final StreamSubscription<String> _changes;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
     _changes = widget.changes.listen((_) => unawaited(_viewModel.refresh()));
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_viewModel.refreshIfDayChanged()),
+    );
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_changes.cancel());
     _viewModel.dispose();
     super.dispose();
@@ -94,26 +100,42 @@ class _AgendaScreenState extends State<AgendaScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (context, _) => PopScope(
+        canPop: !_viewModel.showingPending,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            unawaited(_viewModel.hidePending());
+          }
+        },
+        child: _buildScaffold(context, l10n),
+      ),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context, AppLocalizations l10n) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.appointmentNew,
-        onPressed: () => _open(newAppointmentPath),
+        onPressed: () => _open(
+          _viewModel.mode == AgendaMode.month
+              ? newAppointmentPathOn(_viewModel.date)
+              : newAppointmentPath,
+        ),
         child: const Icon(Icons.add),
       ),
-      body: ListenableBuilder(
-        listenable: _viewModel,
-        builder: (context, _) => Material(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-              child: Column(
-                children: [
-                  _buildControls(context, l10n),
-                  Expanded(child: _buildBody(context, l10n)),
-                ],
-              ),
+      body: Material(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+            child: Column(
+              children: [
+                _buildControls(context, l10n),
+                Expanded(child: _buildBody(context, l10n)),
+              ],
             ),
           ),
         ),
@@ -130,23 +152,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
         children: [
           SegmentedButton<AgendaMode>(
             showSelectedIcon: false,
+            style: const ButtonStyle(
+              padding: WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: _segmentPadding),
+              ),
+            ),
             segments: [
-              ButtonSegment(
-                value: AgendaMode.day,
-                label: Text(l10n.agendaModeDay),
-              ),
-              ButtonSegment(
-                value: AgendaMode.week,
-                label: Text(l10n.agendaModeWeek),
-              ),
-              ButtonSegment(
-                value: AgendaMode.month,
-                label: Text(l10n.agendaModeMonth),
-              ),
-              ButtonSegment(
-                value: AgendaMode.list,
-                label: Text(l10n.agendaModeList),
-              ),
+              _modeSegment(AgendaMode.day, l10n.agendaModeDay),
+              _modeSegment(AgendaMode.week, l10n.agendaModeWeek),
+              _modeSegment(AgendaMode.month, l10n.agendaModeMonth),
+              _modeSegment(AgendaMode.list, l10n.agendaModeList),
             ],
             selected: {mode},
             onSelectionChanged: (selection) =>
@@ -167,6 +182,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
     );
   }
 
+  ButtonSegment<AgendaMode> _modeSegment(AgendaMode mode, String label) {
+    return ButtonSegment(
+      value: mode,
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label, maxLines: 1, softWrap: false),
+      ),
+    );
+  }
+
   String _periodTitle(String locale) => switch (_viewModel.mode) {
     AgendaMode.day => formatDayHeading(locale, _viewModel.rangeStart),
     AgendaMode.month => formatMonth(locale, _viewModel.rangeStart),
@@ -179,20 +204,21 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   Widget _buildPeriodNavigation(BuildContext context, AppLocalizations l10n) {
     final locale = Localizations.localeOf(context).toString();
-    return Row(
+    final isMonth = _viewModel.mode == AgendaMode.month;
+    final title = Text(
+      _periodTitle(locale),
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    final titleAbove = isMonth && usesLargeText(context);
+    final buttons = Row(
       children: [
         IconButton(
           tooltip: l10n.agendaPrevious,
           onPressed: _viewModel.previous,
           icon: const Icon(Icons.chevron_left),
         ),
-        Expanded(
-          child: Text(
-            _periodTitle(locale),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
+        if (titleAbove) const Spacer() else Expanded(child: title),
         IconButton(
           tooltip: l10n.agendaNext,
           onPressed: _viewModel.next,
@@ -202,10 +228,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
           onPressed: _viewModel.goToToday,
           child: Text(l10n.agendaToday),
         ),
-        if (_viewModel.mode == AgendaMode.month)
-          FiltersIconButton(viewModel: _viewModel),
+        if (isMonth) FiltersIconButton(viewModel: _viewModel),
       ],
     );
+    return titleAbove ? Column(children: [title, buttons]) : buttons;
   }
 
   List<Widget> _buildListControls(BuildContext context, AppLocalizations l10n) {
@@ -213,7 +239,8 @@ class _AgendaScreenState extends State<AgendaScreen> {
       return [
         _PendingBanner(
           icon: Icons.arrow_back,
-          text: l10n.agendaPendingBack,
+          text: l10n.agendaPendingTitle,
+          subtitle: l10n.agendaPendingBack,
           onTap: _viewModel.hidePending,
         ),
         const SizedBox(height: gap),
@@ -223,17 +250,36 @@ class _AgendaScreenState extends State<AgendaScreen> {
         ),
       ];
     }
-    final count = _viewModel.pendingCount;
     return [
       _buildListStart(context, l10n),
-      if (_viewModel.status == LoadStatus.loaded && count > 0) ...[
+      if (_viewModel.status == LoadStatus.loaded) ..._buildPendingNotice(l10n),
+    ];
+  }
+
+  List<Widget> _buildPendingNotice(AppLocalizations l10n) {
+    final count = _viewModel.pendingCount;
+    if (_viewModel.pendingUnavailable) {
+      return [
         const SizedBox(height: gap),
         _PendingBanner(
-          icon: Icons.error_outline,
-          text: l10n.agendaPendingBanner(count),
-          onTap: _viewModel.showPending,
+          icon: Icons.refresh,
+          text: l10n.agendaPendingUnavailable,
+          subtitle: l10n.retry,
+          onTap: _viewModel.refresh,
         ),
-      ],
+      ];
+    }
+    if (count == 0) {
+      return const [];
+    }
+    return [
+      const SizedBox(height: gap),
+      _PendingBanner(
+        icon: Icons.error_outline,
+        text: l10n.agendaPendingBanner(count),
+        onTap: _viewModel.showPending,
+        trailing: const Icon(Icons.chevron_right),
+      ),
     ];
   }
 
@@ -334,14 +380,19 @@ class _PendingBanner extends StatelessWidget {
     required this.icon,
     required this.text,
     required this.onTap,
+    this.subtitle,
+    this.trailing,
   });
 
   final IconData icon;
   final String text;
+  final String? subtitle;
+  final Widget? trailing;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = isDark ? _bannerDarkText : _bannerLightText;
     return Card(
@@ -354,7 +405,8 @@ class _PendingBanner extends StatelessWidget {
         iconColor: foreground,
         leading: Icon(icon),
         title: Text(text),
-        trailing: const Icon(Icons.chevron_right),
+        subtitle: subtitle == null ? null : Text(subtitle),
+        trailing: trailing,
       ),
     );
   }

@@ -185,8 +185,8 @@ class _FiltersDialog extends StatelessWidget {
           icon: const Icon(Icons.calendar_today),
           label: Text(
             to == null
-                ? l10n.agendaRangeTo
-                : '${l10n.agendaRangeTo}: ${formatDay(locale, to)}',
+                ? l10n.agendaRangeUntil
+                : '${l10n.agendaRangeUntil}: ${formatDay(locale, to)}',
           ),
         ),
         if (to != null)
