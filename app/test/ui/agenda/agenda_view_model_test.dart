@@ -82,6 +82,31 @@ class _FailingPendingRepository extends FakeAppointmentRepository {
   }
 }
 
+class _GatedPendingRepository extends FakeAppointmentRepository {
+  final gate = Completer<void>();
+
+  @override
+  Future<List<Appointment>> list({
+    DateTime? from,
+    DateTime? to,
+    String? userId,
+    AppointmentStatus? status,
+    String? customerId,
+  }) async {
+    final result = await super.list(
+      from: from,
+      to: to,
+      userId: userId,
+      status: status,
+      customerId: customerId,
+    );
+    if (from == null) {
+      await gate.future;
+    }
+    return result;
+  }
+}
+
 class _LateFailureRepository extends FakeAppointmentRepository {
   final gate = Completer<void>();
   int calls = 0;
@@ -448,6 +473,23 @@ void main() {
       expect(repository.listCalls, hasLength(calls));
     });
 
+    test('the new day is reloaded only once', () async {
+      now = _thursday;
+      await model.refreshIfDayChanged();
+      final calls = repository.listCalls.length;
+
+      await model.refreshIfDayChanged();
+
+      expect(repository.listCalls, hasLength(calls));
+    });
+
+    test('a failing reload of a new day is returned', () async {
+      now = _thursday;
+      repository.listFailure = ApiFailure.network;
+
+      expect(await model.refreshIfDayChanged(), ApiFailure.network);
+    });
+
     test('a failing counter keeps the list', () async {
       repository.failPending = true;
 
@@ -455,6 +497,7 @@ void main() {
 
       expect(model.status, LoadStatus.loaded);
       expect(model.pendingUnavailable, isTrue);
+      expect(model.reloadFailure, ApiFailure.server);
       expect(model.pendingCount, 0);
       expect(_ids(model), ['today', 'later']);
 
@@ -470,6 +513,20 @@ void main() {
 
       expect(model.status, LoadStatus.error);
     });
+  });
+
+  test('the list and the past ones are requested together', () async {
+    final gated = _GatedPendingRepository();
+    final model = AgendaViewModel(gated, services, users, now: () => _noon);
+
+    final loading = model.setMode(AgendaMode.list);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(gated.listCalls, hasLength(2));
+    expect(model.status, LoadStatus.loading);
+    gated.gate.complete();
+    await loading;
+    expect(model.status, LoadStatus.loaded);
   });
 
   test('a late failure does not overwrite a newer answer', () async {

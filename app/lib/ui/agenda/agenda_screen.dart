@@ -4,6 +4,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
@@ -66,7 +67,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     unawaited(_viewModel.load());
     _changes = widget.changes.listen((_) => unawaited(_viewModel.refresh()));
     _lifecycle = AppLifecycleListener(
-      onResume: () => unawaited(_viewModel.refreshIfDayChanged()),
+      onResume: () => unawaited(_reloadForNewDay()),
     );
   }
 
@@ -83,8 +84,18 @@ class _AgendaScreenState extends State<AgendaScreen> {
     if (!mounted) {
       return;
     }
+    await _reload();
+  }
+
+  Future<void> _reload() async {
     await _viewModel.refresh();
-    final failure = _viewModel.reloadFailure;
+    _report(_viewModel.reloadFailure);
+  }
+
+  Future<void> _reloadForNewDay() async =>
+      _report(await _viewModel.refreshIfDayChanged());
+
+  void _report(ApiFailure? failure) {
     if (mounted && failure != null) {
       showFailure(context, failure);
     }
@@ -265,7 +276,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
           icon: Icons.refresh,
           text: l10n.agendaPendingUnavailable,
           subtitle: l10n.retry,
-          onTap: _viewModel.refresh,
+          onTap: () => unawaited(_reload()),
         ),
       ];
     }

@@ -28,6 +28,8 @@ const _sameCustomerLabel = 'Rex, Luna (Mario Rossi)';
 final _wednesday = DateTime(2026, 12, 23, _noonHour);
 
 class _FailingPendingRepository extends FakeAppointmentRepository {
+  bool failPending = true;
+
   @override
   Future<List<Appointment>> list({
     DateTime? from,
@@ -36,7 +38,7 @@ class _FailingPendingRepository extends FakeAppointmentRepository {
     AppointmentStatus? status,
     String? customerId,
   }) async {
-    if (from == null) {
+    if (failPending && from == null) {
       throw const ApiException(ApiFailure.server);
     }
     return super.list(
@@ -112,6 +114,28 @@ Future<FakeRepositories> _pumpAgenda(
   );
   await tester.pumpAndSettle();
   return fakes;
+}
+
+Future<void> _resume(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
+}
+
+BoxDecoration? _badgeDecoration(WidgetTester tester, String day) {
+  final container = tester.widget<Container>(
+    find.ancestor(of: find.text(day), matching: find.byType(Container)).first,
+  );
+  return switch (container.decoration) {
+    final BoxDecoration decoration => decoration,
+    _ => null,
+  };
 }
 
 void _useTextScale(WidgetTester tester, double scale) {
@@ -297,6 +321,79 @@ void main() {
       expect(find.text('Riprova'), findsOneWidget);
     });
 
+    testWidgets('a failing reload on a new day is reported', (tester) async {
+      var now = _wednesday;
+      final fakes = await _pumpAgenda(
+        tester,
+        now: _wednesday,
+        clock: () => now,
+      );
+      await _tap(tester, find.text('Elenco'));
+      now = DateTime(2026, 12, 24, _noonHour);
+      fakes.appointments.listFailure = ApiFailure.network;
+
+      await _resume(tester);
+
+      expect(find.text('Impossibile raggiungere il server'), findsOneWidget);
+    });
+
+    testWidgets('retrying the past ones asks again', (tester) async {
+      final repository = _FailingPendingRepository();
+      await _pumpAgenda(
+        tester,
+        now: _wednesday,
+        appointments: [buildAppointment(startAt: DateTime(2026, 12, 20))],
+        repository: repository,
+      );
+      await _tap(tester, find.text('Elenco'));
+      expect(find.byType(SnackBar), findsNothing);
+
+      await _tap(tester, find.text('Riprova'));
+
+      expect(find.text('Errore del server, riprova più tardi'), findsOneWidget);
+
+      repository.failPending = false;
+      await _tap(tester, find.text('Riprova'));
+
+      expect(find.text('1 passato da segnare'), findsOneWidget);
+    });
+
+    testWidgets('only today is highlighted', (tester) async {
+      await _pumpAgenda(
+        tester,
+        now: _wednesday,
+        appointments: [
+          buildAppointment(id: 'today', startAt: _wednesday),
+          buildAppointment(id: 'next', startAt: DateTime(2026, 12, 24, 9)),
+        ],
+      );
+
+      await _tap(tester, find.text('Elenco'));
+
+      expect(_badgeDecoration(tester, '23'), isNotNull);
+      expect(_badgeDecoration(tester, '24'), isNull);
+    });
+
+    testWidgets('the system back is not held in the normal views', (
+      tester,
+    ) async {
+      await _pumpApp(tester);
+      expect(await tester.binding.handlePopRoute(), isFalse);
+
+      await _tap(tester, find.text('Elenco'));
+
+      expect(await tester.binding.handlePopRoute(), isFalse);
+    });
+
+    testWidgets('the add button keeps today outside the month', (tester) async {
+      await _pumpApp(tester);
+      await _tap(tester, find.byTooltip('Successivo'));
+
+      await _tap(tester, find.byType(FloatingActionButton));
+
+      expect(find.text(DateFormat.yMd(_locale).format(today)), findsWidgets);
+    });
+
     testWidgets('coming back on a new day reloads', (tester) async {
       var now = _wednesday;
       await _pumpAgenda(
@@ -308,15 +405,7 @@ void main() {
       await _tap(tester, find.text('Elenco'));
       now = DateTime(2026, 12, 24, _noonHour);
 
-      for (final state in [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.inactive,
-        AppLifecycleState.resumed,
-      ]) {
-        tester.binding.handleAppLifecycleStateChanged(state);
-      }
-      await tester.pumpAndSettle();
+      await _resume(tester);
 
       expect(find.text('Da oggi, 24 dic'), findsOneWidget);
       expect(find.text('1 passato da segnare'), findsOneWidget);
@@ -718,6 +807,10 @@ void main() {
       await _tap(tester, find.text('Chiudi'));
 
       expect(find.byTooltip('Filtri (1)'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(Badge), matching: find.text('1')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a failing month shows the error and retries', (tester) async {

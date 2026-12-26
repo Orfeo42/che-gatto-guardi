@@ -156,10 +156,12 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   Future<void> refresh() => _fetch();
 
-  Future<void> refreshIfDayChanged() async {
-    if (_loadedOn != today) {
-      await _fetch();
+  Future<ApiFailure?> refreshIfDayChanged() async {
+    if (_loadedOn == today) {
+      return null;
     }
+    await _fetch();
+    return _reloadFailure;
   }
 
   Future<void> setMode(AgendaMode mode) {
@@ -259,11 +261,12 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     ];
   }
 
-  Future<List<Appointment>?> _fetchPendingIfAvailable() async {
+  Future<({List<Appointment> items, ApiFailure? failure})>
+  _countPending() async {
     try {
-      return await _fetchPending();
-    } on ApiException {
-      return null;
+      return (items: await _fetchPending(), failure: null);
+    } on ApiException catch (error) {
+      return (items: const <Appointment>[], failure: error.failure);
     }
   }
 
@@ -302,24 +305,19 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
       }
       final isList = _mode == AgendaMode.list;
       final showsPending = isList && _showingPending;
-      final pending = !isList
-          ? const <Appointment>[]
-          : showsPending
+      final counting = isList && !showsPending ? _countPending() : null;
+      final shown = showsPending
           ? await _fetchPending()
-          : await _fetchPendingIfAvailable();
-      if (generation != _generation) {
-        return;
-      }
-      final shown = showsPending && pending != null
-          ? pending
           : await _fetchRange(listStart);
+      final counted = await counting;
       if (generation != _generation) {
         return;
       }
       _loadedOn = loadingOn;
       _loadedFrom = listStart;
-      _pendingUnavailable = pending == null;
-      _pendingList = pending ?? const [];
+      _reloadFailure = counted?.failure;
+      _pendingUnavailable = counted?.failure != null;
+      _pendingList = showsPending ? shown : counted?.items ?? const [];
       _appointmentList = shown;
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
