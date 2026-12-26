@@ -13,6 +13,8 @@ import '../core/page_body.dart';
 import '../dogs/dog_photo.dart';
 import 'dog_picker_view_model.dart';
 
+const double _selectedTileOpacity = 0.25;
+
 Future<List<DogSearchResult>?> showDogPicker(
   BuildContext context, {
   required DogRepository dogs,
@@ -190,8 +192,13 @@ class _DogPickerScreenState extends State<_DogPickerScreen> {
             : null,
         enabled: !excluded,
         selected: selected,
-        selectedColor: colors.onSecondaryContainer,
-        selectedTileColor: colors.secondaryContainer,
+        selectedColor: colors.onSurface,
+        selectedTileColor: colors.secondaryContainer.withValues(
+          alpha: _selectedTileOpacity,
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(gap)),
+        ),
         onTap: () => _viewModel.toggle(result),
       ),
     );
