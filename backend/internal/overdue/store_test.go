@@ -43,6 +43,7 @@ const (
 	alwaysFailing    = 100
 	concurrentRuns   = 2
 	manyAppointments = 20
+	lockWait         = 5 * time.Second
 
 	pc    = "pc"
 	phone = "phone"
@@ -485,6 +486,62 @@ func TestChangesDuringASend(t *testing.T) {
 
 		assert.Len(t, notifier.sent, 1)
 	})
+}
+
+func TestClaimSkipsALockedAppointment(t *testing.T) {
+	e := newEnv(t)
+	locked := e.createAppointment(t, -4*time.Hour, -3*time.Hour, statusScheduled)
+	free := e.createOverdue(t)
+	tx, err := e.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback(context.WithoutCancel(t.Context()))) }()
+	_, err = tx.Exec(t.Context(), "SELECT id FROM appointments WHERE id = @id FOR UPDATE", pgx.NamedArgs{"id": locked})
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), lockWait)
+	defer cancel()
+	notifier := &recorder{}
+	logger, _ := newLogger()
+	job := overdue.NewJob(overdue.JobParams{Store: e.store(), Notifier: notifier, Interval: time.Minute, Logger: logger})
+
+	require.NoError(t, job.RunOnce(ctx), "the claim waited for the lock")
+
+	assert.Equal(t, []sent{{notify.KindAppointmentOverdue, free}}, notifier.sent)
+}
+
+func TestClaimSkipsADeviceDeletedMeanwhile(t *testing.T) {
+	e := newEnv(t)
+	e.register(t, pc)
+	id := e.createOverdue(t)
+	tx, err := e.pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = tx.Exec(t.Context(), "DELETE FROM devices WHERE token = @token", pgx.NamedArgs{"token": pc})
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), lockWait)
+	defer cancel()
+	var claim overdue.Claim
+	var claimErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { claim, claimErr = e.store().Claim(ctx) })
+
+	e.waitBlockedBy(t, tx.Conn().PgConn().PID())
+	require.NoError(t, tx.Commit(t.Context()))
+	wg.Wait()
+
+	require.NoError(t, claimErr)
+	assert.Equal(t, id, claim.AppointmentID)
+}
+
+// waitBlockedBy returns once another connection waits for a lock of the given one.
+func (e env) waitBlockedBy(t *testing.T, pid uint32) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var blocked bool
+		err := e.pool.QueryRow(t.Context(), "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE @pid = ANY(pg_blocking_pids(pid)))",
+			pgx.NamedArgs{"pid": int32(pid)}).Scan(&blocked)
+
+		return err == nil && blocked
+	}, lockWait, 10*time.Millisecond)
 }
 
 // staleDatabase returns first as the answer to the first read of each transaction, as if the row had changed just after it.

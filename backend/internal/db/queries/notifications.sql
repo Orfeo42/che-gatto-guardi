@@ -30,6 +30,8 @@ WITH claimed AS (
   INSERT INTO notification_deliveries (notification_id, device_id)
   SELECT claimed.id, devices.id FROM claimed JOIN devices ON devices.user_id = @user_id
   WHERE claimed.attempts = 1
+  -- A device deleted meanwhile is skipped instead of breaking the foreign key.
+  FOR KEY SHARE OF devices
 )
 SELECT id, attempts FROM claimed;
 

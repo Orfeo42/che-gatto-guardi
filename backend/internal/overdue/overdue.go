@@ -16,10 +16,12 @@ const (
 	longestRetry  = time.Hour
 	backoffFactor = 2
 
-	// Shorter than claimLease, so that a claim never expires during its own send.
 	sendTimeout = time.Minute
 	saveTimeout = 10 * time.Second
 )
+
+// A claim must not expire during its own send: this does not compile unless claimLease is longer.
+const _ = uint64(claimLease - sendTimeout - saveTimeout - 1)
 
 var errInterrupted = errors.New("the last attempt was interrupted")
 
