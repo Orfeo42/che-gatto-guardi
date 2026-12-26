@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config/configtest"
 )
 
 const (
@@ -46,6 +47,7 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("LOCAL_USER_NAME", "Local user")
 	t.Setenv("LOCAL_USER_EMAIL", validEmail)
 	t.Setenv("DEFAULT_CURRENCY", "")
+	configtest.ClearFirebaseEnv(t)
 }
 
 func requireValueError(t *testing.T, variable, value string, wantErr error, wantValue string) {

@@ -32,6 +32,22 @@ func NewServiceAccount(t *testing.T, tokenURI string) config.ServiceAccount {
 	}
 }
 
+// ClearFirebaseEnv turns push notifications off, also when the developer's .env turns them on.
+func ClearFirebaseEnv(t *testing.T) {
+	t.Helper()
+	for _, variable := range []string{
+		"FIREBASE_SERVICE_ACCOUNT",
+		"FIREBASE_PROJECT_ID",
+		"FIREBASE_API_KEY",
+		"FIREBASE_SENDER_ID",
+		"FIREBASE_WEB_APP_ID",
+		"FIREBASE_WEB_VAPID_KEY",
+		"FIREBASE_ANDROID_APP_ID",
+	} {
+		t.Setenv(variable, "")
+	}
+}
+
 func EncodePKCS8(t *testing.T, key any) string {
 	t.Helper()
 	encoded, err := x509.MarshalPKCS8PrivateKey(key)
