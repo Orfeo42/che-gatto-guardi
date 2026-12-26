@@ -1,6 +1,6 @@
 # Che gatto guardi
 
-Scheduling and billing for a dog-sitting business. It replaces the WhatsApp chats and the paper agenda: appointments are recorded per dog, marked done when the work is done, and turned into a monthly statement per customer. Pushing appointments to each sitter's Google Calendar is planned.
+Scheduling and billing for a dog-sitting business. It replaces the WhatsApp chats and the paper agenda: appointments are recorded per dog, marked done when the work is done, and turned into statements per customer. Pushing appointments to each sitter's Google Calendar is planned.
 
 ## Status
 
@@ -17,7 +17,8 @@ Not there yet:
 - Services (walk, daycare, boarding, …) with a default price per appointment, per hour or per day, following their pricing model. A dog can have its own price for a service, only needed when it differs from the default; dog prices keep their history through a `valid_from` date.
 - Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
 - A sitter marks an appointment as done explicitly; when it ends and is still scheduled, the assigned user gets a notification that asks to mark it.
-- Statements per customer and period: one row per done appointment and dog, billed at the price saved on the appointment for that dog, with the pricing and billing step saved with it (set by hand, or else the dog's own price on the service date, or else the service's default price), with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
+- Statements per customer, made from the done appointments the user selects: one row per selected appointment and dog of the customer, billed at the price saved on the appointment for that dog, with the pricing and billing step saved with it (set by hand, or else the dog's own price on the service date, or else the service's default price), with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
+- Only customers with something to bill are offered, with all their done appointments that are not on a statement yet, whatever their date. An appointment left out stays billable. When a selected appointment is not billable anymore, for example because it was reopened or billed in the meantime, nothing is created. The period of a statement goes from the first to the last service date of its rows and follows them when a row is removed from a draft, which makes that work billable again.
 - Push notifications in the browser and in the Android app, turned on per device from the bell in the app bar and written in the language of the device (Italian or English): one when an appointment ends and is still scheduled, and one reminder after `OVERDUE_REMINDER_DELAY` (2 hours by default) if it still is. They start over when the end or the assigned user of the appointment changes, or when it is reopened. The notification has the "Done" and "No-show" buttons; tapping it opens the appointment, also where buttons are not supported (Firefox, iPhone). They need a Firebase project, see [Push notifications](#push-notifications); without one the bell is hidden and the notifications are only written to the API log.
 - All data is shared between users; until login exists there is only the configured local user. Roles and a customer portal come later.
 
@@ -34,7 +35,7 @@ Not there yet:
 | `Appointment` | Time, service, assigned user, status (`scheduled`, `done`, `cancelled`, `no_show`) and calendar sync state. |
 | `AppointmentDog` | A dog in an appointment, with its pickup address, stop order, discount and the price saved when the appointment was written, with its source (`override`, `list` or `default`), its pricing and its billing step. Later changes to prices or services do not alter them; editing the appointment keeps the price unless it is set by hand, a hand-set price is removed or the service changes, and keeps the pricing and billing step unless the price is looked up again or the service changes. A dog added to the appointment takes the current values. |
 | `Device` | A phone or browser of a user that receives push notifications, with its Firebase installation ID and language. |
-| `Invoice` / `InvoiceRow` | A statement for a customer and period, with a copy of each price saved on the appointments, so later price changes never alter it. |
+| `Invoice` / `InvoiceRow` | A statement for a customer, from the first to the last service date of its rows, with a copy of each price saved on the appointments, so later price changes never alter it. |
 
 Every table with amounts has one `currency` column for all the amounts in a row; the default currency (`EUR`) comes from the backend configuration. Timestamps are stored as `timestamptz` and shown by the app in the device's time zone; the backend uses the `APP_TIMEZONE` time zone for statement periods and dates, for the day count of daily services and for the times in notifications.
 
