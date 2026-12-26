@@ -13,6 +13,7 @@ import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/safe_change_notifier.dart';
+import 'dog_picker_view_model.dart';
 
 enum EditorError {
   startRequired,
@@ -115,6 +116,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
   Duration? get start => _start;
   Duration? get end => _end;
   List<EditorDog> get dogs => List.unmodifiable(_dogs);
+  Set<String> get dogIds => {for (final dog in _dogs) dog.dogId};
   EditorError? get error => _error;
   bool get saving => _saving;
 
@@ -385,34 +387,25 @@ class AppointmentEditorViewModel extends ChangeNotifier
     notifyListeners();
   }
 
-  Future<void> addDogs(List<DogSearchResult> picks) async {
-    final pending = _notYetAdded(picks);
-    final addresses = {
-      for (final customerId in {
-        for (final pick in pending) pick.dog.customerId,
-      })
-        customerId: await _addresses.list(customerId),
-    };
-    for (final pick in _notYetAdded(pending)) {
-      _dogs.add(_newDog(pick, addresses[pick.dog.customerId]!));
+  void addDogs(List<PickedDog> picks) {
+    for (final pick in picks) {
+      if (!dogIds.contains(pick.result.dog.id)) {
+        _dogs.add(_newDog(pick));
+      }
     }
     _refreshPreview();
     notifyListeners();
   }
 
-  List<DogSearchResult> _notYetAdded(List<DogSearchResult> picks) => [
-    for (final pick in picks)
-      if (!_dogs.any((existing) => existing.dogId == pick.dog.id)) pick,
-  ];
-
-  EditorDog _newDog(DogSearchResult pick, List<CustomerAddress> addresses) {
-    final dog = pick.dog;
+  EditorDog _newDog(PickedDog pick) {
+    final dog = pick.result.dog;
+    final addresses = pick.addresses;
     final defaultAddress = addresses.where((address) => address.isDefault);
     return EditorDog(
       dogId: dog.id,
       dogName: dog.name,
       customerId: dog.customerId,
-      customerName: pick.customerName,
+      customerName: pick.result.customerName,
       addresses: addresses,
       addressId: (defaultAddress.firstOrNull ?? addresses.firstOrNull)?.id,
       savedPricing: _savedDogs[dog.id]?.pricing,

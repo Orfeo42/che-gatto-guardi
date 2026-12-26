@@ -22,18 +22,27 @@ const _namesakeResult = DogSearchResult(
 );
 const _extraResults = 2;
 
-List<DogSearchResult> _manyResults() => [
-  for (var index = 0; index < dogPageSize + _extraResults; index++)
-    dogOneResult.copyWith(dog: dogOne.copyWith(id: 'many-$index')),
-];
+List<DogSearchResult> _manyResults([int count = dogPageSize + _extraResults]) =>
+    [
+      for (var index = 0; index < count; index++)
+        dogOneResult.copyWith(dog: dogOne.copyWith(id: 'many-$index')),
+    ];
 
 void main() {
   late FakeDogRepository dogs;
+  late FakeAddressRepository addresses;
+  late Set<String> excluded;
   late DogPickerViewModel viewModel;
 
   setUp(() {
     dogs = FakeDogRepository();
-    viewModel = DogPickerViewModel(dogs, excludedDogIds: const {});
+    addresses = FakeAddressRepository();
+    excluded = {};
+    viewModel = DogPickerViewModel(
+      dogs,
+      addresses,
+      excludedDogIds: () => excluded,
+    );
   });
 
   test('the dogs are listed before anything is typed', () async {
@@ -86,7 +95,7 @@ void main() {
   });
 
   test('a dog already on the appointment cannot be selected', () async {
-    viewModel = DogPickerViewModel(dogs, excludedDogIds: const {dogId});
+    excluded = {dogId};
     await viewModel.load();
 
     viewModel.toggle(dogOneResult);
@@ -202,5 +211,107 @@ void main() {
     expect(viewModel.status, LoadStatus.loaded);
     expect(viewModel.results, isEmpty);
     expect(viewModel.hasMore, isFalse);
+  });
+
+  test('a dog shifted into the next page is listed once', () async {
+    final results = _manyResults(dogPageSize * _extraResults);
+    dogs.searchResults = results;
+    await viewModel.load();
+    dogs.searchResults = [_namesakeResult, ...results];
+
+    await viewModel.loadMore();
+
+    expect(viewModel.results, results.take(results.length - 1));
+    expect(viewModel.hasMore, isTrue);
+    await viewModel.loadMore();
+    expect(dogs.searches.last.offset, results.length);
+    expect(viewModel.results, results);
+    expect(viewModel.hasMore, isFalse);
+  });
+
+  test('a new next page clears the previous failure', () async {
+    dogs.searchResults = _manyResults();
+    await viewModel.load();
+    dogs.failure = ApiFailure.network;
+    await viewModel.loadMore();
+    dogs.failure = null;
+
+    await viewModel.loadMore();
+
+    expect(viewModel.loadMoreFailure, isNull);
+    expect(viewModel.results, dogs.searchResults);
+  });
+
+  test('the selection is prepared with the addresses of each owner', () async {
+    addresses.addressesByCustomer = {
+      secondCustomerId: [otherAddress],
+    };
+    dogs.searchResults = [dogOneResult, _namesakeResult, dogWithoutPhotoResult];
+    await viewModel.load();
+    viewModel
+      ..toggle(_namesakeResult)
+      ..toggle(dogOneResult)
+      ..toggle(dogWithoutPhotoResult);
+
+    final picks = await viewModel.prepareSelection();
+
+    expect(
+      [for (final pick in picks!) pick.result],
+      [_namesakeResult, dogOneResult, dogWithoutPhotoResult],
+    );
+    expect(
+      [for (final pick in picks) pick.addresses],
+      [
+        [otherAddress],
+        [defaultAddress, otherAddress],
+        [defaultAddress, otherAddress],
+      ],
+    );
+    expect(addresses.listed, [secondCustomerId, customerId]);
+  });
+
+  test('the owners are asked in parallel and the pick is frozen', () async {
+    dogs.searchResults = [dogOneResult, _namesakeResult];
+    await viewModel.load();
+    viewModel
+      ..toggle(dogOneResult)
+      ..toggle(_namesakeResult);
+    final gate = Completer<void>();
+    addresses.listGate = gate;
+
+    final first = viewModel.prepareSelection();
+    final second = await viewModel.prepareSelection();
+    viewModel.toggle(dogOneResult);
+
+    expect(second, isNull);
+    expect(viewModel.preparing, isTrue);
+    expect(addresses.listed, [customerId, secondCustomerId]);
+    expect(viewModel.selection, [dogOneResult, _namesakeResult]);
+    gate.complete();
+    expect(await first, hasLength(2));
+    expect(viewModel.preparing, isFalse);
+  });
+
+  test('a failing address load keeps the selection', () async {
+    await viewModel.load();
+    viewModel.toggle(dogOneResult);
+    addresses.failure = ApiFailure.network;
+
+    final picks = await viewModel.prepareSelection();
+
+    expect(picks, isNull);
+    expect(viewModel.prepareFailure, ApiFailure.network);
+    expect(viewModel.selection, [dogOneResult]);
+    expect(viewModel.preparing, isFalse);
+    addresses.failure = null;
+    expect(await viewModel.prepareSelection(), hasLength(1));
+    expect(viewModel.prepareFailure, isNull);
+  });
+
+  test('nothing selected prepares nothing', () async {
+    await viewModel.load();
+
+    expect(await viewModel.prepareSelection(), isNull);
+    expect(addresses.listed, isEmpty);
   });
 }

@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
-import '../../data/dog_repository.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -22,8 +21,9 @@ import '../core/price_source_label.dart';
 import '../core/date_picker.dart';
 import '../core/date_time_format.dart';
 import '../customers/address_form_dialog.dart';
+import 'agenda_paths.dart';
 import 'appointment_editor_view_model.dart';
-import 'dog_picker_screen.dart';
+import 'dog_picker_link.dart';
 
 const int _defaultStartHour = 9;
 const String _newAddressKey = 'new-address';
@@ -37,7 +37,7 @@ class AppointmentEditorScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.addresses,
-    required this.dogs,
+    required this.dogPicker,
     required this.currency,
   });
 
@@ -46,7 +46,7 @@ class AppointmentEditorScreen extends StatefulWidget {
   final ServiceRepository services;
   final UserRepository users;
   final AddressRepository addresses;
-  final DogRepository dogs;
+  final DogPickerLink dogPicker;
   final String currency;
 
   @override
@@ -75,11 +75,13 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
       currency: widget.currency,
       locale: Localizations.localeOf(context).toString(),
     );
+    widget.dogPicker.attach(_viewModel);
     unawaited(_viewModel.load());
   }
 
   @override
   void dispose() {
+    widget.dogPicker.detach(_viewModel);
     _viewModel.dispose();
     super.dispose();
   }
@@ -119,16 +121,8 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
     }
   }
 
-  Future<void> _addDogs() async {
-    final picked = await showDogPicker(
-      context,
-      dogs: widget.dogs,
-      excludedDogIds: {for (final dog in _viewModel.dogs) dog.dogId},
-    );
-    if (picked != null) {
-      await _guard(() => _viewModel.addDogs(picked));
-    }
-  }
+  void _addDogs() =>
+      unawaited(context.push<void>(dogPickerPath(widget.appointmentId)));
 
   Future<void> _chooseAddress(int index, String key) async {
     if (key == _chosenAddressKey) {

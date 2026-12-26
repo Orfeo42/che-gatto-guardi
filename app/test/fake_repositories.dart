@@ -188,6 +188,7 @@ class FakeAddressRepository implements AddressRepository {
   List<CustomerAddress> addresses = [defaultAddress, otherAddress];
   Map<String, List<CustomerAddress>> addressesByCustomer = {};
   final listed = <String>[];
+  Completer<void>? listGate;
   ApiFailure? failure;
   ProblemCode? failureCode;
   final created = <CustomerAddressInput>[];
@@ -202,8 +203,9 @@ class FakeAddressRepository implements AddressRepository {
 
   @override
   Future<List<CustomerAddress>> list(String customerId) async {
-    _check();
     listed.add(customerId);
+    await listGate?.future;
+    _check();
     return addressesByCustomer[customerId] ?? addresses;
   }
 

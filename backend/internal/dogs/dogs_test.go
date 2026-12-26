@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -460,6 +461,25 @@ func TestListDogsOfAllCustomers(t *testing.T) {
 		assert.Equal(t, []uuid.UUID{underscore.Id}, dogIDs(e.searchDogs(t, &underscoreQuery, pageLimit, 0)))
 		assert.Empty(t, e.searchDogs(t, &wildcard, pageLimit, 0).Items)
 	})
+}
+
+func TestListDogsNamesakesOfOneCustomer(t *testing.T) {
+	e := newEnv(t)
+	token := uuid.NewString()
+	customerID := e.createNamedCustomer(t, token)
+	ids := []uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	for _, id := range slices.Backward(ids) {
+		e.exec(t, "INSERT INTO dogs (id, customer_id, name) VALUES (@id, @customer_id, @name)", pgx.NamedArgs{"id": id, "customer_id": customerID, "name": token})
+		t.Cleanup(func() { e.exec(t, "DELETE FROM dogs WHERE id = @id", pgx.NamedArgs{"id": id}) })
+	}
+
+	var walked []uuid.UUID
+	for offset := range len(ids) {
+		walked = append(walked, dogIDs(e.searchDogs(t, &token, smallPage, offset))...)
+	}
+
+	assert.Equal(t, ids, walked)
 }
 
 func TestDeleteDogReferencedByAppointment(t *testing.T) {

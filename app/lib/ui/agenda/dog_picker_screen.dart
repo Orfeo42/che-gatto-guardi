@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/address_repository.dart';
 import '../../data/dog_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/failure_message.dart';
@@ -11,37 +13,34 @@ import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
 import '../dogs/dog_photo.dart';
+import 'dog_picker_link.dart';
 import 'dog_picker_view_model.dart';
 
 const double _selectedTileOpacity = 0.25;
+const double _progressSize = 20;
+const double _progressStroke = 2;
 
-Future<List<DogSearchResult>?> showDogPicker(
-  BuildContext context, {
-  required DogRepository dogs,
-  required Set<String> excludedDogIds,
-}) {
-  return Navigator.of(context).push<List<DogSearchResult>>(
-    MaterialPageRoute(
-      builder: (context) =>
-          _DogPickerScreen(dogs: dogs, excludedDogIds: excludedDogIds),
-    ),
-  );
-}
-
-class _DogPickerScreen extends StatefulWidget {
-  const _DogPickerScreen({required this.dogs, required this.excludedDogIds});
+class DogPickerScreen extends StatefulWidget {
+  const DogPickerScreen({
+    super.key,
+    required this.dogs,
+    required this.addresses,
+    required this.link,
+  });
 
   final DogRepository dogs;
-  final Set<String> excludedDogIds;
+  final AddressRepository addresses;
+  final DogPickerLink link;
 
   @override
-  State<_DogPickerScreen> createState() => _DogPickerScreenState();
+  State<DogPickerScreen> createState() => _DogPickerScreenState();
 }
 
-class _DogPickerScreenState extends State<_DogPickerScreen> {
+class _DogPickerScreenState extends State<DogPickerScreen> {
   late final DogPickerViewModel _viewModel = DogPickerViewModel(
     widget.dogs,
-    excludedDogIds: widget.excludedDogIds,
+    widget.addresses,
+    excludedDogIds: () => widget.link.editor?.dogIds ?? const {},
   );
   Timer? _debounce;
 
@@ -74,6 +73,26 @@ class _DogPickerScreenState extends State<_DogPickerScreen> {
     }
   }
 
+  bool get _onScreen =>
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      TickerMode.valuesOf(context).enabled;
+
+  Future<void> _confirm() async {
+    final picks = await _viewModel.prepareSelection();
+    if (!mounted || !_onScreen) {
+      return;
+    }
+    if (picks == null) {
+      final failure = _viewModel.prepareFailure;
+      if (failure != null) {
+        showFailure(context, failure);
+      }
+      return;
+    }
+    widget.link.editor?.addDogs(picks);
+    context.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -82,66 +101,104 @@ class _DogPickerScreenState extends State<_DogPickerScreen> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-          child: Padding(
-            padding: const EdgeInsets.all(pagePadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: l10n.back,
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.appointmentPickDog,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
+                    SliverFloatingHeader(child: _buildHeader(l10n)),
+                    ListenableBuilder(
+                      listenable: _viewModel,
+                      builder: (context, _) => _buildResults(l10n),
                     ),
                   ],
                 ),
-                const SizedBox(height: gap),
-                TextField(
-                  onChanged: _search,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: l10n.dogsSearch,
-                  ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  pagePadding,
+                  gap,
+                  pagePadding,
+                  gap,
                 ),
-                const SizedBox(height: gap),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: _viewModel,
-                    builder: (context, _) => switch (_viewModel.status) {
-                      LoadStatus.loading => const Center(
-                        child: CircularProgressIndicator(),
-                      ),
-                      LoadStatus.error => LoadErrorView(
-                        failure: _viewModel.failure,
-                        onRetry: _viewModel.load,
-                      ),
-                      LoadStatus.loaded => _buildList(l10n),
-                    },
-                  ),
-                ),
-                const SizedBox(height: gap),
-                ListenableBuilder(
+                child: ListenableBuilder(
                   listenable: _viewModel,
                   builder: (context, _) => _buildConfirm(l10n),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
+  Widget _buildHeader(AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.canvasColor,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          pagePadding,
+          pagePadding,
+          pagePadding,
+          gap,
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: l10n.back,
+                  onPressed: context.pop,
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                Expanded(
+                  child: Text(
+                    l10n.appointmentPickDog,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: gap),
+            TextField(
+              onChanged: _search,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: l10n.dogsSearch,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResults(AppLocalizations l10n) {
+    return switch (_viewModel.status) {
+      LoadStatus.loading => const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      LoadStatus.error => SliverFillRemaining(
+        hasScrollBody: false,
+        child: LoadErrorView(
+          failure: _viewModel.failure,
+          onRetry: _viewModel.load,
+        ),
+      ),
+      LoadStatus.loaded => SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+        sliver: _buildList(l10n),
+      ),
+    };
+  }
+
   Widget _buildList(AppLocalizations l10n) {
     final theme = Theme.of(context);
-    return ListView(
+    return SliverList.list(
       children: [
         if (_viewModel.results.isEmpty)
           Padding(
@@ -184,7 +241,10 @@ class _DogPickerScreenState extends State<_DogPickerScreen> {
           result.dog.name,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        subtitle: Text(result.customerName),
+        subtitle: Text(
+          result.customerName,
+          style: excluded ? null : TextStyle(color: colors.onSurfaceVariant),
+        ),
         trailing: excluded
             ? Text(l10n.appointmentDogAdded)
             : selected
@@ -205,12 +265,16 @@ class _DogPickerScreenState extends State<_DogPickerScreen> {
   }
 
   Widget _buildConfirm(AppLocalizations l10n) {
-    final selection = _viewModel.selection;
+    final count = _viewModel.selection.length;
+    final preparing = _viewModel.preparing;
     return FilledButton(
-      onPressed: selection.isEmpty
-          ? null
-          : () => Navigator.pop(context, selection),
-      child: Text(l10n.dogPickerConfirm(selection.length)),
+      onPressed: count == 0 || preparing ? null : _confirm,
+      child: preparing
+          ? const SizedBox.square(
+              dimension: _progressSize,
+              child: CircularProgressIndicator(strokeWidth: _progressStroke),
+            )
+          : Text(l10n.dogPickerConfirm(count)),
     );
   }
 }
