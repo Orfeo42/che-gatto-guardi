@@ -143,10 +143,10 @@ void main() {
   test('the filters come back after a login', () async {
     final browser = FakeSessionBrowser();
     final edits = SessionEdits(browser);
-    InvoiceListViewModel open() => InvoiceListViewModel(
+    InvoiceListViewModel open([SessionEdits? loaded]) => InvoiceListViewModel(
       FakeInvoiceRepository(),
       FakeCustomerRepository(),
-      edits: edits,
+      edits: loaded ?? edits,
     );
     final before = open();
     edits.save();
@@ -156,7 +156,7 @@ void main() {
     edits.save();
     before.dispose();
 
-    final after = open();
+    final after = open(SessionEdits(browser)..takeStored());
 
     expect(after.statusFilter, InvoiceStatus.sent);
     expect(after.customerFilter, customerOne);

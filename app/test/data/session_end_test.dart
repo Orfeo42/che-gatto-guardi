@@ -164,33 +164,30 @@ void main() {
     _client(interceptor, adapter).get<void>('/dogs').ignore();
     await pumpEventQueue();
 
-    expect(interceptor.edits.take('form'), {'name': 'Rex'});
-    expect(interceptor.edits.take('form'), isNull);
+    final edits = SessionEdits(browser)..takeStored();
+    expect(browser.storage, isNot(contains('session-end.edits')));
+    expect(edits.take('form'), {'name': 'Rex'});
+    expect(edits.take('form'), isNull);
   });
 
-  test('stored values that are not a JSON object are dropped', () {
-    final browser = FakeSessionBrowser();
-    final edits = SessionEdits(browser);
-    edits.register('form', () => {'name': 'Rex'});
+  test('stored values of another shape are dropped', () {
+    for (final stored in ['not json', '[1]', '{"form": {"values": 1}}']) {
+      final browser = FakeSessionBrowser();
+      browser.storage['session-end.edits'] = stored;
 
-    for (final stored in ['not json', '[1]']) {
-      edits.save();
-      browser.storage[browser.storage.keys.single] = stored;
+      final edits = SessionEdits(browser)..takeStored();
 
       expect(edits.take('form'), isNull);
       expect(browser.storage, isEmpty);
     }
   });
 
-  test('a screen without unsaved values leaves none behind', () {
+  test('a screen without unsaved values stores nothing', () {
     final browser = FakeSessionBrowser();
     final edits = SessionEdits(browser);
-    Map<String, Object?>? values = {'name': 'Rex'};
+    Map<String, Object?>? values;
     Map<String, Object?>? read() => values;
     edits.register('form', read);
-    edits.save();
-
-    values = null;
     edits.save();
     expect(browser.storage, isEmpty);
 
@@ -198,6 +195,58 @@ void main() {
     values = {'name': 'Rex'};
     edits.save();
     expect(browser.storage, isEmpty);
+  });
+
+  test('values not yet taken survive a second end of the session', () {
+    final browser = FakeSessionBrowser();
+    SessionEdits(browser)
+      ..register('form', () => {'name': 'Rex'})
+      ..save();
+
+    (SessionEdits(browser)..takeStored()).save();
+
+    final edits = SessionEdits(browser)..takeStored();
+    expect(edits.take('form'), {'name': 'Rex'});
+  });
+
+  for (final (address, kept) in [
+    (FakeSessionBrowser.location, true),
+    ('#/agenda', false),
+    ('', false),
+  ]) {
+    test('the values of an editor at "$address" are kept: $kept', () {
+      final browser = FakeSessionBrowser();
+      final before = SessionEdits(browser)
+        ..register(
+          'form',
+          () => {'name': 'Rex'},
+          address: FakeSessionBrowser.location.substring(1),
+        );
+      expect(before.save(), '/customers/1');
+      browser.fragment = address;
+
+      final edits = SessionEdits(browser)..takeStored();
+
+      expect(edits.take('form') != null, kept);
+      expect(browser.storage, isEmpty);
+    });
+  }
+
+  test('the login returns to an editor with unsaved values', () async {
+    final browser = FakeSessionBrowser();
+    final adapter = _ProxyAdapter();
+    final interceptor = _interceptor(browser, adapter);
+    interceptor.edits.register(
+      'form',
+      () => {'name': 'Rex'},
+      address: '/agenda/new',
+    );
+
+    _client(interceptor, adapter).get<void>('/dogs').ignore();
+    await pumpEventQueue();
+
+    expect(browser.fragment, '#/agenda/new');
+    expect(browser.storage[sessionFragmentKey], '#/agenda/new');
   });
 
   for (final (name, status) in [('no proxy', 404), ('a failing probe', null)]) {

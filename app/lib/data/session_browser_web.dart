@@ -41,15 +41,20 @@ class _WebSessionBrowser implements SessionBrowser {
   }
 
   @override
-  void restoreFragment(String fragment) {
+  void replaceFragment(String fragment) {
     final location = window.location;
-    if (location.hash.isEmpty) {
-      // With the path: a bare fragment would resolve against the base href.
-      window.history.replaceState(
-        window.history.state,
-        '',
-        '${location.pathname}${location.search}$fragment',
-      );
+    // With the path: a bare fragment would resolve against the base href.
+    window.history.replaceState(
+      window.history.state,
+      '',
+      '${location.pathname}${location.search}$fragment',
+    );
+  }
+
+  @override
+  void restoreFragment(String fragment) {
+    if (window.location.hash.isEmpty) {
+      replaceFragment(fragment);
     }
   }
 

@@ -16,6 +16,7 @@ import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/safe_change_notifier.dart';
+import 'agenda_paths.dart';
 import 'dog_picker_view_model.dart';
 
 enum EditorError {
@@ -82,7 +83,13 @@ class AppointmentEditorViewModel extends ChangeNotifier
     // Taken at once, so that a failed load does not leave them in the storage,
     // where the next end of the session would delete them.
     _pending = _edits?.take(_editsName);
-    _edits?.register(_editsName, _unsaved);
+    _edits?.register(
+      _editsName,
+      _unsaved,
+      address: appointmentId == null
+          ? newAppointmentPath
+          : appointmentEditPath(appointmentId!),
+    );
   }
 
   final String? appointmentId;

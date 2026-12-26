@@ -892,13 +892,14 @@ void main() {
   });
 
   test('the appointments to mark come back after a login', () async {
-    final edits = SessionEdits(FakeSessionBrowser());
-    AgendaViewModel open() => AgendaViewModel(
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    AgendaViewModel open([SessionEdits? loaded]) => AgendaViewModel(
       appointments,
       services,
       users,
       now: () => _wednesday,
-      edits: edits,
+      edits: loaded ?? edits,
     );
     final before = open();
     await before.setMode(AgendaMode.list);
@@ -906,7 +907,7 @@ void main() {
     edits.save();
     before.dispose();
 
-    final after = open();
+    final after = open(SessionEdits(browser)..takeStored());
 
     expect(after.mode, AgendaMode.list);
     expect(after.showingPending, isTrue);
@@ -916,12 +917,12 @@ void main() {
   test('the view comes back after a login', () async {
     final browser = FakeSessionBrowser();
     final edits = SessionEdits(browser);
-    AgendaViewModel open() => AgendaViewModel(
+    AgendaViewModel open([SessionEdits? loaded]) => AgendaViewModel(
       appointments,
       services,
       users,
       now: () => _wednesday,
-      edits: edits,
+      edits: loaded ?? edits,
     );
     final before = open();
     edits.save();
@@ -935,7 +936,7 @@ void main() {
     edits.save();
     before.dispose();
 
-    final after = open();
+    final after = open(SessionEdits(browser)..takeStored());
 
     expect(after.mode, AgendaMode.list);
     expect(after.statusFilter, AgendaStatusFilter.done);

@@ -54,19 +54,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   late final StreamSubscription<DataChange> _writes;
 
-  /// Counts the writes, to not load again on return what one already loaded.
-  int _written = 0;
-
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
     _writes = widget.dataChanges.stream
         .where((change) => change == DataChange.dog)
-        .listen((_) {
-          _written++;
-          unawaited(_reload());
-        });
+        .listen((_) => unawaited(_reload()));
   }
 
   @override
@@ -157,9 +151,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   Future<void> _openDog(String dogId) async {
-    final written = _written;
     await context.push('/customers/${widget.customerId}/dogs/$dogId');
-    if (mounted && written == _written) {
+    if (mounted) {
       await _reload();
     }
   }

@@ -15,6 +15,9 @@ abstract interface class SessionBrowser {
 
   void remove(String key);
 
+  /// Changes the address of the page, without navigating.
+  void replaceFragment(String fragment);
+
   /// Puts [fragment] in the address of a page that has none.
   void restoreFragment(String fragment);
 

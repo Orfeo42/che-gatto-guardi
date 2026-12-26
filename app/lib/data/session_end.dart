@@ -39,8 +39,8 @@ class SessionEndInterceptor extends Interceptor {
   Future<_Session>? _probing;
 
   /// Goes back to the location the app had before the login, which loses it,
-  /// and keeps the location for the next time. To be called before the app
-  /// reads its first route.
+  /// takes the stored values and keeps the location for the next time. To be
+  /// called before the app reads its first route.
   void restoreLocation() {
     final browser = _browser;
     if (browser == null) {
@@ -51,6 +51,7 @@ class SessionEndInterceptor extends Interceptor {
       browser.remove(sessionFragmentKey);
       browser.restoreFragment(fragment);
     }
+    edits.takeStored();
     browser.keepFragment(sessionFragmentKey);
   }
 
@@ -110,8 +111,12 @@ class SessionEndInterceptor extends Interceptor {
       return _Session.unknown;
     }
     browser.write(sessionReloadedAtKey, '$now');
+    final editor = edits.save();
+    if (editor != null) {
+      // Also of the page itself: a login without a form keeps the fragment.
+      browser.replaceFragment('#$editor');
+    }
     browser.write(sessionFragmentKey, browser.fragment);
-    edits.save();
     browser.reload();
     return _Session.leaving;
   }

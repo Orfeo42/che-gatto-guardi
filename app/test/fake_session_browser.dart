@@ -14,10 +14,10 @@ class FakeSessionBrowser implements SessionBrowser {
   Completer<void>? hidden;
 
   @override
-  Uri get page => Uri.parse('http://localhost/$location');
+  Uri get page => Uri.parse('http://localhost/$fragment');
 
   @override
-  String get fragment => location;
+  String fragment = location;
 
   @override
   String? read(String key) => storage[key];
@@ -29,7 +29,15 @@ class FakeSessionBrowser implements SessionBrowser {
   void remove(String key) => storage.remove(key);
 
   @override
-  void restoreFragment(String fragment) => restored.add(fragment);
+  void replaceFragment(String fragment) => this.fragment = fragment;
+
+  @override
+  void restoreFragment(String fragment) {
+    restored.add(fragment);
+    if (this.fragment.isEmpty) {
+      this.fragment = fragment;
+    }
+  }
 
   @override
   void keepFragment(String key) => kept.add(key);

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'session_browser.dart';
 
-const _keyPrefix = 'session-end.edits:';
+const _key = 'session-end.edits';
 
 /// The unsaved values of an open screen as JSON data, null when it has none.
 typedef SessionValues = Map<String, Object?>? Function();
@@ -14,56 +14,86 @@ class SessionEdits {
   /// Null outside the web, where nothing is registered or stored.
   final SessionBrowser? _browser;
 
-  final _screens = <String, SessionValues>{};
+  final _screens = <String, ({SessionValues values, String? address})>{};
 
-  void register(String name, SessionValues values) {
+  /// What [takeStored] found and no screen has taken yet.
+  final _stored = <String, ({Map<String, Object?> values, String? address})>{};
+
+  /// A screen with an [address] is an editor: the login returns to it, and no
+  /// other screen gets its values.
+  void register(String name, SessionValues values, {String? address}) {
     if (_browser != null) {
-      _screens[name] = values;
+      _screens[name] = (values: values, address: address);
     }
   }
 
   void unregister(String name, SessionValues values) {
-    if (_screens[name] == values) {
+    if (_screens[name]?.values == values) {
       _screens.remove(name);
     }
   }
 
-  /// To be called only when the session has ended.
-  void save() {
+  /// To be called only when the session has ended. Returns the address of an
+  /// editor with unsaved values.
+  String? save() {
     final browser = _browser;
     if (browser == null) {
+      return null;
+    }
+    final entries = {..._stored};
+    String? returnTo;
+    for (final MapEntry(key: name, value: screen) in _screens.entries) {
+      final values = screen.values();
+      if (values == null) {
+        entries.remove(name);
+      } else {
+        entries[name] = (values: values, address: screen.address);
+        returnTo ??= screen.address;
+      }
+    }
+    if (entries.isNotEmpty) {
+      browser.write(
+        _key,
+        jsonEncode({
+          for (final MapEntry(key: name, value: entry) in entries.entries)
+            name: {'address': entry.address, 'values': entry.values},
+        }),
+      );
+    }
+    return returnTo;
+  }
+
+  /// Empties the storage into memory, so that nothing shows up in a later load.
+  /// The values of an editor are dropped unless the page is at its address. To
+  /// be called once, when the address has been restored.
+  void takeStored() {
+    final browser = _browser;
+    final stored = browser?.read(_key);
+    if (browser == null || stored == null) {
       return;
     }
-    for (final MapEntry(key: name, value: read) in _screens.entries) {
-      final values = read();
-      if (values == null) {
-        browser.remove(_key(browser.page, name));
-      } else {
-        browser.write(_key(browser.page, name), jsonEncode(values));
+    browser.remove(_key);
+    final Object? entries;
+    try {
+      entries = jsonDecode(stored);
+    } on FormatException {
+      return;
+    }
+    if (entries is! Map<String, Object?>) {
+      return;
+    }
+    for (final MapEntry(key: name, value: entry) in entries.entries) {
+      if (entry
+          case {
+            'address': final String? address,
+            'values': final Map<String, Object?> values,
+          }
+          when address == null || '#$address' == browser.fragment) {
+        _stored[name] = (values: values, address: address);
       }
     }
   }
 
-  /// The stored values of [name], which are deleted.
-  Map<String, Object?>? take(String name) {
-    final browser = _browser;
-    if (browser == null) {
-      return null;
-    }
-    final key = _key(browser.page, name);
-    final stored = browser.read(key);
-    if (stored == null) {
-      return null;
-    }
-    browser.remove(key);
-    try {
-      final values = jsonDecode(stored);
-      return values is Map<String, Object?> ? values : null;
-    } on FormatException {
-      return null;
-    }
-  }
-
-  String _key(Uri page, String name) =>
-      '$_keyPrefix${page.path}?${page.query}:$name';
+  /// The values stored for [name], only once.
+  Map<String, Object?>? take(String name) => _stored.remove(name)?.values;
 }

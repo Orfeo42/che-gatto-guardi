@@ -135,6 +135,12 @@ void main() {
       edits = SessionEdits(browser);
     });
 
+    /// Loads the page again, at the address the login returns to.
+    void reload([String? id]) {
+      browser.fragment = id == null ? '#/agenda/new' : '#/agenda/$id/edit';
+      edits = SessionEdits(browser)..takeStored();
+    }
+
     Future<AppointmentEditorViewModel> open([String? id]) async {
       final viewModel = AppointmentEditorViewModel(
         id,
@@ -170,6 +176,7 @@ void main() {
       edits.save();
       final input = before.buildInput();
       before.dispose();
+      reload();
 
       final after = await open();
 
@@ -209,6 +216,7 @@ void main() {
       before.setDiscountText(0, _discountText);
       edits.save();
       before.dispose();
+      reload(id);
 
       final after = await open(id);
 
@@ -221,6 +229,7 @@ void main() {
       before.setStart(_startTime);
       edits.save();
       before.dispose();
+      reload();
 
       services.listFailure = ApiFailure.network;
       final viewModel = await open();
@@ -244,6 +253,8 @@ void main() {
         '"dogs":[]',
         '"dogs":[{"dogId":1}]',
       );
+
+      reload();
 
       final after = await open();
 

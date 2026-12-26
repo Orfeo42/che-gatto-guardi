@@ -128,6 +128,7 @@ void main() {
     };
     repositories.edits.register('agenda', view);
     repositories.edits.save();
+    repositories.edits = SessionEdits(browser)..takeStored();
 
     await pumpApp(tester, repositories: repositories);
 
