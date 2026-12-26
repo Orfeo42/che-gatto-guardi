@@ -668,6 +668,21 @@ func TestDeliveryPerDevice(t *testing.T) {
 		assert.EqualValues(t, 1, e.state(t, id, notify.KindAppointmentOverdue).Attempts)
 	})
 
+	t.Run("a late delivery to another device does not move the reminder", func(t *testing.T) {
+		e, id, fcm, run := setup(t, phoneFails(), pc, phone)
+		run()
+		delete(fcm.statuses, phone)
+		e.pass(t, longestWait)
+		run()
+		require.True(t, e.state(t, id, notify.KindAppointmentOverdue).Closed)
+		fcm.take()
+
+		e.pass(t, reminderDelay-longestWait)
+		run()
+
+		assert.ElementsMatch(t, []string{pc, phone}, fcm.take())
+	})
+
 	t.Run("without devices the first notification is handled and only the reminder arrives", func(t *testing.T) {
 		e, _, fcm, run := setup(t, nil)
 		run()
