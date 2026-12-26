@@ -6,7 +6,7 @@ CREATE TYPE device_locale AS ENUM ('it', 'en');
 CREATE TABLE IF NOT EXISTS devices (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    token text NOT NULL CHECK (char_length(token) <= 4096 AND token ~ '^\S+$'),
+    token text NOT NULL CHECK (char_length(token) <= 4096 AND token ~ '^[!-~]+$'),
     platform device_platform NOT NULL,
     locale device_locale NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),

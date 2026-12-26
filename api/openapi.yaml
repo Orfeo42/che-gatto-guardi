@@ -1172,7 +1172,7 @@ components:
       type: object
       required: [token, platform, locale]
       properties:
-        token: {type: string, pattern: '^\S+$', maxLength: 4096, description: 'Firebase installation ID (FID) of the device, opaque to the server.'}
+        token: {type: string, pattern: '^[!-~]+$', maxLength: 4096, description: 'Firebase installation ID (FID) of the device, opaque to the server.'}
         platform: {$ref: '#/components/schemas/DevicePlatform'}
         locale: {$ref: '#/components/schemas/DeviceLocale'}
     Device:

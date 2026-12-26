@@ -147,17 +147,19 @@ func TestRegisterDevice(t *testing.T) {
 		assert.Len(t, e.list(t, userID), 1)
 	})
 
-	t.Run("a token with spaces is invalid", func(t *testing.T) {
-		e := newEnv(t)
-		userID := e.createUser(t)
+	for name, token := range map[string]string{"spaces": "not a token", "characters outside ASCII": "tokèn", "control characters": "token\x01"} {
+		t.Run("a token with "+name+" is invalid", func(t *testing.T) {
+			e := newEnv(t)
+			userID := e.createUser(t)
 
-		_, err := e.handlers.RegisterDevice(idContext(t, userID), api.RegisterDeviceRequestObject{
-			Body: &api.DeviceInput{Token: "not a token", Platform: api.Web, Locale: api.It},
+			_, err := e.handlers.RegisterDevice(idContext(t, userID), api.RegisterDeviceRequestObject{
+				Body: &api.DeviceInput{Token: token, Platform: api.Web, Locale: api.It},
+			})
+
+			require.ErrorIs(t, err, apperr.ErrInvalid)
+			require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
 		})
-
-		require.ErrorIs(t, err, apperr.ErrInvalid)
-		require.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(err))
-	})
+	}
 
 	t.Run("missing identity returns error", func(t *testing.T) {
 		_, err := devices.NewHandlers(nil).RegisterDevice(t.Context(), api.RegisterDeviceRequestObject{})

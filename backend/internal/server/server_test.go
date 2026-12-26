@@ -1322,6 +1322,8 @@ func TestServerNeverLogsRejectedDeviceTokens(t *testing.T) {
 		"unknown platform":    `{"token":"` + token + `","platform":"ios","locale":"it"}`,
 		"token with a space":  `{"token":"` + token + ` ","platform":"web","locale":"it"}`,
 		"token that is empty": `{"token":"","platform":"web","locale":"it"}`,
+		"token with a NUL":    `{"token":"` + token + `\u0000","platform":"web","locale":"it"}`,
+		"token not in ASCII":  `{"token":"` + token + `è","platform":"web","locale":"it"}`,
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
