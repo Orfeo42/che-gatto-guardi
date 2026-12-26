@@ -222,7 +222,7 @@ func TestFirebaseTexts(t *testing.T) {
 			"no_show_message":     "Appuntamento segnato come non presentato.",
 			"changed_message":     "Lo stato era già stato cambiato: non è stato modificato nulla.",
 			"not_started_message": "L'appuntamento è stato spostato e non è ancora iniziato",
-			"failed_message":      "Operazione non riuscita. Apri l'appuntamento per riprovare.",
+			"failed_message":      "Salvataggio non confermato. Apri l'appuntamento per controllare.",
 		}, data)
 	})
 
@@ -240,7 +240,7 @@ func TestFirebaseTexts(t *testing.T) {
 			"no_show_message":     "Appointment marked as no-show.",
 			"changed_message":     "The status had already been changed: nothing was modified.",
 			"not_started_message": "The appointment was moved and has not started yet",
-			"failed_message":      "Something went wrong. Open the appointment to try again.",
+			"failed_message":      "Saving not confirmed. Open the appointment to check.",
 		}, data)
 	})
 

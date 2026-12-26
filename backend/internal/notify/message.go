@@ -56,7 +56,7 @@ var italian = texts{
 	noShowMessage:     "Appuntamento segnato come non presentato.",
 	changedMessage:    "Lo stato era già stato cambiato: non è stato modificato nulla.",
 	notStartedMessage: "L'appuntamento è stato spostato e non è ancora iniziato",
-	failedMessage:     "Operazione non riuscita. Apri l'appuntamento per riprovare.",
+	failedMessage:     "Salvataggio non confermato. Apri l'appuntamento per controllare.",
 }
 
 var english = texts{
@@ -72,7 +72,7 @@ var english = texts{
 	noShowMessage:     "Appointment marked as no-show.",
 	changedMessage:    "The status had already been changed: nothing was modified.",
 	notStartedMessage: "The appointment was moved and has not started yet",
-	failedMessage:     "Something went wrong. Open the appointment to try again.",
+	failedMessage:     "Saving not confirmed. Open the appointment to check.",
 }
 
 func textsFor(locale db.DeviceLocale) texts {
