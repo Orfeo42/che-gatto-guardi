@@ -372,6 +372,64 @@ func AllInvoiceStatusValues() []InvoiceStatus {
 	}
 }
 
+type NotificationKind string
+
+const (
+	NotificationKindAppointmentOverdue  NotificationKind = "appointment_overdue"
+	NotificationKindAppointmentReminder NotificationKind = "appointment_reminder"
+)
+
+func (e *NotificationKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = NotificationKind(s)
+	case string:
+		*e = NotificationKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for NotificationKind: %T", src)
+	}
+	return nil
+}
+
+type NullNotificationKind struct {
+	NotificationKind NotificationKind
+	Valid            bool // Valid is true if NotificationKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullNotificationKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.NotificationKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.NotificationKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullNotificationKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.NotificationKind), nil
+}
+
+func (e NotificationKind) Valid() bool {
+	switch e {
+	case NotificationKindAppointmentOverdue,
+		NotificationKindAppointmentReminder:
+		return true
+	}
+	return false
+}
+
+func AllNotificationKindValues() []NotificationKind {
+	return []NotificationKind{
+		NotificationKindAppointmentOverdue,
+		NotificationKindAppointmentReminder,
+	}
+}
+
 type PriceSource string
 
 const (
@@ -567,9 +625,7 @@ type Appointment struct {
 	CalendarID         pgtype.Text
 	CalendarEventID    pgtype.Text
 	CalendarSyncStatus CalendarSyncStatus
-	OverdueNotifiedAt  pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
-	OverdueRemindedAt  pgtype.Timestamptz
 }
 
 type AppointmentDog struct {
@@ -584,6 +640,16 @@ type AppointmentDog struct {
 	PriceSource        PriceSource
 	Pricing            ServicePricing
 	BillingStepMinutes int32
+}
+
+type AppointmentNotification struct {
+	ID            uuid.UUID
+	AppointmentID uuid.UUID
+	Kind          NotificationKind
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	DeliveredAt   pgtype.Timestamptz
+	ClosedAt      pgtype.Timestamptz
 }
 
 type Customer struct {
@@ -669,6 +735,12 @@ type InvoiceRow struct {
 	Discount      int64
 	Amount        int64
 	Currency      string
+}
+
+type NotificationDelivery struct {
+	NotificationID uuid.UUID
+	DeviceID       uuid.UUID
+	DeliveredAt    pgtype.Timestamptz
 }
 
 type Service struct {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config/configtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 )
 
@@ -40,6 +41,7 @@ func newStore(t *testing.T) *storage.S3 {
 	if testing.Short() {
 		t.Skip("integration test needs S3")
 	}
+	configtest.ClearFirebaseEnv(t)
 	cfg := config.Load()
 	require.NoError(t, cfg.Validate())
 

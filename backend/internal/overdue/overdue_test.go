@@ -6,443 +6,259 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"strings"
-	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbmock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify/notifymock"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/overdue/overduemock"
 )
 
 const (
-	serviceDefaultPrice = 500
-	serviceCurrency     = "EUR"
-
-	namePrefix        = "test-overdue"
-	emailValue        = "overdue@example.com"
-	roleValue         = "sitter"
-	pricingValue      = "hourly"
-	statusScheduled   = "scheduled"
-	statusCancelled   = "cancelled"
-	statusDone        = "done"
-	concurrentRuns    = 2
-	endedAgo          = time.Hour
-	startedAgo        = 2 * time.Hour
-	endsIn            = time.Hour
-	startedBefore     = time.Hour
-	kindAttr          = "kind"
-	appointmentIDAttr = "appointment_id"
-	reminderDelay     = 2 * time.Hour
-	beforeDelay       = reminderDelay - time.Minute
-	afterDelay        = reminderDelay + time.Minute
-	claimOverdueName  = "ClaimOverdueAppointments"
-	claimReminderName = "ClaimOverdueReminders"
+	maxAttempts  = 10
+	longestSend  = time.Minute
+	retryMessage = "overdue notification failed"
+	giveUpMsg    = "overdue notification given up"
 )
 
 var (
 	errSend  = errors.New("send failed")
-	errClaim = errors.New("claim failed")
+	errStore = errors.New("store failed")
 )
 
-type env struct {
-	pool      *pgxpool.Pool
-	queries   *db.Queries
-	userID    uuid.UUID
-	serviceID uuid.UUID
+type logLine struct {
+	Level         string `json:"level"`
+	Message       string `json:"msg"`
+	Kind          string `json:"kind"`
+	AppointmentID string `json:"appointment_id"`
+	Error         string `json:"error"`
 }
 
-func newEnv(t *testing.T) env {
+func readLogs(t *testing.T, logs *bytes.Buffer) []logLine {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("integration test needs Postgres")
+	var lines []logLine
+	decoder := json.NewDecoder(bytes.NewReader(logs.Bytes()))
+	for decoder.More() {
+		var line logLine
+		require.NoError(t, decoder.Decode(&line))
+		lines = append(lines, line)
 	}
 
-	pool, err := pgxpool.New(t.Context(), "")
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-
-	e := env{pool: pool, queries: db.New(pool), userID: uuid.New(), serviceID: uuid.New()}
-	e.exec(t, "INSERT INTO users (id, oidc_subject, name, email, role) VALUES (@id, @subject, @name, @email, @role)",
-		pgx.NamedArgs{"id": e.userID, "subject": namePrefix + "-" + e.userID.String(), "name": namePrefix, "email": emailValue, "role": roleValue})
-	t.Cleanup(func() { e.exec(t, "DELETE FROM users WHERE id = @id", pgx.NamedArgs{"id": e.userID}) })
-	e.exec(t, "INSERT INTO services (id, name, pricing, default_price, currency) VALUES (@id, @name, @pricing, @default_price, @currency)",
-		pgx.NamedArgs{"id": e.serviceID, "name": namePrefix + "-" + e.serviceID.String(), "pricing": pricingValue, "default_price": serviceDefaultPrice, "currency": serviceCurrency})
-	t.Cleanup(func() { e.exec(t, "DELETE FROM services WHERE id = @id", pgx.NamedArgs{"id": e.serviceID}) })
-
-	return e
+	return lines
 }
 
-func (e env) exec(t *testing.T, sql string, args pgx.NamedArgs) {
-	t.Helper()
-	_, err := e.pool.Exec(context.WithoutCancel(t.Context()), sql, args)
-	require.NoError(t, err)
+func newLogger() (*slog.Logger, *bytes.Buffer) {
+	logs := &bytes.Buffer{}
+
+	return slog.New(slog.NewJSONHandler(logs, nil)), logs
 }
 
-func (e env) createAppointment(t *testing.T, startOffset, endOffset time.Duration, status string) uuid.UUID {
-	t.Helper()
-	id := uuid.New()
-	now := time.Now()
-	e.exec(t, `INSERT INTO appointments (id, start_at, end_at, service_id, user_id, status, done_at, done_by)
-		VALUES (@id, @start_at, @end_at, @service_id, @user_id, @status::appointment_status,
-		CASE WHEN @status = 'done' THEN now() END, CASE WHEN @status = 'done' THEN @user_id::uuid END)`,
-		pgx.NamedArgs{
-			"id": id, "start_at": now.Add(startOffset), "end_at": now.Add(endOffset),
-			"service_id": e.serviceID, "user_id": e.userID, "status": status,
+func newClaim(attempt int32) overdue.Claim {
+	return overdue.Claim{
+		Notification: notify.Notification{ID: uuid.New(), Kind: notify.KindAppointmentOverdue, UserID: uuid.New(), AppointmentID: uuid.New()},
+		Attempt:      attempt,
+	}
+}
+
+// newMockStore hands out the claims in order and then has nothing due.
+func newMockStore(claims ...overdue.Claim) *overduemock.MockStore {
+	return &overduemock.MockStore{
+		ClaimFunc: func(context.Context) (overdue.Claim, error) {
+			if len(claims) == 0 {
+				return overdue.Claim{}, overdue.ErrNothingDue
+			}
+			next := claims[0]
+			claims = claims[1:]
+
+			return next, nil
+		},
+		CompleteFunc: func(context.Context, overdue.Claim) error { return nil },
+		RetryFunc:    func(context.Context, overdue.Claim, time.Duration) error { return nil },
+		GiveUpFunc:   func(context.Context, overdue.Claim) (bool, error) { return true, nil },
+	}
+}
+
+func newNotifier(err error) *notifymock.MockNotifier {
+	return &notifymock.MockNotifier{SendFunc: func(context.Context, notify.Notification) error { return err }}
+}
+
+func newUnitJob(store overdue.Store, notifier notify.Notifier) (*overdue.Job, *bytes.Buffer) {
+	logger, logs := newLogger()
+
+	return overdue.NewJob(overdue.JobParams{Store: store, Notifier: notifier, Interval: time.Minute, Logger: logger}), logs
+}
+
+func TestJobCompletesSentNotifications(t *testing.T) {
+	first, second := newClaim(1), newClaim(1)
+	store, notifier := newMockStore(first, second), newNotifier(nil)
+	job, logs := newUnitJob(store, notifier)
+
+	require.NoError(t, job.RunOnce(t.Context()))
+
+	require.Len(t, notifier.SendCalls(), 2)
+	assert.Equal(t, first.Notification, notifier.SendCalls()[0].N)
+	assert.Equal(t, second.Notification, notifier.SendCalls()[1].N)
+	require.Len(t, store.CompleteCalls(), 2)
+	assert.Equal(t, first, store.CompleteCalls()[0].Claim)
+	assert.Empty(t, store.RetryCalls())
+	assert.Empty(t, logs.String())
+}
+
+func TestJobRetriesWithBackoff(t *testing.T) {
+	minutes := []time.Duration{1, 2, 4, 8, 16, 32, 60, 60, 60}
+	require.Len(t, minutes, maxAttempts-1)
+	for i, want := range minutes {
+		claim := newClaim(int32(i) + 1)
+		store := newMockStore(claim)
+		job, logs := newUnitJob(store, newNotifier(errSend))
+
+		require.NoError(t, job.RunOnce(t.Context()))
+
+		require.Len(t, store.RetryCalls(), 1)
+		assert.Equal(t, claim, store.RetryCalls()[0].Claim)
+		assert.Equal(t, want*time.Minute, store.RetryCalls()[0].Delay)
+		assert.Empty(t, store.GiveUpCalls())
+		assert.Empty(t, store.CompleteCalls())
+		assert.Equal(t, []logLine{{
+			Level: "WARN", Message: retryMessage, Kind: "appointment_overdue", AppointmentID: claim.AppointmentID.String(), Error: errSend.Error(),
+		}}, readLogs(t, logs))
+	}
+}
+
+func TestJobGivesUp(t *testing.T) {
+	t.Run("after the last failed attempt, with one error", func(t *testing.T) {
+		claim := newClaim(maxAttempts)
+		store := newMockStore(claim)
+		job, logs := newUnitJob(store, newNotifier(errSend))
+
+		require.NoError(t, job.RunOnce(t.Context()))
+
+		require.Len(t, store.GiveUpCalls(), 1)
+		assert.Equal(t, claim, store.GiveUpCalls()[0].Claim)
+		assert.Empty(t, store.RetryCalls())
+		assert.Equal(t, []logLine{{
+			Level: "ERROR", Message: giveUpMsg, Kind: "appointment_overdue", AppointmentID: claim.AppointmentID.String(), Error: errSend.Error(),
+		}}, readLogs(t, logs))
+	})
+
+	t.Run("without sending again when the last attempt was interrupted", func(t *testing.T) {
+		store, notifier := newMockStore(newClaim(maxAttempts+1)), newNotifier(nil)
+		job, logs := newUnitJob(store, notifier)
+
+		require.NoError(t, job.RunOnce(t.Context()))
+
+		assert.Empty(t, notifier.SendCalls())
+		assert.Len(t, store.GiveUpCalls(), 1)
+		lines := readLogs(t, logs)
+		require.Len(t, lines, 1)
+		assert.Equal(t, giveUpMsg, lines[0].Message)
+	})
+
+	t.Run("silently when the appointment changed in the meantime", func(t *testing.T) {
+		store := newMockStore(newClaim(maxAttempts))
+		store.GiveUpFunc = func(context.Context, overdue.Claim) (bool, error) { return false, nil }
+		job, logs := newUnitJob(store, newNotifier(errSend))
+
+		require.NoError(t, job.RunOnce(t.Context()))
+
+		assert.Empty(t, logs.String())
+	})
+}
+
+func TestJobLogsConfigurationErrorsAsErrors(t *testing.T) {
+	job, logs := newUnitJob(newMockStore(newClaim(1)), newNotifier(errors.Join(errSend, notify.ErrConfiguration)))
+
+	require.NoError(t, job.RunOnce(t.Context()))
+
+	lines := readLogs(t, logs)
+	require.Len(t, lines, 1)
+	assert.Equal(t, "ERROR", lines[0].Level)
+	assert.Equal(t, retryMessage, lines[0].Message)
+}
+
+func TestJobDuringShutdown(t *testing.T) {
+	for _, attempt := range []int32{1, maxAttempts} {
+		t.Run("an interrupted send is left to its claim", func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			store := newMockStore(newClaim(attempt))
+			job, _ := newUnitJob(store, &notifymock.MockNotifier{SendFunc: func(sendCtx context.Context, _ notify.Notification) error {
+				cancel()
+
+				return sendCtx.Err()
+			}})
+
+			require.ErrorIs(t, job.RunOnce(ctx), context.Canceled)
+
+			assert.Empty(t, store.RetryCalls())
+			assert.Empty(t, store.GiveUpCalls())
+			assert.Empty(t, store.CompleteCalls())
 		})
-	t.Cleanup(func() { e.exec(t, "DELETE FROM appointments WHERE id = @id", pgx.NamedArgs{"id": id}) })
-
-	return id
-}
-
-func (e env) overdueNotifiedAt(t *testing.T, id uuid.UUID) *time.Time {
-	t.Helper()
-	var notifiedAt *time.Time
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_notified_at FROM appointments WHERE id = @id",
-		pgx.NamedArgs{"id": id}).Scan(&notifiedAt))
-
-	return notifiedAt
-}
-
-func (e env) createNotified(t *testing.T, notifiedAgo time.Duration, status string) uuid.UUID {
-	t.Helper()
-	id := e.createAppointment(t, -notifiedAgo-startedAgo, -notifiedAgo-endedAgo, status)
-	e.exec(t, "UPDATE appointments SET overdue_notified_at = @notified_at WHERE id = @id",
-		pgx.NamedArgs{"id": id, "notified_at": time.Now().Add(-notifiedAgo)})
-
-	return id
-}
-
-func (e env) overdueRemindedAt(t *testing.T, id uuid.UUID) *time.Time {
-	t.Helper()
-	var remindedAt *time.Time
-	require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_reminded_at FROM appointments WHERE id = @id",
-		pgx.NamedArgs{"id": id}).Scan(&remindedAt))
-
-	return remindedAt
-}
-
-type logOutput struct {
-	buffer bytes.Buffer
-}
-
-func (o *logOutput) notifier() notify.Notifier {
-	return notify.NewLog(slog.New(slog.NewJSONHandler(&o.buffer, nil)))
-}
-
-func (o *logOutput) count(t *testing.T, appointmentID uuid.UUID) int {
-	t.Helper()
-
-	return o.countKind(t, notify.KindAppointmentOverdue, appointmentID)
-}
-
-func (o *logOutput) countKind(t *testing.T, kind notify.Kind, appointmentID uuid.UUID) int {
-	t.Helper()
-	count := 0
-	for _, line := range bytes.Split(o.buffer.Bytes(), []byte("\n")) {
-		if len(line) == 0 {
-			continue
-		}
-		var entry map[string]any
-		require.NoError(t, json.Unmarshal(line, &entry))
-		if entry[kindAttr] == string(kind) && entry[appointmentIDAttr] == appointmentID.String() {
-			count++
-		}
 	}
 
-	return count
-}
-
-func newJob(queries *db.Queries, notifier notify.Notifier, interval time.Duration) *overdue.Job {
-	return overdue.NewJob(overdue.JobParams{Queries: queries, Notifier: notifier, Interval: interval, ReminderDelay: reminderDelay})
-}
-
-func TestRunOnce(t *testing.T) {
-	e := newEnv(t)
-
-	t.Run("notifies an overdue appointment once", func(t *testing.T) {
-		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-		output := &logOutput{}
-		job := newJob(e.queries, output.notifier(), time.Minute)
-
-		require.NoError(t, job.RunOnce(t.Context()))
-		require.NoError(t, job.RunOnce(t.Context()))
-
-		assert.Equal(t, 1, output.count(t, id))
-		assert.NotNil(t, e.overdueNotifiedAt(t, id))
-	})
-
-	t.Run("two concurrent runs send exactly one notification", func(t *testing.T) {
-		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-		output := &logOutput{}
-		job := newJob(e.queries, output.notifier(), time.Minute)
-		start := make(chan struct{})
-		errs := make(chan error, concurrentRuns)
-		var wg sync.WaitGroup
-		for range concurrentRuns {
-			wg.Go(func() {
-				<-start
-				errs <- job.RunOnce(context.WithoutCancel(t.Context()))
-			})
-		}
-
-		close(start)
-		wg.Wait()
-		close(errs)
-
-		for err := range errs {
-			require.NoError(t, err)
-		}
-		assert.Equal(t, 1, output.count(t, id))
-	})
-
-	t.Run("skips appointments that are not overdue", func(t *testing.T) {
-		running := e.createAppointment(t, -startedBefore, endsIn, statusScheduled)
-		done := e.createAppointment(t, -startedAgo, -endedAgo, statusDone)
-		cancelled := e.createAppointment(t, -startedAgo, -endedAgo, statusCancelled)
-		output := &logOutput{}
-		job := newJob(e.queries, output.notifier(), time.Minute)
-
-		require.NoError(t, job.RunOnce(t.Context()))
-
-		assert.Zero(t, output.count(t, running))
-		assert.Zero(t, output.count(t, done))
-		assert.Zero(t, output.count(t, cancelled))
-		assert.Nil(t, e.overdueNotifiedAt(t, running))
-	})
-
-	t.Run("releases the claim when sending fails so the next run retries", func(t *testing.T) {
-		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-		notifier := &notifymock.MockNotifier{SendFunc: func(_ context.Context, n notify.Notification) error {
-			if n.AppointmentID == id {
-				return errSend
-			}
-
-			return nil
-		}}
-		failing := newJob(e.queries, notifier, time.Minute)
-
-		require.NoError(t, failing.RunOnce(t.Context()))
-		assert.Nil(t, e.overdueNotifiedAt(t, id))
-
-		output := &logOutput{}
-		require.NoError(t, newJob(e.queries, output.notifier(), time.Minute).RunOnce(t.Context()))
-		assert.Equal(t, 1, output.count(t, id))
-	})
-}
-
-func TestRunOnceReminder(t *testing.T) {
-	e := newEnv(t)
-	run := func(t *testing.T, notifier notify.Notifier) {
-		t.Helper()
-		require.NoError(t, newJob(e.queries, notifier, time.Minute).RunOnce(t.Context()))
-	}
-
-	t.Run("reminds exactly once after the delay", func(t *testing.T) {
-		id := e.createNotified(t, afterDelay, statusScheduled)
-		output := &logOutput{}
-
-		run(t, output.notifier())
-		run(t, output.notifier())
-
-		assert.Equal(t, 1, output.countKind(t, notify.KindAppointmentReminder, id))
-		assert.Zero(t, output.count(t, id))
-		assert.NotNil(t, e.overdueRemindedAt(t, id))
-	})
-
-	t.Run("does not remind before the delay", func(t *testing.T) {
-		waiting := e.createNotified(t, beforeDelay, statusScheduled)
-		fresh := e.createAppointment(t, -afterDelay-startedAgo, -afterDelay, statusScheduled)
-		output := &logOutput{}
-
-		run(t, output.notifier())
-
-		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, waiting))
-		assert.Nil(t, e.overdueRemindedAt(t, waiting))
-		assert.Equal(t, 1, output.count(t, fresh))
-		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, fresh))
-	})
-
-	t.Run("does not remind about a closed appointment", func(t *testing.T) {
-		done := e.createNotified(t, afterDelay, statusDone)
-		cancelled := e.createNotified(t, afterDelay, statusCancelled)
-		output := &logOutput{}
-
-		run(t, output.notifier())
-
-		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, done))
-		assert.Zero(t, output.countKind(t, notify.KindAppointmentReminder, cancelled))
-	})
-
-	t.Run("two concurrent runs send exactly one reminder", func(t *testing.T) {
-		id := e.createNotified(t, afterDelay, statusScheduled)
-		output := &logOutput{}
-		job := newJob(e.queries, output.notifier(), time.Minute)
-		start := make(chan struct{})
-		errs := make(chan error, concurrentRuns)
-		var wg sync.WaitGroup
-		for range concurrentRuns {
-			wg.Go(func() {
-				<-start
-				errs <- job.RunOnce(context.WithoutCancel(t.Context()))
-			})
-		}
-
-		close(start)
-		wg.Wait()
-		close(errs)
-
-		for err := range errs {
-			require.NoError(t, err)
-		}
-		assert.Equal(t, 1, output.countKind(t, notify.KindAppointmentReminder, id))
-	})
-
-	t.Run("a failed reminder is released and retried, and the first notification stays sent", func(t *testing.T) {
-		id := e.createNotified(t, afterDelay, statusScheduled)
-		run(t, &notifymock.MockNotifier{SendFunc: func(context.Context, notify.Notification) error { return errSend }})
-		assert.Nil(t, e.overdueRemindedAt(t, id))
-		assert.NotNil(t, e.overdueNotifiedAt(t, id))
-
-		output := &logOutput{}
-		run(t, output.notifier())
-
-		assert.Equal(t, 1, output.countKind(t, notify.KindAppointmentReminder, id))
-	})
-
-	t.Run("failing first notifications do not stop reminders", func(t *testing.T) {
-		first := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-		second := e.createNotified(t, afterDelay, statusScheduled)
-		run(t, &notifymock.MockNotifier{SendFunc: func(_ context.Context, n notify.Notification) error {
-			if n.Kind == notify.KindAppointmentOverdue {
-				return errSend
-			}
+	t.Run("a finished send is still saved", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := newMockStore(newClaim(1))
+		store.CompleteFunc = func(saveCtx context.Context, _ overdue.Claim) error { return saveCtx.Err() }
+		job, _ := newUnitJob(store, &notifymock.MockNotifier{SendFunc: func(context.Context, notify.Notification) error {
+			cancel()
 
 			return nil
 		}})
 
-		assert.Nil(t, e.overdueNotifiedAt(t, first))
-		assert.NotNil(t, e.overdueRemindedAt(t, second))
+		require.NoError(t, job.RunOnce(ctx))
+		assert.Len(t, store.CompleteCalls(), 1)
 	})
 }
 
-func TestRunOnceRelease(t *testing.T) {
-	e := newEnv(t)
-	phases := []struct {
-		kind      notify.Kind
-		column    string
-		create    func(t *testing.T) uuid.UUID
-		claimedAt func(t *testing.T, id uuid.UUID) *time.Time
-	}{
-		{
-			kind:   notify.KindAppointmentOverdue,
-			column: "overdue_notified_at",
-			create: func(t *testing.T) uuid.UUID {
-				t.Helper()
+func TestJobStoreFailures(t *testing.T) {
+	t.Run("a result that cannot be saved does not stop the next notification", func(t *testing.T) {
+		store, notifier := newMockStore(newClaim(1), newClaim(1)), newNotifier(nil)
+		store.CompleteFunc = func(context.Context, overdue.Claim) error { return errStore }
+		job, _ := newUnitJob(store, notifier)
 
-				return e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-			},
-			claimedAt: e.overdueNotifiedAt,
-		},
-		{
-			kind:   notify.KindAppointmentReminder,
-			column: "overdue_reminded_at",
-			create: func(t *testing.T) uuid.UUID {
-				t.Helper()
+		require.ErrorIs(t, job.RunOnce(t.Context()), errStore)
+		assert.Len(t, notifier.SendCalls(), 2)
+	})
 
-				return e.createNotified(t, afterDelay, statusScheduled)
-			},
-			claimedAt: e.overdueRemindedAt,
-		},
-	}
-	for _, phase := range phases {
-		t.Run(string(phase.kind)+" is released when the context is cancelled during the send", func(t *testing.T) {
-			id := phase.create(t)
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			var claimed *time.Time
-			notifier := &notifymock.MockNotifier{SendFunc: func(ctx context.Context, n notify.Notification) error {
-				if n.AppointmentID != id || n.Kind != phase.kind {
-					return nil
-				}
-				claimed = phase.claimedAt(t, id)
-				cancel()
+	t.Run("a failed claim ends the run", func(t *testing.T) {
+		store, notifier := newMockStore(), newNotifier(nil)
+		store.ClaimFunc = func(context.Context) (overdue.Claim, error) { return overdue.Claim{}, errStore }
+		job, _ := newUnitJob(store, notifier)
 
-				return ctx.Err()
-			}}
-
-			err := newJob(e.queries, notifier, time.Minute).RunOnce(ctx)
-
-			if phase.kind == notify.KindAppointmentOverdue {
-				require.ErrorIs(t, err, context.Canceled)
-			} else {
-				require.NoError(t, err)
-			}
-			assert.NotNil(t, claimed)
-			assert.Nil(t, phase.claimedAt(t, id))
-		})
-
-		t.Run(string(phase.kind)+" release leaves a newer claim alone", func(t *testing.T) {
-			id := phase.create(t)
-			newer := time.Now().Add(time.Minute).Truncate(time.Second)
-			notifier := &notifymock.MockNotifier{SendFunc: func(_ context.Context, n notify.Notification) error {
-				if n.AppointmentID != id || n.Kind != phase.kind {
-					return nil
-				}
-				e.exec(t, "UPDATE appointments SET "+phase.column+" = @newer WHERE id = @id", pgx.NamedArgs{"id": id, "newer": newer})
-
-				return errSend
-			}}
-
-			require.NoError(t, newJob(e.queries, notifier, time.Minute).RunOnce(t.Context()))
-
-			claimed := phase.claimedAt(t, id)
-			require.NotNil(t, claimed)
-			assert.True(t, newer.Equal(*claimed))
-		})
-	}
+		require.ErrorIs(t, job.RunOnce(t.Context()), errStore)
+		assert.Empty(t, notifier.SendCalls())
+	})
 }
 
-func TestRunOnceClaimFailures(t *testing.T) {
-	for _, failing := range []string{claimOverdueName, claimReminderName} {
-		t.Run(failing+" does not stop the other phase", func(t *testing.T) {
-			dbtx := &dbmock.MockDBTX{QueryFunc: func(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
-				if strings.Contains(sql, failing) {
-					return nil, errClaim
-				}
+func TestJobStopsASendThatHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMockStore(newClaim(1))
+		job, _ := newUnitJob(store, &notifymock.MockNotifier{SendFunc: func(ctx context.Context, _ notify.Notification) error {
+			<-ctx.Done()
 
-				return &dbmock.MockRows{
-					NextFunc:  func() bool { return false },
-					ErrFunc:   func() error { return nil },
-					CloseFunc: func() {},
-				}, nil
-			}}
+			return ctx.Err()
+		}})
+		start := time.Now()
 
-			err := newJob(db.New(dbtx), &notifymock.MockNotifier{}, time.Minute).RunOnce(t.Context())
+		require.NoError(t, job.RunOnce(t.Context()))
 
-			require.ErrorIs(t, err, errClaim)
-			assert.Len(t, dbtx.QueryCalls(), 2)
-		})
-	}
+		assert.Equal(t, longestSend, time.Since(start))
+		assert.Len(t, store.RetryCalls(), 1)
+	})
 }
 
-func TestRun(t *testing.T) {
-	e := newEnv(t)
-
-	t.Run("notifies on a tick and stops when the context is cancelled", func(t *testing.T) {
-		const tick = 10 * time.Millisecond
-		id := e.createAppointment(t, -startedAgo, -endedAgo, statusScheduled)
-		output := &logOutput{}
-		job := newJob(e.queries, output.notifier(), tick)
+func TestJobRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMockStore()
+		job, _ := newUnitJob(store, newNotifier(nil))
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
@@ -450,10 +266,10 @@ func TestRun(t *testing.T) {
 			close(done)
 		}()
 
-		require.Eventually(t, func() bool { return e.overdueNotifiedAt(t, id) != nil }, 5*time.Second, tick)
+		time.Sleep(2*time.Minute + time.Second)
 		cancel()
 		<-done
 
-		assert.Equal(t, 1, output.count(t, id))
+		assert.Len(t, store.ClaimCalls(), 2)
 	})
 }

@@ -18,7 +18,7 @@ Not there yet:
 - Appointments with one or more dogs, an assigned user and one address per dog (the customer's default address, which can be changed and saved as an alternative address). An appointment with several addresses gives a Google Maps route link.
 - A sitter marks an appointment as done explicitly; when it ends and is still scheduled, the assigned user gets a notification that asks to mark it.
 - Statements per customer and period: one row per done appointment and dog, billed at the price saved on the appointment for that dog, with the pricing and billing step saved with it (set by hand, or else the dog's own price on the service date, or else the service's default price), with a discount per row and a global discount on the statement. Statements are not fiscal invoices; tax handling is out of scope for now.
-- Push notifications in the browser and in the Android app, turned on per device from the bell in the app bar and written in the language of the device (Italian or English): one when an appointment ends and is still scheduled, and one reminder after `OVERDUE_REMINDER_DELAY` (2 hours by default) if it still is. Moving or reopening the appointment starts over. The notification has the "Done" and "No-show" buttons; tapping it opens the appointment, also where buttons are not supported (Firefox, iPhone). They need a Firebase project, see [Push notifications](#push-notifications); without one the bell is hidden and the notifications are only written to the API log.
+- Push notifications in the browser and in the Android app, turned on per device from the bell in the app bar and written in the language of the device (Italian or English): one when an appointment ends and is still scheduled, and one reminder after `OVERDUE_REMINDER_DELAY` (2 hours by default) if it still is. They start over when the end or the assigned user of the appointment changes, or when it is reopened. The notification has the "Done" and "No-show" buttons; tapping it opens the appointment, also where buttons are not supported (Firefox, iPhone). They need a Firebase project, see [Push notifications](#push-notifications); without one the bell is hidden and the notifications are only written to the API log.
 - All data is shared between users; until login exists there is only the configured local user. Roles and a customer portal come later.
 
 ## Domain model
@@ -71,7 +71,7 @@ compose.yaml       local PostgreSQL and S3-compatible storage
 
 ## Development
 
-Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint, Node.js 22 or later (for `just lint-api` and `just test-worker`), and for the Android app JDK 17 and the Android SDK with platform 37.
+Prerequisites: Go, fvm with the Flutter version from `app/.fvmrc` installed via `fvm install`, Docker with compose, just, golangci-lint, Node.js 22 or later (for `just lint-api` and `just test-worker`), and for the Android app JDK 21 and the Android SDK with platforms 34, 35, 36 and 37 (the app compiles against 37, some of its plugins against the older ones).
 
 Setup: `cp .env.example .env`, then `just up` to start the local stack, then `just migrate` to apply the database migrations.
 
@@ -94,7 +94,8 @@ Setup: `cp .env.example .env`, then `just up` to start the local stack, then `ju
     --es google.message_id 1 --es kind appointment_overdue --es appointment_id <id> \
     --es title 'Walk ended' --es body 'Rex' --es done_label Done --es no_show_label No-show \
     --es done_message 'Marked as done' --es no_show_message 'Marked as no-show' \
-    --es changed_message 'Already changed' --es failed_message 'Not saved'"
+    --es changed_message 'Already changed' --es not_started_message 'Moved, not started yet' \
+    --es failed_message 'Not saved'"
   ```
 - The app interface is in Italian (default) and English, following the device language.
 - `just lint-api`: lints `api/openapi.yaml` with Redocly CLI.
@@ -112,8 +113,8 @@ Push notifications go through Firebase Cloud Messaging (FCM). They are off while
 
 | Variable | Default | Value |
 |---|---|---|
-| `OVERDUE_CHECK_INTERVAL` | `1m` | How often the API looks for appointments that have ended; a failed notification is retried at the next check. |
-| `OVERDUE_REMINDER_DELAY` | `2h` | Time between the first notification and the reminder. |
+| `OVERDUE_CHECK_INTERVAL` | `1m` | How often the API looks for appointments that have ended and for failed notifications to retry. |
+| `OVERDUE_REMINDER_DELAY` | `2h` | Time between the first notification and the reminder, see [Retries and reminder](#retries-and-reminder). |
 | `FIREBASE_SERVICE_ACCOUNT` | empty | The service account key: the whole JSON, on one line. **Secret.** |
 | `FIREBASE_PROJECT_ID` | empty | Project ID (`projectId`). |
 | `FIREBASE_API_KEY` | empty | API key of the web app (`apiKey`). |
@@ -122,7 +123,7 @@ Push notifications go through Firebase Cloud Messaging (FCM). They are off while
 | `FIREBASE_WEB_VAPID_KEY` | empty | Public key of the web push certificate. |
 | `FIREBASE_ANDROID_APP_ID` | empty | App ID of the Android app. |
 
-All of them except the service account key are public: the API gives them to the app at `GET /api/v1/settings`. **Never commit the service account key**: whoever has it can send notifications to every device. Keep it in `.env` (ignored by git) or in the cluster Secret, and delete it in the Google Cloud console if it leaks.
+All of them except the service account key are public: the API gives them to the app at `GET /api/v1/settings`. **Never commit the service account key**: whoever has it can send notifications to every device, and the key generated in the Firebase console can normally administer the whole Firebase project, not only the messages. Keep it in `.env` (ignored by git) or in the cluster Secret, and delete it in the Google Cloud console if it leaks.
 
 Setup, once, in the [Firebase console](https://console.firebase.google.com):
 
@@ -130,12 +131,24 @@ Setup, once, in the [Firebase console](https://console.firebase.google.com):
 2. In **Project settings > General > Your apps**, add a **Web** app (Firebase Hosting is not needed). From the `firebaseConfig` it shows, copy `apiKey` to `FIREBASE_API_KEY`, `messagingSenderId` to `FIREBASE_SENDER_ID` and `appId` to `FIREBASE_WEB_APP_ID`.
 3. In the same place add an **Android** app with the package name `io.github.orfeo42.che_gatto_guardi`. Copy its **App ID** to `FIREBASE_ANDROID_APP_ID`. The `google-services.json` file is not needed: the app gets its settings from the API.
 4. In **Project settings > Cloud Messaging**, check that the **Firebase Cloud Messaging API (V1)** is enabled. Under **Web configuration > Web Push certificates** generate a key pair and copy the public key to `FIREBASE_WEB_VAPID_KEY`.
-5. In **Project settings > Service accounts**, choose **Generate new private key** and save the file outside the repository. Put it on one line with `jq -c . key.json` and set `FIREBASE_SERVICE_ACCOUNT` to the result, between single quotes in `.env`: `FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",...}'`. Then delete the file.
+5. In **Project settings > Service accounts**, choose **Generate new private key** and save the file outside the repository. Put it on one line with `jq -c . key.json` and set `FIREBASE_SERVICE_ACCOUNT` to the result, between single quotes in `.env`: `FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",...}'`. Then delete the file. This is the quickest way, but the account of that key normally has administrator rights on the project. To limit the damage of a leak, create a dedicated service account in the Google Cloud console of the same project instead, with only the role **Firebase Cloud Messaging API Admin** (`roles/firebasecloudmessaging.admin`), and generate the JSON key there. This alternative has not been tried with this app yet.
 6. Restart the API. In a cluster, set the values as described in [Deploy](#deploy).
 
 If the API key has restrictions in the Google Cloud console, they must allow both the web origin and the Android app, which use the same key.
 
 To see the reminder without waiting, set `OVERDUE_REMINDER_DELAY` to a few minutes, for example `3m`.
+
+#### Retries and reminder
+
+The API remembers, for each appointment and for each of the two notifications, which devices have accepted it:
+
+- A notification goes to the devices the user has registered at its first attempt. A device registered later gets only the notifications that start after that. Without any device the first notification counts as handled, and only the reminder can still arrive.
+- When a device fails, only that device is tried again, at the first check after 1, 2, 4, 8, 16, 32 and then 60 minutes. After 10 attempts the API gives up and logs one error. A device that no longer exists for FCM is deleted and not retried.
+- The reminder is due `OVERDUE_REMINDER_DELAY` after the first device accepted the first notification, or after it was handled without devices. From then on the first notification is no longer retried: a device that missed it gets the reminder. If the first notification was given up without reaching any device, there is no reminder.
+- If the API stops during a send, the notification is tried again about 2 minutes later. A device that accepted just before the stop, before the API could save it, can get it twice.
+- Both notifications start over when the end or the assigned user of the appointment changes, or when it is reopened. Changing the start, the service, the dogs or a discount does not notify again.
+
+A failed send is logged as a warning, or as an error when the cause is the configuration: FCM answers 401 or 403, or Google refuses the service account key. A device registered with another Firebase project (`SENDER_ID_MISMATCH`) is a warning.
 
 ### API binary subcommands
 
@@ -171,7 +184,7 @@ Migration 8 gives the services that already exist placeholder default prices (5.
 
 Migration 8 assumes `EUR` and `Europe/Rome` (the default `DEFAULT_CURRENCY` and `APP_TIMEZONE`), so an installation with other values has to save each service's default price again after upgrading from 0.1.0, and check the price saved on every appointment that is not on an invoice yet.
 
-Migration 9 marks every appointment already notified as reminded too, so the upgrade does not send reminders for old appointments.
+Migration 9 closes both notifications of every appointment already notified, so the upgrade sends nothing for them.
 
 To rotate `db-password`, change the Secret, run `ALTER ROLE gatto PASSWORD '<new password>'` with `psql -U gatto -d gatto` through `kubectl exec` into the postgres pod, and restart the API Deployment: the postgres image reads the password file only when it initializes an empty data directory.
 

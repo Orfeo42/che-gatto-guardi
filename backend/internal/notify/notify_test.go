@@ -3,6 +3,7 @@ package notify_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -30,4 +31,10 @@ func TestLogSend(t *testing.T) {
 		assert.Equal(t, userID.String(), entry["user_id"])
 		assert.Equal(t, appointmentID.String(), entry["appointment_id"])
 	})
+}
+
+func TestFailureLevel(t *testing.T) {
+	assert.Equal(t, slog.LevelWarn, notify.FailureLevel(errStore))
+	assert.Equal(t, slog.LevelError, notify.FailureLevel(notify.ErrConfiguration))
+	assert.Equal(t, slog.LevelError, notify.FailureLevel(errors.Join(errStore, notify.ErrConfiguration)))
 }

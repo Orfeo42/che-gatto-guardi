@@ -62,6 +62,7 @@ func setDummyEnv(t *testing.T) {
 	t.Setenv("S3_BUCKET", dummyValue)
 	t.Setenv("LOCAL_USER_NAME", localUserName)
 	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
+	configtest.ClearFirebaseEnv(t)
 }
 
 func setPostgresEnvFromLibpq(t *testing.T) {
@@ -83,6 +84,7 @@ func setPostgresEnvFromLibpq(t *testing.T) {
 	t.Setenv("S3_BUCKET", dummyValue)
 	t.Setenv("LOCAL_USER_NAME", localUserName)
 	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
+	configtest.ClearFirebaseEnv(t)
 }
 
 func freePort(t *testing.T) int {
