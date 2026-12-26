@@ -78,7 +78,9 @@
     }
 
     async function runAction(action, message) {
-      await show(message, settings.saving, { silent: true });
+      // A browser can still run the worker from an address without this text.
+      const saving = settings.saving ?? message.failed_message;
+      await show(message, saving, { silent: true });
       await show(message, await change(action, message));
       for (const page of await pages()) {
         page.postMessage({

@@ -22,7 +22,7 @@ const message = {
   no_show_message: 'Marked as no-show',
   changed_message: 'Already changed',
   not_started_message: 'Not started yet',
-  failed_message: 'Not saved',
+  failed_message: 'Saving not confirmed',
 };
 
 const otherMessage = { ...message, appointment_id: 'appointment-2' };
@@ -70,8 +70,12 @@ beforeEach(() => {
   opened = [];
   pages = [];
   respond = async () => ({ ok: true, status: 200 });
-  worker = createPushWorker({
-    settings,
+  worker = createWorker(settings);
+});
+
+function createWorker(workerSettings) {
+  return createPushWorker({
+    settings: workerSettings,
     fetch: (url, options) => {
       requests.push({ url, method: options.method });
       return respond(options);
@@ -95,7 +99,7 @@ beforeEach(() => {
       },
     },
   });
-});
+}
 
 test('reads its settings from its own address', () => {
   const query = new URLSearchParams(settings);
@@ -186,7 +190,7 @@ for (const [code, text] of [
   });
 }
 
-test('an unreadable conflict says that nothing was saved', async () => {
+test('an unreadable conflict says that saving is not confirmed', async () => {
   respond = async () => new Response('<html>', { status: 409 });
   await click('done');
   refuse(null);
@@ -232,6 +236,15 @@ test('a button shows that it is saving before the request ends', async () => {
   assert.equal(notification.closed, false);
 });
 
+test('without its saving text a button does not show "null"', async () => {
+  const query = new URLSearchParams({ api: settings.api, agenda: settings.agenda });
+  worker = createWorker(settingsFrom(`${scope}worker.js?${query}`));
+
+  await click('done');
+
+  assert.deepEqual(texts(), [message.failed_message, message.done_message]);
+});
+
 test('a second press during the request is ignored', async () => {
   await Promise.all([click('done'), click('no-show'), click('done', otherMessage)]);
 
@@ -266,7 +279,7 @@ test('a tap closes the notification', async () => {
   assert.equal(notification.closed, true);
 });
 
-test('another error says that nothing was saved', async () => {
+test('another error says that saving is not confirmed', async () => {
   respond = async () => new Response('{}', { status: 500 });
 
   await click('done');
@@ -274,7 +287,7 @@ test('another error says that nothing was saved', async () => {
   assert.equal(texts().at(-1), message.failed_message);
 });
 
-test('an unreachable API says that nothing was saved', async () => {
+test('an unreachable API says that saving is not confirmed', async () => {
   respond = async () => {
     throw new TypeError('Failed to fetch');
   };
@@ -284,7 +297,7 @@ test('an unreachable API says that nothing was saved', async () => {
   assert.equal(texts().at(-1), message.failed_message);
 });
 
-test('an API that does not answer says that nothing was saved', async (t) => {
+test('an API that does not answer says that saving is not confirmed', async (t) => {
   t.mock.method(AbortSignal, 'timeout', () => AbortSignal.abort());
   respond = async ({ signal }) => {
     signal.throwIfAborted();
