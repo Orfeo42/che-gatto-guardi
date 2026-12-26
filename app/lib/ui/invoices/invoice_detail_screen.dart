@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
+import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../../data/invoice_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -30,12 +31,14 @@ class InvoiceDetailScreen extends StatefulWidget {
     required this.invoices,
     required this.customers,
     required this.dogs,
+    required this.dataChanges,
   });
 
   final String invoiceId;
   final InvoiceRepository invoices;
   final CustomerRepository customers;
   final DogRepository dogs;
+  final DataChanges dataChanges;
 
   @override
   State<InvoiceDetailScreen> createState() => _InvoiceDetailScreenState();
@@ -47,6 +50,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     widget.invoices,
     widget.customers,
     widget.dogs,
+    dataChanges: widget.dataChanges,
   );
 
   @override

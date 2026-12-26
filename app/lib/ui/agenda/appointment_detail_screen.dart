@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
+import '../../data/data_changes.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -31,6 +32,7 @@ class AppointmentDetailScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.changes,
+    required this.dataChanges,
     required this.pageObserver,
   });
 
@@ -41,6 +43,7 @@ class AppointmentDetailScreen extends StatefulWidget {
 
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
+  final DataChanges dataChanges;
   final PageObserver pageObserver;
 
   @override
@@ -55,8 +58,10 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen>
     widget.appointments,
     widget.services,
     widget.users,
+    dataChanges: widget.dataChanges,
   );
   late final StreamSubscription<String> _changes;
+  late final StreamSubscription<DataChange> _writes;
 
   @override
   void initState() {
@@ -65,11 +70,16 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen>
     _changes = widget.changes
         .where((id) => id == widget.appointmentId)
         .listen((_) => unawaited(_viewModel.refresh()));
+    // Its own marking already shows the result.
+    _writes = widget.dataChanges.stream
+        .where((change) => change == DataChange.appointmentSaved)
+        .listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
   void dispose() {
     unawaited(_changes.cancel());
+    unawaited(_writes.cancel());
     _viewModel.dispose();
     super.dispose();
   }

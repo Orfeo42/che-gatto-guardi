@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
+import '../../data/data_changes.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
@@ -15,9 +16,14 @@ import 'customer_form_dialog.dart';
 import 'customer_list_view_model.dart';
 
 class CustomerListScreen extends StatefulWidget {
-  const CustomerListScreen({super.key, required this.repository});
+  const CustomerListScreen({
+    super.key,
+    required this.repository,
+    required this.dataChanges,
+  });
 
   final CustomerRepository repository;
+  final DataChanges dataChanges;
 
   @override
   State<CustomerListScreen> createState() => _CustomerListScreenState();
@@ -29,14 +35,26 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   );
   Timer? _debounce;
 
+  late final StreamSubscription<DataChange> _writes;
+
+  /// Counts the writes, to not load again on return what one already loaded.
+  int _written = 0;
+
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
+    _writes = widget.dataChanges.stream
+        .where((change) => change == DataChange.customer)
+        .listen((_) {
+          _written++;
+          unawaited(_reload());
+        });
   }
 
   @override
   void dispose() {
+    unawaited(_writes.cancel());
     _debounce?.cancel();
     _viewModel.dispose();
     super.dispose();
@@ -51,11 +69,14 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
   }
 
   Future<void> _open(String customerId) async {
+    final written = _written;
     await context.push('/customers/$customerId');
-    if (mounted) {
-      await _showLoadFailure(_viewModel.refresh());
+    if (mounted && written == _written) {
+      await _reload();
     }
   }
+
+  Future<void> _reload() => _showLoadFailure(_viewModel.refresh());
 
   Future<void> _loadMore() => _showLoadFailure(_viewModel.loadMore());
 

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
+import '../../data/data_changes.dart';
 import '../../data/service_repository.dart';
 import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
@@ -39,6 +40,7 @@ class AgendaScreen extends StatefulWidget {
     required this.users,
     required this.changes,
     required this.edits,
+    required this.dataChanges,
     required this.pageObserver,
     this.now = DateTime.now,
   });
@@ -51,6 +53,7 @@ class AgendaScreen extends StatefulWidget {
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
   final SessionEdits edits;
+  final DataChanges dataChanges;
   final PageObserver pageObserver;
 
   @override
@@ -67,6 +70,7 @@ class _AgendaScreenState extends State<AgendaScreen>
     now: widget.now,
   );
   late final StreamSubscription<String> _changes;
+  late final StreamSubscription<DataChange> _writes;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -74,6 +78,13 @@ class _AgendaScreenState extends State<AgendaScreen>
     super.initState();
     unawaited(_viewModel.load());
     _changes = widget.changes.listen((_) => unawaited(_viewModel.refresh()));
+    _writes = widget.dataChanges.stream
+        .where(
+          (change) =>
+              change == DataChange.appointmentSaved ||
+              change == DataChange.appointmentStatus,
+        )
+        .listen((_) => unawaited(_viewModel.refresh()));
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_reloadForNewDay()),
     );
@@ -83,6 +94,7 @@ class _AgendaScreenState extends State<AgendaScreen>
   void dispose() {
     _lifecycle.dispose();
     unawaited(_changes.cancel());
+    unawaited(_writes.cancel());
     _viewModel.dispose();
     super.dispose();
   }

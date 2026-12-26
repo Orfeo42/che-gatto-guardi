@@ -216,6 +216,24 @@ void main() {
       after.dispose();
     });
 
+    test('a failed first load does not lose them to a second end', () async {
+      final before = await open();
+      before.setStart(_startTime);
+      edits.save();
+      before.dispose();
+
+      services.listFailure = ApiFailure.network;
+      final viewModel = await open();
+      expect(viewModel.status, LoadStatus.error);
+      edits.save();
+
+      expect(browser.storage.values.single, contains('"start"'));
+      services.listFailure = null;
+      await viewModel.load();
+      expect(viewModel.start, _startTime);
+      viewModel.dispose();
+    });
+
     test('stored values of another shape are dropped', () async {
       final before = await open();
       before.setStart(_startTime);

@@ -70,10 +70,12 @@ GoRouter buildRouter({
                       users: repositories.users,
                       changes: appointmentChanges,
                       edits: repositories.edits,
+                      dataChanges: repositories.dataChanges,
                       pageObserver: agendaPages,
                     ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
+                      dataChanges: repositories.dataChanges,
                     ),
                     Destination.services => ServiceListScreen(
                       repository: repositories.services,
@@ -82,6 +84,8 @@ GoRouter buildRouter({
                     Destination.invoices => InvoiceListScreen(
                       invoices: repositories.invoices,
                       customers: repositories.customers,
+                      edits: repositories.edits,
+                      dataChanges: repositories.dataChanges,
                     ),
                   },
                   routes: [
@@ -98,6 +102,7 @@ GoRouter buildRouter({
                           dogPicker: dogPicker,
                           currency: shellViewModel.currency,
                           edits: repositories.edits,
+                          dataChanges: repositories.dataChanges,
                         ),
                         routes: [dogPickerRoute()],
                       ),
@@ -113,6 +118,7 @@ GoRouter buildRouter({
                             services: repositories.services,
                             users: repositories.users,
                             changes: appointmentChanges,
+                            dataChanges: repositories.dataChanges,
                             pageObserver: agendaPages,
                           );
                         },
@@ -132,6 +138,7 @@ GoRouter buildRouter({
                                 dogPicker: dogPicker,
                                 currency: shellViewModel.currency,
                                 edits: repositories.edits,
+                                dataChanges: repositories.dataChanges,
                               );
                             },
                             routes: [dogPickerRoute()],
@@ -171,6 +178,7 @@ GoRouter buildRouter({
                             invoices: repositories.invoices,
                             customers: repositories.customers,
                             dogs: repositories.dogs,
+                            dataChanges: repositories.dataChanges,
                           );
                         },
                       ),
@@ -187,6 +195,7 @@ GoRouter buildRouter({
                             customers: repositories.customers,
                             addresses: repositories.addresses,
                             dogs: repositories.dogs,
+                            dataChanges: repositories.dataChanges,
                           );
                         },
                         routes: [
@@ -202,6 +211,7 @@ GoRouter buildRouter({
                                 prices: repositories.prices,
                                 services: repositories.services,
                                 currency: shellViewModel.currency,
+                                dataChanges: repositories.dataChanges,
                               );
                             },
                           ),

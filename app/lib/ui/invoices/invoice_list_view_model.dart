@@ -4,11 +4,19 @@ import 'package:flutter/foundation.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
+import '../../data/session_edits.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
 
+const _editsName = 'invoices';
+
 class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
-  InvoiceListViewModel(this._invoices, this._customers);
+  InvoiceListViewModel(this._invoices, this._customers, {this._edits}) {
+    _restore(_edits?.take(_editsName));
+    _edits?.register(_editsName, _filters);
+  }
+
+  final SessionEdits? _edits;
 
   final InvoiceRepository _invoices;
   final CustomerRepository _customers;
@@ -31,6 +39,49 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   String customerName(String customerId) =>
       _customerNames[customerId] ?? customerId;
+
+  /// The filters to come back to after a login, null for none.
+  Map<String, Object?>? _filters() {
+    if (_statusFilter == null && _customerFilter == null) {
+      return null;
+    }
+    return {
+      'status': _statusFilter?.name,
+      'customer': _customerFilter?.toJson(),
+    };
+  }
+
+  void _restore(Map<String, Object?>? filters) {
+    if (filters case {
+      'status': final String? statusName,
+      'customer': final Map<String, Object?>? customer,
+    }) {
+      _statusFilter = InvoiceStatus.values
+          .where((status) => status.name == statusName)
+          .firstOrNull;
+      if (customer case {
+        'id': final String id,
+        'name': final String name,
+        'phone': final String? phone,
+        'email': final String? email,
+        'notes': final String? notes,
+      }) {
+        _customerFilter = Customer(
+          id: id,
+          name: name,
+          phone: phone,
+          email: email,
+          notes: notes,
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _edits?.unregister(_editsName, _filters);
+    super.dispose();
+  }
 
   Future<void> load() async {
     _status = LoadStatus.loading;

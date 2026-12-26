@@ -1,10 +1,12 @@
 import 'package:cgg_api/generated/exports.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_list_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 
 void main() {
   late FakeInvoiceRepository invoices;
@@ -136,5 +138,29 @@ void main() {
 
     expect(viewModel.statusFilter, InvoiceStatus.sent);
     expect([for (final invoice in viewModel.invoices) invoice.id], ['sent']);
+  });
+
+  test('the filters come back after a login', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    InvoiceListViewModel open() => InvoiceListViewModel(
+      FakeInvoiceRepository(),
+      FakeCustomerRepository(),
+      edits: edits,
+    );
+    final before = open();
+    edits.save();
+    expect(browser.storage, isEmpty);
+    await before.setStatusFilter(InvoiceStatus.sent);
+    await before.setCustomerFilter(customerOne);
+    edits.save();
+    before.dispose();
+
+    final after = open();
+
+    expect(after.statusFilter, InvoiceStatus.sent);
+    expect(after.customerFilter, customerOne);
+    expect(browser.storage, isEmpty);
+    after.dispose();
   });
 }

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_exception.dart';
+import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../../data/price_repository.dart';
 import '../../data/service_repository.dart';
@@ -31,6 +32,7 @@ class DogDetailScreen extends StatefulWidget {
     required this.prices,
     required this.services,
     required this.currency,
+    required this.dataChanges,
   });
 
   final String dogId;
@@ -38,6 +40,7 @@ class DogDetailScreen extends StatefulWidget {
   final PriceRepository prices;
   final ServiceRepository services;
   final String currency;
+  final DataChanges dataChanges;
 
   @override
   State<DogDetailScreen> createState() => _DogDetailScreenState();
@@ -50,6 +53,7 @@ class _DogDetailScreenState extends State<DogDetailScreen> {
     widget.prices,
     widget.services,
     widget.currency,
+    dataChanges: widget.dataChanges,
   );
   final _picker = ImagePicker();
 

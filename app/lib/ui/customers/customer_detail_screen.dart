@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
+import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/confirm_dialog.dart';
@@ -29,12 +30,14 @@ class CustomerDetailScreen extends StatefulWidget {
     required this.customers,
     required this.addresses,
     required this.dogs,
+    required this.dataChanges,
   });
 
   final String customerId;
   final CustomerRepository customers;
   final AddressRepository addresses;
   final DogRepository dogs;
+  final DataChanges dataChanges;
 
   @override
   State<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
@@ -46,16 +49,29 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     widget.customers,
     widget.addresses,
     widget.dogs,
+    dataChanges: widget.dataChanges,
   );
+
+  late final StreamSubscription<DataChange> _writes;
+
+  /// Counts the writes, to not load again on return what one already loaded.
+  int _written = 0;
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
+    _writes = widget.dataChanges.stream
+        .where((change) => change == DataChange.dog)
+        .listen((_) {
+          _written++;
+          unawaited(_reload());
+        });
   }
 
   @override
   void dispose() {
+    unawaited(_writes.cancel());
     _viewModel.dispose();
     super.dispose();
   }
@@ -141,13 +157,18 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   Future<void> _openDog(String dogId) async {
+    final written = _written;
     await context.push('/customers/${widget.customerId}/dogs/$dogId');
-    if (mounted) {
-      await _viewModel.refresh();
-      final reloadFailure = _viewModel.reloadFailure;
-      if (mounted && reloadFailure != null) {
-        showFailure(context, reloadFailure);
-      }
+    if (mounted && written == _written) {
+      await _reload();
+    }
+  }
+
+  Future<void> _reload() async {
+    await _viewModel.refresh();
+    final reloadFailure = _viewModel.reloadFailure;
+    if (mounted && reloadFailure != null) {
+      showFailure(context, reloadFailure);
     }
   }
 
