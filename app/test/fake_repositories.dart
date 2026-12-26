@@ -478,6 +478,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
   final created = <AppointmentInput>[];
   final updated = <AppointmentInput>[];
   final updatedIds = <String>[];
+  final fetchedIds = <String>[];
   final cancelled = <String>[];
   final doneIds = <String>[];
 
@@ -552,7 +553,10 @@ class FakeAppointmentRepository implements AppointmentRepository {
   }
 
   @override
-  Future<Appointment> get(String id) async => _find(id);
+  Future<Appointment> get(String id) async {
+    fetchedIds.add(id);
+    return _find(id);
+  }
 
   @override
   Future<Appointment> create(AppointmentInput input) async {

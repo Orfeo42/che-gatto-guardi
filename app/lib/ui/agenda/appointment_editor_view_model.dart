@@ -317,8 +317,8 @@ class AppointmentEditorViewModel extends ChangeNotifier
       _serviceList = services;
       _userList = users;
       _dogs
-        ..clear()
-        ..addAll(dogs);
+        ..removeWhere((added) => dogs.any((dog) => dog.dogId == added.dogId))
+        ..insertAll(0, dogs);
       if (existing == null) {
         _userId = users.any((user) => user.id == me!.id) ? me!.id : null;
       } else {

@@ -2,18 +2,38 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-mixin ReloadOnReturn<T extends StatefulWidget> on State<T> {
-  bool _covered = false;
+typedef PageObserver = RouteObserver<PageRoute<void>>;
+
+mixin ReloadOnReturn<T extends StatefulWidget> on State<T>
+    implements RouteAware {
+  PageObserver get pageObserver;
 
   Future<void> reloadOnReturn();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final current = ModalRoute.isCurrentOf(context) ?? true;
-    if (current && _covered) {
-      unawaited(reloadOnReturn());
+    final route = ModalRoute.of<void>(context);
+    if (route is PageRoute<void>) {
+      pageObserver.subscribe(this, route);
     }
-    _covered = !current;
   }
+
+  @override
+  void dispose() {
+    pageObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() => unawaited(reloadOnReturn());
+
+  @override
+  void didPush() {}
+
+  @override
+  void didPushNext() {}
+
+  @override
+  void didPop() {}
 }

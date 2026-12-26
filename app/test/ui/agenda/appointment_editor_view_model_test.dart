@@ -313,6 +313,26 @@ void main() {
     });
   });
 
+  test('a dog added while the appointment loads is kept', () async {
+    appointments.appointments = [
+      buildAppointment(startAt: _day.add(_startTime)),
+    ];
+    final gate = Completer<void>();
+    addresses.listGate = gate;
+    final viewModel = editing('appointment-1');
+    final loading = viewModel.load();
+    await pumpEventQueue();
+
+    viewModel.addDogs([_pickedSecond, _pickedOne]);
+    gate.complete();
+    await loading;
+
+    expect(
+      [for (final dog in viewModel.dogs) dog.dogId],
+      [dogId, _secondDogId],
+    );
+  });
+
   group('multi-day', () {
     test('the end date defaults to the start date', () async {
       final viewModel = creating();

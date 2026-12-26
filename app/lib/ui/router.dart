@@ -8,6 +8,7 @@ import 'agenda/appointment_detail_screen.dart';
 import 'agenda/appointment_editor_screen.dart';
 import 'agenda/dog_picker_link.dart';
 import 'agenda/dog_picker_screen.dart';
+import 'core/reload_on_return.dart';
 import 'customers/customer_detail_screen.dart';
 import 'customers/customer_list_screen.dart';
 import 'destination.dart';
@@ -30,6 +31,7 @@ GoRouter buildRouter({
   required Stream<String> appointmentChanges,
 }) {
   final dogPicker = DogPickerLink();
+  final agendaPages = PageObserver();
   GoRoute dogPickerRoute() => GoRoute(
     path: dogPickerSegment,
     redirect: (context, state) => dogPicker.editor == null
@@ -53,6 +55,7 @@ GoRouter buildRouter({
         branches: [
           for (final destination in Destination.values)
             StatefulShellBranch(
+              observers: [if (destination == Destination.agenda) agendaPages],
               routes: [
                 GoRoute(
                   path: destination.path,
@@ -62,6 +65,7 @@ GoRouter buildRouter({
                       services: repositories.services,
                       users: repositories.users,
                       changes: appointmentChanges,
+                      pageObserver: agendaPages,
                     ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
@@ -102,6 +106,7 @@ GoRouter buildRouter({
                             services: repositories.services,
                             users: repositories.users,
                             changes: appointmentChanges,
+                            pageObserver: agendaPages,
                           );
                         },
                         routes: [

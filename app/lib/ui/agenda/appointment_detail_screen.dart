@@ -31,6 +31,7 @@ class AppointmentDetailScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.changes,
+    required this.pageObserver,
   });
 
   final String appointmentId;
@@ -40,6 +41,7 @@ class AppointmentDetailScreen extends StatefulWidget {
 
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
+  final PageObserver pageObserver;
 
   @override
   State<AppointmentDetailScreen> createState() =>
@@ -85,6 +87,9 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen>
 
   void _edit() =>
       unawaited(context.push<void>(appointmentEditPath(widget.appointmentId)));
+
+  @override
+  PageObserver get pageObserver => widget.pageObserver;
 
   @override
   Future<void> reloadOnReturn() async {

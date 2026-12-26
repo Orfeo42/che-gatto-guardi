@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
+import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_user_repository.dart';
 
 const _phone = Size(390, 1600);
 const _noonHour = 12;
@@ -17,6 +19,7 @@ const _newTitle = 'Nuovo appuntamento';
 const _editTitle = 'Modifica appuntamento';
 const _pickerTitle = 'Aggiungi un cane';
 const _addedDog = 'Luna (Mario Rossi)';
+const _allAssignees = 'Tutti gli assegnatari';
 
 typedef _Entry = Map<Object?, Object?>;
 
@@ -194,6 +197,107 @@ void main() {
     expect(find.text(_pickerTitle), findsOneWidget);
     await _tap(tester, find.text('Aggiungi 1 cane'));
     expect(find.text(_addedDog), findsOneWidget);
+  });
+
+  testWidgets('the assignee menu reloads only when a choice is made', (
+    tester,
+  ) async {
+    final fakes = await _pumpApp(tester);
+    final listed = fakes.appointments.listCalls.length;
+    final menu = find.text(_allAssignees).hitTestable();
+
+    await _tap(tester, menu);
+    expect(find.text(otherUser.name), findsWidgets);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    expect(fakes.appointments.listCalls, hasLength(listed));
+
+    await _tap(tester, menu);
+    await _tap(tester, find.text(otherUser.name).last);
+
+    expect(fakes.appointments.listCalls, hasLength(listed + 1));
+  });
+
+  testWidgets('each page reloads once when the one above it closes', (
+    tester,
+  ) async {
+    final fakes = await _pumpApp(tester);
+    await _tap(tester, find.textContaining('Rex (Mario Rossi)'));
+    await _tap(tester, find.byIcon(Icons.edit));
+    final fetched = fakes.appointments.fetchedIds.length;
+    final listed = fakes.appointments.listCalls.length;
+
+    await _tap(tester, find.byIcon(Icons.arrow_back));
+
+    expect(fakes.appointments.fetchedIds, hasLength(fetched + 1));
+    expect(fakes.appointments.listCalls, hasLength(listed));
+
+    await _tap(tester, find.byIcon(Icons.arrow_back));
+
+    expect(fakes.appointments.listCalls, hasLength(listed + 1));
+
+    await _tap(tester, find.byType(FloatingActionButton));
+    await _tap(tester, find.byIcon(Icons.arrow_back));
+
+    expect(fakes.appointments.listCalls, hasLength(listed + 2));
+  });
+
+  testWidgets('a browser jump back over two pages reloads the agenda once', (
+    tester,
+  ) async {
+    final browser = _Browser(tester);
+    final fakes = await _pumpApp(tester);
+    final agenda = browser.history.last;
+    await _tap(tester, find.textContaining('Rex (Mario Rossi)'));
+    await _tap(tester, find.byIcon(Icons.edit));
+    final listed = fakes.appointments.listCalls.length;
+
+    await browser.show(agenda);
+
+    expect(find.text(_editTitle), findsNothing);
+    expect(fakes.appointments.listCalls, hasLength(listed + 1));
+  });
+
+  testWidgets('a failed reload of the agenda is reported', (tester) async {
+    final fakes = await _pumpApp(tester);
+    await _tap(tester, find.byType(FloatingActionButton));
+    fakes.appointments.listFailure = ApiFailure.network;
+
+    await _tap(tester, find.byIcon(Icons.arrow_back));
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.textContaining('Rex (Mario Rossi)'), findsOneWidget);
+  });
+
+  testWidgets('the picker still adds after jumping to another editor', (
+    tester,
+  ) async {
+    final browser = _Browser(tester);
+    await _pumpApp(tester);
+    await _tap(tester, find.byType(FloatingActionButton));
+
+    await browser.show({'uri': '/agenda/$_appointmentId/edit', 'state': null});
+    await _tap(tester, find.text('Aggiungi'));
+    await _selectLuna(tester);
+    await _tap(tester, find.text('Aggiungi 1 cane'));
+
+    expect(find.text(_editTitle), findsOneWidget);
+    expect(find.text(_addedDog), findsOneWidget);
+  });
+
+  testWidgets('the picker URL after closing the editor shows a new editor', (
+    tester,
+  ) async {
+    final browser = _Browser(tester);
+    await _pumpApp(tester);
+    await _tap(tester, find.byType(FloatingActionButton));
+    await _tap(tester, find.byIcon(Icons.arrow_back));
+
+    await browser.show({'uri': '/agenda/new/dogs', 'state': null});
+
+    expect(find.text(_newTitle), findsOneWidget);
+    expect(find.text(_pickerTitle), findsNothing);
   });
 
   for (final (route, title) in [
