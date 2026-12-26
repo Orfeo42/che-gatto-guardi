@@ -24,6 +24,7 @@ const _overnightHours = 12;
 const _boundaryHours = 2;
 const _runningMinutes = 10;
 const _noonHour = 12;
+const _halfHour = 30;
 const _morningHour = 8;
 const _pastDays = 3;
 const _futureDays = 2;
@@ -54,6 +55,57 @@ class _GatedAppointmentRepository extends FakeAppointmentRepository {
       await gate.future;
     }
     return result;
+  }
+}
+
+class _FailingPendingRepository extends FakeAppointmentRepository {
+  bool failPending = false;
+
+  @override
+  Future<List<Appointment>> list({
+    DateTime? from,
+    DateTime? to,
+    String? userId,
+    AppointmentStatus? status,
+    String? customerId,
+  }) async {
+    if (failPending && from == null) {
+      throw const ApiException(ApiFailure.server);
+    }
+    return super.list(
+      from: from,
+      to: to,
+      userId: userId,
+      status: status,
+      customerId: customerId,
+    );
+  }
+}
+
+class _LateFailureRepository extends FakeAppointmentRepository {
+  final gate = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<List<Appointment>> list({
+    DateTime? from,
+    DateTime? to,
+    String? userId,
+    AppointmentStatus? status,
+    String? customerId,
+  }) async {
+    calls++;
+    if (calls == 1) {
+      await gate.future;
+      throw const ApiException(ApiFailure.network);
+    }
+    return super.list(
+      from: from,
+      to: to,
+      userId: userId,
+      status: status,
+      customerId: customerId,
+    );
   }
 }
 
@@ -353,6 +405,108 @@ void main() {
     });
   });
 
+  group('day change', () {
+    late DateTime now;
+    late _FailingPendingRepository repository;
+    late AgendaViewModel model;
+
+    setUp(() async {
+      now = _noon;
+      repository = _FailingPendingRepository()
+        ..appointments = [
+          buildAppointment(id: 'today', startAt: _noon),
+          buildAppointment(id: 'later', startAt: _friday),
+        ];
+      model = AgendaViewModel(repository, services, users, now: () => now);
+      await model.setMode(AgendaMode.list);
+    });
+
+    test('old data stays on its day until new data arrives', () async {
+      now = _thursday.add(const Duration(hours: _morningHour));
+      repository.listFailure = ApiFailure.network;
+
+      await model.refreshIfDayChanged();
+
+      expect(model.days.first.day, _wednesday);
+    });
+
+    test('a new day reloads from that day', () async {
+      now = _thursday.add(const Duration(hours: _morningHour));
+
+      await model.refreshIfDayChanged();
+
+      expect(repository.listCalls.last.from, _thursday);
+      expect(_ids(model), ['later']);
+      expect(model.pendingCount, 1);
+    });
+
+    test('the same day does not reload', () async {
+      final calls = repository.listCalls.length;
+
+      await model.refreshIfDayChanged();
+
+      expect(repository.listCalls, hasLength(calls));
+    });
+
+    test('a failing counter keeps the list', () async {
+      repository.failPending = true;
+
+      await model.load();
+
+      expect(model.status, LoadStatus.loaded);
+      expect(model.pendingUnavailable, isTrue);
+      expect(model.pendingCount, 0);
+      expect(_ids(model), ['today', 'later']);
+
+      repository.failPending = false;
+      await model.refresh();
+      expect(model.pendingUnavailable, isFalse);
+    });
+
+    test('a failing pending view is an error', () async {
+      repository.failPending = true;
+
+      await model.showPending();
+
+      expect(model.status, LoadStatus.error);
+    });
+  });
+
+  test('a late failure does not overwrite a newer answer', () async {
+    final late = _LateFailureRepository();
+    final model = AgendaViewModel(late, services, users, now: () => _wednesday);
+
+    final first = model.load();
+    await Future<void>.delayed(Duration.zero);
+    await model.next();
+    late.gate.complete();
+    await first;
+
+    expect(model.status, LoadStatus.loaded);
+    expect(model.reloadFailure, isNull);
+  });
+
+  test('server times in UTC are grouped by the local day', () async {
+    appointments.appointments = [
+      buildAppointment(startAt: DateTime(2026, 12, 24, 0, _halfHour).toUtc()),
+    ];
+
+    await viewModel.setMode(AgendaMode.list);
+
+    expect(viewModel.days.single.day, _thursday);
+  });
+
+  test('cancelled appointments are listed but not marked', () async {
+    appointments.appointments = [
+      buildAppointment(startAt: _noon, status: AppointmentStatus.cancelled),
+    ];
+
+    await viewModel.setMode(AgendaMode.month);
+
+    expect(viewModel.appointmentsOn(_wednesday), hasLength(1));
+    expect(viewModel.markedCountOn(_wednesday), 0);
+  });
+
   group('month mode', () {
     late AgendaViewModel model;
 
@@ -459,6 +613,22 @@ void main() {
 
       expect(model.date, _thursday);
       expect(appointments.listCalls, hasLength(1));
+    });
+
+    test('the list status filter is not sent nor cleared', () async {
+      await model.setMode(AgendaMode.list);
+      await model.setStatusFilter(AgendaStatusFilter.done);
+      await model.setListTo(_thursday);
+
+      await model.setMode(AgendaMode.month);
+
+      expect(appointments.listCalls.last.status, isNull);
+      expect(model.activeFilterCount, 0);
+
+      await model.clearFilters();
+
+      expect(model.statusFilter, AgendaStatusFilter.done);
+      expect(model.listTo, _thursday);
     });
 
     test('the assignee filter applies and is counted', () async {
