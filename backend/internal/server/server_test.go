@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1345,7 +1346,9 @@ func TestServerNeverLogsRejectedParameters(t *testing.T) {
 	const secret = "secret-value"
 	handler := newHandler(t, db.New(nil), uuid.New())
 
-	tests := []struct{ name, method, target, wantLog string }{
+	const impossibleDate = "2026-02-31"
+	tests := []struct{ name, method, target, wantLog, hidden string }{
+		{name: "impossible date", method: http.MethodGet, target: "/api/v1/appointments?from=" + impossibleDate + "T10:00:00Z", wantLog: "invalid date-time", hidden: impossibleDate},
 		{name: "path parameter", method: http.MethodDelete, target: "/api/v1/devices/" + secret, wantLog: "device_id"},
 		{name: "integer query parameter", method: http.MethodGet, target: "/api/v1/customers?limit=" + secret, wantLog: "an invalid integer"},
 		{name: "date query parameter", method: http.MethodGet, target: "/api/v1/appointments?from=" + secret, wantLog: "from"},
@@ -1359,7 +1362,39 @@ func TestServerNeverLogsRejectedParameters(t *testing.T) {
 
 			assert.Equal(t, http.StatusBadRequest, rec.Code)
 			assert.Contains(t, logs.String(), test.wantLog)
-			assert.NotContains(t, logs.String(), secret)
+			assert.NotContains(t, logs.String(), cmp.Or(test.hidden, secret))
+		})
+	}
+}
+
+func TestServerNeverLogsRejectedBodyValues(t *testing.T) {
+	const (
+		id   = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+		date = `"2026-03-10T09:00:00Z"`
+	)
+	handler, err := server.New(server.Handlers{Appointments: appointments.NewHandlers(nil, nil, currency, time.UTC)}, fixedResolver(uuid.New()), webOrigin)
+	require.NoError(t, err)
+
+	tests := []struct{ name, startAt, serviceID, price, wantLog, hidden string }{
+		{name: "impossible date", startAt: `"2026-02-31T10:00:00Z"`, serviceID: id, price: "null", wantLog: "invalid date-time", hidden: "2026-02-31"},
+		{name: "wrong UUID prefix", startAt: date, serviceID: "xyz:uuid:" + id, price: "null", wantLog: "the request body cannot be decoded", hidden: "xyz:uuid:"},
+		{name: "wrong UUID length", startAt: date, serviceID: "secret-value", price: "null", wantLog: "invalid UUID length: 12", hidden: "secret-value"},
+		{name: "number in exponent form", startAt: date, serviceID: id, price: `{"amount_minor":1234e2,"currency":"CHF"}`, wantLog: "amount_minor", hidden: "1234e2"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			body := fmt.Sprintf(`{"appointment_id":null,"start_at":%s,"end_at":null,"service_id":%q,"dogs":[{"dog_id":%q,"price_override":%s}]}`,
+				test.startAt, test.serviceID, id, test.price)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/appointments/preview", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Contains(t, logs.String(), test.wantLog)
+			assert.NotContains(t, logs.String(), test.hidden)
 		})
 	}
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/google/uuid"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 	"github.com/rs/cors"
 
@@ -76,7 +78,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 				return
 			}
-			slog.InfoContext(r.Context(), "invalid request", slog.Any("error", err))
+			slog.InfoContext(r.Context(), "invalid request", slog.String("error", describeRequestError(err)))
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -207,7 +209,29 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 // describeSchemaError leaves out the rejected value, which can hold the Firebase installation ID of a device.
 func describeSchemaError(err *openapi3.SchemaError) string {
-	return fmt.Sprintf("error at \"/%s\": %s", strings.Join(err.JSONPointer(), "/"), err.Reason)
+	return fmt.Sprintf("error at \"/%s\": %s", strings.Join(err.JSONPointer(), "/"), schemaReason(err))
+}
+
+// schemaReason replaces the reason of a format failure, which can quote the value.
+func schemaReason(err *openapi3.SchemaError) string {
+	if err.SchemaField == "format" {
+		return "invalid " + err.Schema.Format
+	}
+
+	return err.Reason
+}
+
+// describeRequestError replaces the message of a body that cannot be decoded, which can quote part of it.
+func describeRequestError(err error) string {
+	var mismatch *json.UnmarshalTypeError
+	if errors.As(err, &mismatch) {
+		return fmt.Sprintf("field %q cannot be decoded as %s", mismatch.Field, mismatch.Type)
+	}
+	if cause := errors.Unwrap(err); uuid.IsInvalidLengthError(cause) {
+		return cause.Error()
+	}
+
+	return "the request body cannot be decoded"
 }
 
 // describeParameterError names the parameter and leaves out its value.
