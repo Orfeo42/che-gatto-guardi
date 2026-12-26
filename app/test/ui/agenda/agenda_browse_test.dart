@@ -5,6 +5,7 @@ import 'package:che_gatto_guardi/ui/agenda/agenda_screen.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/core/app_theme.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
+import 'package:che_gatto_guardi/ui/core/layout.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -469,7 +470,11 @@ void main() {
 
         _expectInside(tester, find.text('23'), _cell(23));
         _expectInside(tester, _dots(23), _cell(23));
-        _expectOneLine(tester, 'mer');
+        _expectOneLine(tester, 'dom');
+        expect(
+          tester.getRect(find.text('dom')).width,
+          lessThanOrEqualTo((size.width - pagePadding * 2) / daysPerWeek),
+        );
         _expectOneLine(tester, 'dicembre 2026');
         await tester.ensureVisible(find.text('Non presentato'));
         _expectOneLine(tester, 'Non presentato');
