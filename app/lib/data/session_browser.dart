@@ -18,5 +18,12 @@ abstract interface class SessionBrowser {
   /// Puts [fragment] in the address of a page that has none.
   void restoreFragment(String fragment);
 
+  /// Writes [fragment] under [key] whenever the page is hidden or left, for a
+  /// load that goes to the login without the app noticing.
+  void keepFragment(String key);
+
+  /// Completes at once unless the page is hidden.
+  Future<void> whenVisible();
+
   void reload();
 }

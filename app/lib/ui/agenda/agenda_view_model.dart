@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
+import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
 import '../core/calendar.dart';
 import '../core/load_status.dart';
@@ -12,6 +13,8 @@ import '../core/safe_change_notifier.dart';
 enum AgendaMode { day, week, month, list }
 
 enum AgendaStatusFilter { all, scheduled, done, cancelled, noShow }
+
+const _editsName = 'agenda';
 
 class AgendaDay {
   const AgendaDay(this.day, this.appointments);
@@ -26,10 +29,18 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     this._services,
     this._users, {
     DateTime Function() now = DateTime.now,
+    this._edits,
   }) : _now = now,
+       _today = dayStart(now()),
        _date = dayStart(now()),
        _loadedOn = dayStart(now()),
-       _loadedFrom = dayStart(now());
+       _loadedFrom = dayStart(now()) {
+    _restore(_edits?.take(_editsName));
+    _edits?.register(_editsName, _view);
+  }
+
+  final SessionEdits? _edits;
+  final DateTime _today;
 
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
@@ -146,6 +157,65 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
       }
     }
     return days;
+  }
+
+  /// The view to come back to after a login, null for the initial one.
+  Map<String, Object?>? _view() {
+    if (_mode == AgendaMode.day &&
+        _statusFilter == AgendaStatusFilter.all &&
+        _date == _today &&
+        _listFrom == null &&
+        _listTo == null &&
+        _userId == null) {
+      return null;
+    }
+    return {
+      'mode': _mode.name,
+      'status': _statusFilter.name,
+      'date': _date.toIso8601String(),
+      'listFrom': _listFrom?.toIso8601String(),
+      'listTo': _listTo?.toIso8601String(),
+      'userId': _userId,
+      'pending': _showingPending,
+    };
+  }
+
+  void _restore(Map<String, Object?>? view) {
+    if (view case {
+      'mode': final String modeName,
+      'status': final String statusName,
+      'date': final String dateText,
+      'listFrom': final String? fromText,
+      'listTo': final String? toText,
+      'userId': final String? userId,
+      'pending': final bool pending,
+    }) {
+      final mode = AgendaMode.values.asNameMap()[modeName];
+      final statusFilter = AgendaStatusFilter.values.asNameMap()[statusName];
+      final date = DateTime.tryParse(dateText);
+      final from = DateTime.tryParse(fromText ?? '');
+      final to = DateTime.tryParse(toText ?? '');
+      if (mode == null ||
+          statusFilter == null ||
+          date == null ||
+          (fromText != null && from == null) ||
+          (toText != null && to == null)) {
+        return;
+      }
+      _mode = mode;
+      _statusFilter = statusFilter;
+      _date = date;
+      _listFrom = from;
+      _listTo = to;
+      _userId = userId;
+      _showingPending = pending;
+    }
+  }
+
+  @override
+  void dispose() {
+    _edits?.unregister(_editsName, _view);
+    super.dispose();
   }
 
   Future<void> load() async {

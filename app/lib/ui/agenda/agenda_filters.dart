@@ -22,7 +22,10 @@ class AssigneeField extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return DropdownButtonFormField<String?>(
       key: ValueKey(viewModel.userId),
-      initialValue: viewModel.userId,
+      // A restored user is not among the items until the users are loaded.
+      initialValue: viewModel.users.any((user) => user.id == viewModel.userId)
+          ? viewModel.userId
+          : null,
       isExpanded: true,
       decoration: InputDecoration(labelText: l10n.agendaAssignee),
       items: [

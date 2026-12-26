@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:cgg_api/generated/exports.dart';
 import 'package:dio/dio.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,8 +31,6 @@ import 'ui/shell/shell_view_model.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   sessionEnd.restoreLocation();
-  // Every pushed screen has its own path, so a reload can return to it.
-  GoRouter.optionURLReflectsImperativeAPIs = true;
   GoogleFonts.config.allowRuntimeFetching = false;
   // Without a time limit, which a photo upload could exceed.
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl))
@@ -60,6 +57,7 @@ Future<void> main() async {
   );
   final shellViewModel = ShellViewModel(users, settings);
   final repositories = Repositories(
+    edits: sessionEnd.edits,
     customers: ApiCustomerRepository(CustomersClient(dio)),
     addresses: ApiAddressRepository(AddressesClient(dio)),
     dogs: ApiDogRepository(DogsClient(dio), Uri.base.resolve(apiBaseUrl)),

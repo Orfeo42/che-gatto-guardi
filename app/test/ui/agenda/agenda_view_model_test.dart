@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/ui/agenda/agenda_view_model.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 import '../../fake_user_repository.dart';
 
 final _wednesday = DateTime(2026, 12, 23);
@@ -887,5 +889,61 @@ void main() {
 
     expect(viewModel.serviceName('missing'), 'missing');
     expect(viewModel.userName('missing'), 'missing');
+  });
+
+  test('the appointments to mark come back after a login', () async {
+    final edits = SessionEdits(FakeSessionBrowser());
+    AgendaViewModel open() => AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: edits,
+    );
+    final before = open();
+    await before.setMode(AgendaMode.list);
+    await before.showPending();
+    edits.save();
+    before.dispose();
+
+    final after = open();
+
+    expect(after.mode, AgendaMode.list);
+    expect(after.showingPending, isTrue);
+    after.dispose();
+  });
+
+  test('the view comes back after a login', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    AgendaViewModel open() => AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: edits,
+    );
+    final before = open();
+    edits.save();
+    expect(browser.storage, isEmpty);
+    await before.setMode(AgendaMode.list);
+    await before.setStatusFilter(AgendaStatusFilter.done);
+    await before.setListFrom(_rangeFrom);
+    await before.setListTo(_previousMonday);
+    await before.setUser(fakeUserId);
+    await before.next();
+    edits.save();
+    before.dispose();
+
+    final after = open();
+
+    expect(after.mode, AgendaMode.list);
+    expect(after.statusFilter, AgendaStatusFilter.done);
+    expect(after.date, _thursday);
+    expect(after.listFrom, _rangeFrom);
+    expect(after.listTo, _previousMonday);
+    expect(after.userId, fakeUserId);
+    expect(browser.storage, isEmpty);
+    after.dispose();
   });
 }

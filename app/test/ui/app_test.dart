@@ -1,10 +1,13 @@
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../fake_push.dart';
 import '../fake_repositories.dart';
+import '../fake_session_browser.dart';
 import '../fake_settings_repository.dart';
 import '../fake_user_repository.dart';
 
@@ -21,6 +24,7 @@ Future<FakeUserRepository> pumpApp(
   Locale locale = englishLocale,
   bool failing = false,
   bool settingsFailing = false,
+  FakeRepositories? repositories,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = pixelRatio;
@@ -39,7 +43,7 @@ Future<FakeUserRepository> pumpApp(
       shellViewModel: viewModel,
       notificationsViewModel: push.viewModel,
       notifications: push.notifications,
-      repositories: FakeRepositories().repositories,
+      repositories: (repositories ?? FakeRepositories()).repositories,
     ),
   );
   await tester.pumpAndSettle();
@@ -84,6 +88,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Search customers'), findsOneWidget);
+  });
+
+  testWidgets('the address shows a pushed screen', (tester) async {
+    final repositories = FakeRepositories();
+    repositories.customers.customers = [customerOne];
+    await pumpApp(tester, repositories: repositories);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Customers'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(customerOne.name));
+    await tester.pumpAndSettle();
+
+    final router = GoRouter.of(tester.element(find.byType(NavigationBar)));
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      '/customers/${customerOne.id}',
+    );
+  });
+
+  testWidgets('a restored assignee shows once the users are loaded', (
+    tester,
+  ) async {
+    final browser = FakeSessionBrowser();
+    final repositories = FakeRepositories()..edits = SessionEdits(browser);
+    Map<String, Object?> view() => {
+      'mode': 'day',
+      'status': 'all',
+      'date': DateTime(2026, 12, 23).toIso8601String(),
+      'listFrom': null,
+      'listTo': null,
+      'userId': otherUser.id,
+      'pending': false,
+    };
+    repositories.edits.register('agenda', view);
+    repositories.edits.save();
+
+    await pumpApp(tester, repositories: repositories);
+
+    expect(find.text(otherUser.name), findsOneWidget);
   });
 
   testWidgets('narrow width shows the navigation bar', (tester) async {

@@ -12,6 +12,7 @@ import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
 import 'package:che_gatto_guardi/data/service_repository.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 
 import 'fake_push.dart';
 import 'fake_settings_repository.dart';
@@ -949,6 +950,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 }
 
 class FakeRepositories {
+  SessionEdits edits = SessionEdits(null);
   final customers = FakeCustomerRepository();
   final addresses = FakeAddressRepository();
   final dogs = FakeDogRepository();
@@ -961,6 +963,7 @@ class FakeRepositories {
   late final push = FakePush(settings: settings);
 
   Repositories get repositories => Repositories(
+    edits: edits,
     customers: customers,
     addresses: addresses,
     dogs: dogs,

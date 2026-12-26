@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
+import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/calendar.dart';
@@ -37,6 +38,7 @@ class AgendaScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.changes,
+    required this.edits,
     required this.pageObserver,
     this.now = DateTime.now,
   });
@@ -48,6 +50,7 @@ class AgendaScreen extends StatefulWidget {
 
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
+  final SessionEdits edits;
   final PageObserver pageObserver;
 
   @override
@@ -60,6 +63,7 @@ class _AgendaScreenState extends State<AgendaScreen>
     widget.appointments,
     widget.services,
     widget.users,
+    edits: widget.edits,
     now: widget.now,
   );
   late final StreamSubscription<String> _changes;

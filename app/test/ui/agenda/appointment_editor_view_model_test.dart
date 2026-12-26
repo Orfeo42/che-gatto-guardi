@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/ui/agenda/appointment_editor_view_model.dart';
 import 'package:che_gatto_guardi/ui/agenda/dog_picker_view_model.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
@@ -10,6 +11,7 @@ import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 import '../../fake_settings_repository.dart';
 import '../../fake_user_repository.dart';
 
@@ -123,6 +125,116 @@ void main() {
     viewModel.addDogs([_pickedOne]);
     return viewModel;
   }
+
+  group('across a login', () {
+    late FakeSessionBrowser browser;
+    late SessionEdits edits;
+
+    setUp(() {
+      browser = FakeSessionBrowser();
+      edits = SessionEdits(browser);
+    });
+
+    Future<AppointmentEditorViewModel> open([String? id]) async {
+      final viewModel = AppointmentEditorViewModel(
+        id,
+        appointments,
+        services,
+        users,
+        addresses,
+        currency: testCurrency,
+        locale: 'en',
+        today: _day,
+        edits: edits,
+      );
+      await viewModel.load();
+      return viewModel;
+    }
+
+    test('everything entered in a new appointment comes back', () async {
+      final before = await open();
+      before
+        ..setDate(_afterSpringForward)
+        ..setEndDate(_afterSpringForward)
+        ..setStart(_startTime)
+        ..setEnd(_endTime)
+        ..setService(serviceId)
+        ..setUser(otherUser.id);
+      before.addDogs([_pickedOne, _pickedSecond]);
+      before
+        ..moveDog(1, 0)
+        ..setNewAddress(0, _newAddress)
+        ..selectAddress(1, otherAddress.id)
+        ..setPriceOverrideText(1, _priceText)
+        ..setDiscountText(1, _discountText);
+      edits.save();
+      final input = before.buildInput();
+      before.dispose();
+
+      final after = await open();
+
+      expect(after.buildInput(), input);
+      expect(browser.storage, isEmpty);
+      // Still unsaved, so a second end of the session stores them again.
+      edits.save();
+      expect(browser.storage, hasLength(1));
+      after.dispose();
+    });
+
+    test('an unchanged or saved appointment stores nothing', () async {
+      final viewModel = await open();
+      edits.save();
+      expect(browser.storage, isEmpty);
+
+      viewModel
+        ..setStart(_startTime)
+        ..setEnd(_endTime)
+        ..setService(serviceId);
+      viewModel.addDogs([_pickedOne]);
+      expect(await viewModel.submit(), isTrue);
+      edits.save();
+
+      expect(browser.storage, isEmpty);
+      viewModel.dispose();
+    });
+
+    test('the edits of an existing appointment come back', () async {
+      appointments.appointments = [
+        buildAppointment(startAt: _day.add(_startTime)),
+      ];
+      final id = appointments.appointments.single.id;
+      final before = await open(id);
+      edits.save();
+      expect(browser.storage, isEmpty);
+      before.setDiscountText(0, _discountText);
+      edits.save();
+      before.dispose();
+
+      final after = await open(id);
+
+      expect(after.dogs.single.discountText, _discountText);
+      after.dispose();
+    });
+
+    test('stored values of another shape are dropped', () async {
+      final before = await open();
+      before.setStart(_startTime);
+      edits.save();
+      before.dispose();
+      final key = browser.storage.keys.single;
+      browser.storage[key] = browser.storage[key]!.replaceFirst(
+        '"dogs":[]',
+        '"dogs":[{"dogId":1}]',
+      );
+
+      final after = await open();
+
+      expect(after.status, LoadStatus.loaded);
+      expect(after.start, isNull);
+      expect(browser.storage, isEmpty);
+      after.dispose();
+    });
+  });
 
   group('create', () {
     test(

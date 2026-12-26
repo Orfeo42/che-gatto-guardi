@@ -109,6 +109,7 @@ Future<FakeRepositories> _pumpAgenda(
         services: fakes.services,
         users: fakes.users,
         changes: const Stream<String>.empty(),
+        edits: fakes.edits,
         now: clock ?? () => now,
         pageObserver: PageObserver(),
       ),

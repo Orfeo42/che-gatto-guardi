@@ -54,5 +54,27 @@ class _WebSessionBrowser implements SessionBrowser {
   }
 
   @override
+  void keepFragment(String key) {
+    EventStreamProviders.pageHideEvent
+        .forTarget(window)
+        .listen((_) => write(key, fragment));
+    // A discarded tab gets no pagehide, only this before it.
+    document.onVisibilityChange.listen((_) {
+      if (_hidden) {
+        write(key, fragment);
+      }
+    });
+  }
+
+  @override
+  Future<void> whenVisible() async {
+    if (_hidden) {
+      await document.onVisibilityChange.firstWhere((_) => !_hidden);
+    }
+  }
+
+  bool get _hidden => document.visibilityState == 'hidden';
+
+  @override
   void reload() => window.location.reload();
 }

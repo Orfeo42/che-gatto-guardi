@@ -8,6 +8,7 @@ import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
+import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/amount_field.dart';
@@ -39,6 +40,7 @@ class AppointmentEditorScreen extends StatefulWidget {
     required this.addresses,
     required this.dogPicker,
     required this.currency,
+    required this.edits,
     this.initialDate,
   });
 
@@ -50,6 +52,7 @@ class AppointmentEditorScreen extends StatefulWidget {
   final AddressRepository addresses;
   final DogPickerLink dogPicker;
   final String currency;
+  final SessionEdits edits;
 
   @override
   State<AppointmentEditorScreen> createState() =>
@@ -76,6 +79,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
       widget.addresses,
       currency: widget.currency,
       locale: Localizations.localeOf(context).toString(),
+      edits: widget.edits,
       today: widget.initialDate,
     );
     widget.dogPicker.attach(_viewModel);

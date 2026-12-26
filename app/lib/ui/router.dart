@@ -32,6 +32,8 @@ GoRouter buildRouter({
   required Repositories repositories,
   required Stream<String> appointmentChanges,
 }) {
+  // Every pushed screen has its own path, so a reload can return to it.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
   final dogPicker = DogPickerLink();
   final agendaPages = PageObserver();
   GoRoute dogPickerRoute() => GoRoute(
@@ -67,6 +69,7 @@ GoRouter buildRouter({
                       services: repositories.services,
                       users: repositories.users,
                       changes: appointmentChanges,
+                      edits: repositories.edits,
                       pageObserver: agendaPages,
                     ),
                     Destination.customers => CustomerListScreen(
@@ -94,6 +97,7 @@ GoRouter buildRouter({
                           addresses: repositories.addresses,
                           dogPicker: dogPicker,
                           currency: shellViewModel.currency,
+                          edits: repositories.edits,
                         ),
                         routes: [dogPickerRoute()],
                       ),
@@ -127,6 +131,7 @@ GoRouter buildRouter({
                                 addresses: repositories.addresses,
                                 dogPicker: dogPicker,
                                 currency: shellViewModel.currency,
+                                edits: repositories.edits,
                               );
                             },
                             routes: [dogPickerRoute()],
