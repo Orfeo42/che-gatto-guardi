@@ -2,6 +2,7 @@ package invoices_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -233,10 +234,28 @@ func (e env) insert(t *testing.T, input appointment) uuid.UUID {
 	return id
 }
 
+func (e env) shownTotal(t *testing.T, customerID uuid.UUID, appointmentIDs []uuid.UUID) api.Money {
+	t.Helper()
+	var total int64
+	for _, item := range e.billableAppointments(t, customerID) {
+		if slices.Contains(appointmentIDs, item.AppointmentId) {
+			total += item.Amount.AmountMinor
+		}
+	}
+
+	return eur(total)
+}
+
 func (e env) generate(t *testing.T, customerID uuid.UUID, appointmentIDs ...uuid.UUID) (api.Invoice, error) {
 	t.Helper()
+
+	return e.generateExpecting(t, customerID, e.shownTotal(t, customerID, appointmentIDs), appointmentIDs...)
+}
+
+func (e env) generateExpecting(t *testing.T, customerID uuid.UUID, expected api.Money, appointmentIDs ...uuid.UUID) (api.Invoice, error) {
+	t.Helper()
 	response, err := e.handlers.GenerateInvoice(context.WithoutCancel(t.Context()), api.GenerateInvoiceRequestObject{
-		Body: &api.InvoiceGenerateInput{CustomerId: customerID, AppointmentIds: appointmentIDs},
+		Body: &api.InvoiceGenerateInput{CustomerId: customerID, AppointmentIds: appointmentIDs, ExpectedTotal: expected},
 	})
 	if err != nil {
 		return api.Invoice{}, err

@@ -417,6 +417,15 @@ func TestPreviewMatchesSavedAndInvoiced(t *testing.T) {
 	})
 }
 
+func previewedTotal(t *testing.T, previewed []api.AppointmentPreviewDog) api.Money {
+	t.Helper()
+	require.Len(t, previewed, 1)
+	require.NotNil(t, previewed[0].Billing)
+	require.NotNil(t, previewed[0].Billing.Total)
+
+	return *previewed[0].Billing.Total
+}
+
 func (e env) requirePreviewMatches(t *testing.T, handlers *invoices.Handlers, serviceID uuid.UUID, fixture customerFixture, duration time.Duration) {
 	t.Helper()
 	discount := eur(rowDiscount)
@@ -437,7 +446,7 @@ func (e env) requirePreviewMatches(t *testing.T, handlers *invoices.Handlers, se
 		e.exec(t, "DELETE FROM invoices WHERE customer_id = @customer_id", pgx.NamedArgs{"customer_id": fixture.customerID})
 	})
 	resp, err := handlers.GenerateInvoice(t.Context(), api.GenerateInvoiceRequestObject{
-		Body: &api.InvoiceGenerateInput{CustomerId: fixture.customerID, AppointmentIds: []uuid.UUID{created.Id}},
+		Body: &api.InvoiceGenerateInput{CustomerId: fixture.customerID, AppointmentIds: []uuid.UUID{created.Id}, ExpectedTotal: previewedTotal(t, previewed)},
 	})
 	require.NoError(t, err)
 	invoice, ok := resp.(api.GenerateInvoice201JSONResponse)

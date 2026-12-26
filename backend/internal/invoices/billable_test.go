@@ -198,7 +198,7 @@ func TestGenerateSelection(t *testing.T) {
 	})
 
 	t.Run("an unknown customer is 404", func(t *testing.T) {
-		_, err := e.generate(t, uuid.New(), uuid.New())
+		_, err := e.generateExpecting(t, uuid.New(), eur(zeroAmount), uuid.New())
 
 		require.ErrorIs(t, err, apperr.ErrNotFound)
 		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
@@ -291,6 +291,111 @@ func TestGenerateSelection(t *testing.T) {
 		requireNotBillable(t, refused[0])
 		assert.Equal(t, 1, e.countInvoices(t, b.customer.customerID))
 		assert.Len(t, e.billableAppointments(t, b.customer.customerID), 1)
+	})
+}
+
+func requireTotalChanged(t *testing.T, err error) {
+	t.Helper()
+	require.ErrorIs(t, err, apperr.ErrConflict)
+	require.Equal(t, apperr.ReasonInvoiceTotalChanged, apperr.ReasonOf(err))
+}
+
+func (b billingCase) reprice(t *testing.T, appointmentID uuid.UUID, start, end string, amount int64) {
+	t.Helper()
+	handlers := appointments.NewHandlers(b.env.pool, calendar.Noop{}, currencyEUR, b.env.location)
+	_, err := handlers.ReopenAppointment(t.Context(), api.ReopenAppointmentRequestObject{AppointmentId: appointmentID})
+	require.NoError(t, err)
+	price := eur(amount)
+	_, err = handlers.UpdateAppointment(t.Context(), api.UpdateAppointmentRequestObject{AppointmentId: appointmentID, Body: &api.AppointmentInput{
+		StartAt: b.env.at(t, start), EndAt: b.env.at(t, end), ServiceId: b.service, UserId: b.env.userID,
+		Dogs: []api.AppointmentDogInput{{DogId: b.customer.dogID, StopOrder: 1, PriceOverride: &price}},
+	}})
+	require.NoError(t, err)
+	b.env.exec(t, "UPDATE appointments SET status = 'done', done_at = now(), done_by = @user_id WHERE id = @id",
+		pgx.NamedArgs{"id": appointmentID, "user_id": b.env.userID})
+}
+
+func TestGenerateExpectedTotal(t *testing.T) {
+	e := newEnv(t)
+
+	t.Run("a price changed after the read creates nothing", func(t *testing.T) {
+		b := e.newBilling(t)
+		id := b.done(t, januaryStart, januaryEnd)
+		shown := e.shownTotal(t, b.customer.customerID, []uuid.UUID{id})
+		require.Equal(t, eur(perUnitPrice), shown)
+		b.reprice(t, id, januaryStart, januaryEnd, 2*perUnitPrice)
+
+		_, err := e.generateExpecting(t, b.customer.customerID, shown, id)
+
+		requireTotalChanged(t, err)
+		assert.Equal(t, 0, e.countInvoices(t, b.customer.customerID))
+		invoice, err := e.generateExpecting(t, b.customer.customerID, eur(2*perUnitPrice), id)
+		require.NoError(t, err)
+		assert.Equal(t, eur(2*perUnitPrice), invoice.Total)
+	})
+
+	t.Run("a dog billed in the meantime creates nothing", func(t *testing.T) {
+		b := e.newBilling(t)
+		sibling := e.newDog(t, b.customer.customerID, b.customer.addressID)
+		e.setPrice(t, sibling, b.service, amountPrice, currencyEUR, longAgo)
+		shared := e.insert(t, e.newAppointment(b.service, morningTenth, marchEnd, line(b.customer), line(sibling)))
+		shown := e.shownTotal(t, b.customer.customerID, []uuid.UUID{shared})
+		require.Equal(t, eur(perUnitPrice+amountPrice), shown)
+		draft := e.mustGenerate(t, b.customer.customerID)
+		index := slices.IndexFunc(draft.Rows, func(row api.InvoiceRow) bool { return row.DogId == sibling.dogID })
+		_, err := e.deleteRow(t, draft.Id, draft.Rows[index].Id)
+		require.NoError(t, err)
+
+		_, err = e.generateExpecting(t, b.customer.customerID, shown, shared)
+
+		requireTotalChanged(t, err)
+		assert.Equal(t, 1, e.countInvoices(t, b.customer.customerID))
+		assert.Equal(t, eur(amountPrice), e.shownTotal(t, b.customer.customerID, []uuid.UUID{shared}))
+	})
+
+	t.Run("one minor unit of difference creates nothing", func(t *testing.T) {
+		b := e.newBilling(t)
+		id := b.done(t, januaryStart, januaryEnd)
+
+		_, err := e.generateExpecting(t, b.customer.customerID, eur(perUnitPrice-1), id)
+
+		requireTotalChanged(t, err)
+		assert.Equal(t, 0, e.countInvoices(t, b.customer.customerID))
+	})
+
+	t.Run("an expected total in another currency is 422", func(t *testing.T) {
+		b := e.newBilling(t)
+		id := b.done(t, januaryStart, januaryEnd)
+
+		_, err := e.generateExpecting(t, b.customer.customerID, api.Money{AmountMinor: perUnitPrice, Currency: currencyUSD}, id)
+
+		require.ErrorIs(t, err, apperr.ErrInvalid)
+		require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
+		assert.Equal(t, 0, e.countInvoices(t, b.customer.customerID))
+	})
+
+	t.Run("the other checks come before the total", func(t *testing.T) {
+		b := e.newBilling(t)
+		excessive := line(b.customer)
+		excessive.discount = perUnitPrice + 1
+		discounted := e.insert(t, e.newAppointment(b.service, januaryStart, januaryEnd, excessive))
+		override := perUnitPrice
+		foreign := line(b.customer)
+		foreign.override = &override
+		foreign.currency = currencyUSD
+		inDollars := e.insert(t, e.newAppointment(b.service, morningTenth, marchEnd, foreign))
+		wrong := eur(tinyPrice)
+
+		_, unbillable := e.generateExpecting(t, b.customer.customerID, wrong, discounted, uuid.New())
+		_, mismatched := e.generateExpecting(t, b.customer.customerID, wrong, discounted, inDollars)
+		_, expectedInDollars := e.generateExpecting(t, b.customer.customerID, api.Money{Currency: currencyUSD}, discounted)
+		_, exceeding := e.generateExpecting(t, b.customer.customerID, wrong, discounted)
+
+		requireNotBillable(t, unbillable)
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(mismatched))
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(expectedInDollars))
+		assert.Equal(t, apperr.ReasonDiscountExceedsAmount, apperr.ReasonOf(exceeding))
+		assert.Equal(t, 0, e.countInvoices(t, b.customer.customerID))
 	})
 }
 

@@ -99,9 +99,15 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 	if err != nil {
 		return nil, err
 	}
+	if err = h.requireInvoiceCurrency(billable, body.ExpectedTotal); err != nil {
+		return nil, err
+	}
 	rows, subtotal, err := h.toInvoiceRows(billable)
 	if err != nil {
 		return nil, err
+	}
+	if subtotal != body.ExpectedTotal.AmountMinor {
+		return nil, fmt.Errorf("the total differs from the expected one: %w", apperr.With(apperr.ReasonInvoiceTotalChanged, apperr.ErrConflict))
 	}
 
 	invoice, err := queries.CreateInvoice(ctx, db.CreateInvoiceParams{
@@ -157,13 +163,19 @@ func (h *Handlers) lockSelectedRows(ctx context.Context, queries *db.Queries, cu
 	return rows, nil
 }
 
+func (h *Handlers) requireInvoiceCurrency(billable []billableRow, expected api.Money) error {
+	foreignRow := slices.ContainsFunc(billable, func(row billableRow) bool { return row.Currency != h.currency })
+	if foreignRow || expected.Currency != h.currency {
+		return fmt.Errorf("a currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+	}
+
+	return nil
+}
+
 func (h *Handlers) toInvoiceRows(billable []billableRow) ([]db.CreateInvoiceRowParams, int64, error) {
 	rows := make([]db.CreateInvoiceRowParams, 0, len(billable))
 	var subtotal int64
 	for _, item := range billable {
-		if item.Currency != h.currency {
-			return nil, 0, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
-		}
 		if item.amount < 0 {
 			return nil, 0, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
 		}

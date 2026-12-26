@@ -15,6 +15,7 @@ const (
 	ReasonInvoiceNotDraft               Reason = "invoice_not_draft"
 	ReasonInvoiceNotSent                Reason = "invoice_not_sent"
 	ReasonLastInvoiceRow                Reason = "last_invoice_row"
+	ReasonInvoiceTotalChanged           Reason = "invoice_total_changed"
 	ReasonAppointmentNotScheduled       Reason = "appointment_not_scheduled"
 	ReasonAppointmentNotStarted         Reason = "appointment_not_started"
 	ReasonAppointmentAlreadyScheduled   Reason = "appointment_already_scheduled"

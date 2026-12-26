@@ -176,9 +176,11 @@ func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params, periodTo time.T
 
 	lastDay := db.LocalDate(periodTo, p.Location).Time
 	for _, customer := range customers.Items {
+		ids, total := billableUpTo(t, handlers, customer.CustomerId, lastDay)
 		response, generateErr := handlers.GenerateInvoice(ctx, api.GenerateInvoiceRequestObject{Body: &api.GenerateInvoiceJSONRequestBody{
 			CustomerId:     customer.CustomerId,
-			AppointmentIds: billableUpTo(t, handlers, customer.CustomerId, lastDay),
+			AppointmentIds: ids,
+			ExpectedTotal:  api.Money{AmountMinor: total, Currency: p.Currency},
 		}})
 		require.NoError(t, generateErr)
 		require.IsType(t, api.GenerateInvoice201JSONResponse{}, response)
@@ -190,7 +192,7 @@ func billedRows(t *testing.T, pool *pgxpool.Pool, p seed.Params, periodTo time.T
 	return rows
 }
 
-func billableUpTo(t *testing.T, handlers *invoices.Handlers, customerID uuid.UUID, lastDay time.Time) []uuid.UUID {
+func billableUpTo(t *testing.T, handlers *invoices.Handlers, customerID uuid.UUID, lastDay time.Time) ([]uuid.UUID, int64) {
 	t.Helper()
 	response, err := handlers.ListBillableAppointments(context.Background(), api.ListBillableAppointmentsRequestObject{CustomerId: customerID})
 	require.NoError(t, err)
@@ -198,13 +200,15 @@ func billableUpTo(t *testing.T, handlers *invoices.Handlers, customerID uuid.UUI
 	require.True(t, ok)
 
 	ids := make([]uuid.UUID, 0, len(billable.Items))
+	var total int64
 	for _, item := range billable.Items {
 		if !item.ServiceDate.After(lastDay) {
 			ids = append(ids, item.AppointmentId)
+			total += item.Amount.AmountMinor
 		}
 	}
 
-	return ids
+	return ids, total
 }
 
 func waitForLockWaiters(t *testing.T, pool *pgxpool.Pool, query string, want int) {
