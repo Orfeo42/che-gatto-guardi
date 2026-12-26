@@ -15,19 +15,23 @@ class NewInvoiceViewModel extends ChangeNotifier with SafeChangeNotifier {
   ApiFailure _failure = ApiFailure.server;
   ApiFailure? _reloadFailure;
   List<BillableCustomer> _customers = const [];
+  Future<void>? _reload;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
   ApiFailure? get reloadFailure => _reloadFailure;
   List<BillableCustomer> get customers => _customers;
 
-  Future<void> load() async {
+  Future<void> load() {
     _status = LoadStatus.loading;
     notifyListeners();
-    await refresh();
+    return refresh();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh() =>
+      _reload ??= _refreshOnce().whenComplete(() => _reload = null);
+
+  Future<void> _refreshOnce() async {
     _reloadFailure = null;
     try {
       _customers = await _invoices.billableCustomers();

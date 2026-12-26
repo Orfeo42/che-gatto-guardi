@@ -16,6 +16,8 @@ const _phoneSize = Size(390, 844);
 const _desktopSize = Size(1280, 900);
 const _pixelRatio = 1.0;
 const _secondId = 'appointment-2';
+const _newAmountMinor = 4000;
+const _otherCurrency = 'CHF';
 const _hugeAmountMinor = 99999999999;
 const _longName =
     'Maria Antonietta Vittoria Alessandra della Rovere Montefeltro Sforza';
@@ -54,6 +56,10 @@ class _Texts {
     required this.rows,
     required this.deleteDraft,
     required this.delete,
+    required this.mixedCurrencies,
+    required this.unconfirmed,
+    required this.totalChanged,
+    required this.agenda,
   });
 
   final String locale;
@@ -77,6 +83,10 @@ class _Texts {
   final String rows;
   final String deleteDraft;
   final String delete;
+  final String mixedCurrencies;
+  final String unconfirmed;
+  final String totalChanged;
+  final String agenda;
 }
 
 const _english = _Texts(
@@ -95,14 +105,22 @@ const _english = _Texts(
   noneSelected: '0 of 2 selected',
   createDraft: 'Create draft',
   notBillable:
-      'A selected appointment cannot be billed anymore: no draft was created. '
-      'Check the updated list',
+      'A selected appointment cannot be billed anymore. Check the updated list '
+      'and the invoices',
   network: 'Unable to reach the server',
   retry: 'Retry',
   back: 'Back',
   rows: 'Rows',
   deleteDraft: 'Delete draft',
   delete: 'Delete',
+  mixedCurrencies: 'The currency does not match the required one',
+  unconfirmed:
+      'The server did not answer: the draft may have been created. Check the '
+      'invoices too before trying again',
+  totalChanged:
+      'The amounts have changed: check the total again before creating the '
+      'draft',
+  agenda: 'Agenda',
 );
 
 const _italian = _Texts(
@@ -121,14 +139,22 @@ const _italian = _Texts(
   noneSelected: '0 di 2 selezionati',
   createDraft: 'Crea bozza',
   notBillable:
-      'Un appuntamento selezionato non è più fatturabile: nessuna bozza creata.'
-      " Controlla l'elenco aggiornato",
+      'Un appuntamento selezionato non è più fatturabile. Controlla '
+      "l'elenco aggiornato e le fatture",
   network: 'Impossibile raggiungere il server',
   retry: 'Riprova',
   back: 'Indietro',
   rows: 'Righe',
   deleteDraft: 'Elimina bozza',
   delete: 'Elimina',
+  mixedCurrencies: 'La valuta non corrisponde a quella richiesta',
+  unconfirmed:
+      'Il server non ha risposto: la bozza potrebbe essere stata creata. '
+      'Controlla anche tra le fatture prima di riprovare',
+  totalChanged:
+      'Gli importi sono cambiati: ricontrolla il totale prima di creare la '
+      'bozza',
+  agenda: 'Agenda',
 );
 
 class _Variant {
@@ -195,18 +221,16 @@ Future<FakeRepositories> _pumpApp(
   if (route != null) {
     return fakes;
   }
-  final navigation = find.byWidgetPredicate(
-    (widget) => widget is NavigationBar || widget is NavigationRail,
-  );
-  await _tap(
-    tester,
-    find.descendant(
-      of: navigation,
-      matching: find.text(variant.texts.invoices),
-    ),
-  );
+  await _tap(tester, _destination(variant.texts.invoices));
   return fakes;
 }
+
+Finder _destination(String label) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is NavigationBar || widget is NavigationRail,
+  ),
+  matching: find.text(label),
+);
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
@@ -411,7 +435,7 @@ void main() {
 
         await tester.tap(find.byTooltip(texts.back));
         await tester.binding.handlePopRoute();
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
 
         expect(find.text(texts.bothSelected), findsOneWidget);
 
@@ -439,6 +463,203 @@ void main() {
         await _tap(tester, find.byTooltip(texts.back));
         expect(find.byType(FloatingActionButton), findsOneWidget);
       });
+
+      testWidgets('the shown total is sent', (tester) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        await _tap(tester, find.textContaining('Walk'));
+
+        await _tap(tester, _createButton(texts));
+
+        expect(
+          fakes.invoices.generated.single.expectedTotal,
+          invoiceMoney(secondRowAmountMinor),
+        );
+      });
+
+      testWidgets('changed amounts are explained and reloaded', (tester) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        await _tap(tester, find.textContaining('Walk'));
+        fakes.invoices.writeFailure = ApiFailure.conflict;
+        fakes.invoices.failureCode = ProblemCode.invoiceTotalChanged;
+        fakes.invoices.appointmentsToBill = [
+          _november,
+          buildBillableAppointment(
+            id: _secondId,
+            serviceDate: '${_today.year}-12-05',
+            serviceName: 'Boarding',
+            amountMinor: _newAmountMinor,
+          ),
+        ];
+
+        await _tap(tester, _createButton(texts));
+
+        expect(find.text(texts.totalChanged), findsOneWidget);
+        expect(find.text(texts.oneSelected), findsOneWidget);
+        expect(find.text(_money(texts, _newAmountMinor)), findsNWidgets(2));
+
+        await _tap(tester, find.textContaining('Walk'));
+
+        expect(find.text(texts.totalChanged), findsNothing);
+      });
+
+      testWidgets('mixed currencies cannot be billed together', (tester) async {
+        await _pumpApp(
+          tester,
+          variant,
+          appointments: [
+            _november,
+            buildBillableAppointment(id: _secondId, currency: _otherCurrency),
+          ],
+        );
+
+        await _openCustomer(tester);
+
+        expect(find.text(texts.mixedCurrencies), findsOneWidget);
+        expect(_canCreate(tester, texts), isFalse);
+      });
+
+      testWidgets('a lost answer sends to the invoices and reloads', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        fakes.invoices.writeFailure = ApiFailure.network;
+        fakes.invoices.appointmentsToBill = [];
+
+        await _tap(tester, _createButton(texts));
+
+        expect(find.text(texts.unconfirmed), findsOneWidget);
+        expect(find.text(texts.customerNothingToBill), findsOneWidget);
+        expect(_createButton(texts), findsNothing);
+      });
+
+      testWidgets('coming back to the tab reloads the work once', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        await _tap(tester, find.textContaining('Walk'));
+        await _tap(tester, _destination(texts.agenda));
+        fakes.invoices.appointmentsToBill = [_december];
+
+        await tester.tap(_destination(texts.invoices));
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await tester.pumpAndSettle();
+
+        expect(fakes.invoices.billableRequests, hasLength(2));
+        expect(find.textContaining('Walk'), findsNothing);
+        expect(find.textContaining('Boarding'), findsOneWidget);
+      });
+
+      testWidgets('coming back to the tab keeps what was left out', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        await _tap(tester, find.textContaining('Walk'));
+
+        await _tap(tester, _destination(texts.agenda));
+        await _tap(tester, _destination(texts.invoices));
+
+        expect(find.text(texts.oneSelected), findsOneWidget);
+      });
+
+      testWidgets('coming back to the tab reloads the customers once', (
+        tester,
+      ) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomers(tester);
+        final requests = fakes.invoices.customerRequests;
+        await _tap(tester, _destination(texts.agenda));
+        fakes.invoices.customersToBill = [];
+
+        await _tap(tester, _destination(texts.invoices));
+
+        expect(fakes.invoices.customerRequests, requests + 1);
+        expect(find.text(texts.nothingToBill), findsOneWidget);
+      });
+
+      testWidgets('going back reloads the customers once', (tester) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        final requests = fakes.invoices.customerRequests;
+        fakes.invoices.customersToBill = [];
+
+        await _tap(tester, find.byTooltip(texts.back));
+
+        expect(fakes.invoices.customerRequests, requests + 1);
+        expect(find.text(texts.nothingToBill), findsOneWidget);
+      });
+
+      testWidgets('a failed reload of the customers is shown', (tester) async {
+        final fakes = await _pumpApp(tester, variant);
+        await _openCustomer(tester);
+        fakes.invoices.failure = ApiFailure.network;
+
+        await _tap(tester, find.byTooltip(texts.back));
+
+        expect(find.text(texts.network), findsOneWidget);
+        expect(find.text(_customer.customerName), findsOneWidget);
+      });
+
+      testWidgets('work of another year shows the year', (tester) async {
+        final year = _today.year - 1;
+        await _pumpApp(
+          tester,
+          variant,
+          customers: [
+            buildBillableCustomer(
+              firstServiceDate: '$year-11-12',
+              lastServiceDate: '$year-12-05',
+            ),
+          ],
+          appointments: [buildBillableAppointment(serviceDate: '$year-12-05')],
+        );
+        await _openCustomers(tester);
+        expect(find.textContaining('$year'), findsOneWidget);
+
+        await _tap(tester, find.text(_customer.customerName));
+
+        expect(find.text('${texts.secondMonth} $year'), findsOneWidget);
+        expect(
+          find.textContaining('$year · Walk', findRichText: true),
+          findsOneWidget,
+        );
+      });
+
+      for (final reloaded in [false, true]) {
+        testWidgets('a draft saved on another tab does not move the user, '
+            'opened from the route $reloaded', (tester) async {
+          final fakes = await _pumpApp(
+            tester,
+            variant,
+            route: reloaded ? billableCustomerPath(customerId) : null,
+          );
+          if (!reloaded) {
+            await _openCustomer(tester);
+          }
+          fakes.invoices.generateGate = Completer<void>();
+          await tester.tap(_createButton(texts));
+          await tester.pump();
+          await _tap(tester, _destination(texts.agenda));
+
+          fakes.invoices.generateGate!.complete();
+          await tester.pumpAndSettle();
+
+          expect(find.byType(FloatingActionButton), findsOneWidget);
+          expect(find.text(texts.rows), findsNothing);
+          expect(find.text(texts.billableCustomers), findsNothing);
+
+          await _tap(tester, _destination(texts.invoices));
+
+          expect(find.text(customerOne.name), findsOneWidget);
+          expect(find.text(texts.billableCustomers), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+      }
 
       testWidgets('a double tap creates one draft', (tester) async {
         final fakes = await _pumpApp(tester, variant);
@@ -511,7 +732,7 @@ void main() {
         fakes.invoices.writeFailure = ApiFailure.network;
 
         await _tap(tester, _createButton(texts));
-        expect(find.text(texts.network), findsOneWidget);
+        expect(find.text(texts.unconfirmed), findsOneWidget);
 
         fakes.invoices.writeFailure = null;
         await _tap(tester, _createButton(texts));

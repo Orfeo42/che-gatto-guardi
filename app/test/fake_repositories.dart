@@ -749,6 +749,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
   List<BillableCustomer> customersToBill = [];
   List<BillableAppointment> appointmentsToBill = [];
   final billableRequests = <String>[];
+  int customerRequests = 0;
   Completer<void>? generateGate;
   Invoice? generateResult;
   ApiFailure? failure;
@@ -815,6 +816,7 @@ class FakeInvoiceRepository implements InvoiceRepository {
 
   @override
   Future<List<BillableCustomer>> billableCustomers() async {
+    customerRequests++;
     _check();
     return customersToBill;
   }

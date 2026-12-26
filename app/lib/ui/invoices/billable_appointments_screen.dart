@@ -4,6 +4,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -13,6 +14,7 @@ import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
+import '../core/route_visibility.dart';
 import 'billable_appointments_view_model.dart';
 import 'invoice_paths.dart';
 import 'invoice_step_page.dart';
@@ -34,8 +36,8 @@ class BillableAppointmentsScreen extends StatefulWidget {
       _BillableAppointmentsScreenState();
 }
 
-class _BillableAppointmentsScreenState
-    extends State<BillableAppointmentsScreen> {
+class _BillableAppointmentsScreenState extends State<BillableAppointmentsScreen>
+    with RouteVisibility {
   late final BillableAppointmentsViewModel _viewModel =
       BillableAppointmentsViewModel(
         widget.customerId,
@@ -55,11 +57,27 @@ class _BillableAppointmentsScreenState
     super.dispose();
   }
 
+  @override
+  void onVisibleAgain() => unawaited(_refresh());
+
+  Future<void> _refresh() async {
+    await _viewModel.refresh();
+    final failure = _viewModel.reloadFailure;
+    if (mounted && failure != null) {
+      showFailure(context, failure);
+    }
+  }
+
   Future<void> _create() async {
     final invoice = await _viewModel.create();
-    if (invoice != null && mounted) {
-      context.go(invoicePath(invoice.id));
+    if (invoice == null || !mounted) {
+      return;
     }
+    if (visible) {
+      context.go(invoicePath(invoice.id));
+      return;
+    }
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -115,7 +133,7 @@ class _BillableAppointmentsScreenState
           mainAxisSize: MainAxisSize.min,
           spacing: gap,
           children: [
-            if (error != null) _buildError(context, l10n),
+            if (error != null) _buildError(context, _errorMessage(l10n, error)),
             Text(
               l10n.invoiceCustomerNothingToBill,
               textAlign: TextAlign.center,
@@ -193,21 +211,29 @@ class _BillableAppointmentsScreenState
     );
   }
 
-  Widget _buildError(BuildContext context, AppLocalizations l10n) {
-    final error = _viewModel.error!;
+  Widget _buildError(BuildContext context, String message) {
     return Semantics(
       liveRegion: true,
       child: Text(
-        error.code?.message(l10n) ?? error.failure.message(l10n),
+        message,
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
     );
+  }
+
+  String _errorMessage(AppLocalizations l10n, ApiException error) {
+    if (error.failure == ApiFailure.network) {
+      return l10n.invoiceCreateUnconfirmed;
+    }
+    return error.code?.message(l10n) ?? error.failure.message(l10n);
   }
 
   Widget _buildFooter(BuildContext context, AppLocalizations l10n) {
     final textTheme = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).toString();
     final total = _viewModel.selectedTotal;
+    final error = _viewModel.error;
+    final mixedCurrencies = total == null && _viewModel.selectedCount > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -221,7 +247,13 @@ class _BillableAppointmentsScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: gap,
             children: [
-              if (_viewModel.error != null) _buildError(context, l10n),
+              if (error != null)
+                _buildError(context, _errorMessage(l10n, error)),
+              if (mixedCurrencies)
+                _buildError(
+                  context,
+                  ProblemCode.currencyMismatch.message(l10n),
+                ),
               Row(
                 spacing: gap,
                 children: [

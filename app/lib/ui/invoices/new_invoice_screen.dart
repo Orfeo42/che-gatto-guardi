@@ -12,6 +12,7 @@ import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
+import '../core/route_visibility.dart';
 import 'invoice_paths.dart';
 import 'invoice_step_page.dart';
 import 'new_invoice_view_model.dart';
@@ -25,7 +26,8 @@ class NewInvoiceScreen extends StatefulWidget {
   State<NewInvoiceScreen> createState() => _NewInvoiceScreenState();
 }
 
-class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
+class _NewInvoiceScreenState extends State<NewInvoiceScreen>
+    with RouteVisibility {
   late final NewInvoiceViewModel _viewModel = NewInvoiceViewModel(
     widget.invoices,
   );
@@ -42,11 +44,10 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
     super.dispose();
   }
 
-  Future<void> _open(String customerId) async {
-    await context.push(billableCustomerPath(customerId));
-    if (!mounted) {
-      return;
-    }
+  @override
+  void onVisibleAgain() => unawaited(_refresh());
+
+  Future<void> _refresh() async {
     await _viewModel.refresh();
     final failure = _viewModel.reloadFailure;
     if (mounted && failure != null) {
@@ -133,7 +134,8 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
             const Icon(Icons.chevron_right),
           ],
         ),
-        onTap: () => _open(customer.customerId),
+        onTap: () =>
+            unawaited(context.push(billableCustomerPath(customer.customerId))),
       ),
     );
   }

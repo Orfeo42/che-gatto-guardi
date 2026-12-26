@@ -27,6 +27,8 @@ class BillableAppointmentsViewModel extends ChangeNotifier
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
+  ApiFailure? _reloadFailure;
+  Future<void>? _reload;
   ApiException? _error;
   String _customerName = '';
   List<BillableAppointment> _appointments = const [];
@@ -35,6 +37,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
+  ApiFailure? get reloadFailure => _reloadFailure;
   ApiException? get error => _error;
   String get customerName => _customerName;
   List<BillableAppointment> get appointments => _appointments;
@@ -66,7 +69,10 @@ class BillableAppointmentsViewModel extends ChangeNotifier
   }
 
   bool get canCreate =>
-      _status == LoadStatus.loaded && !_saving && selectedCount > 0;
+      _status == LoadStatus.loaded &&
+      !_saving &&
+      selectedCount > 0 &&
+      selectedTotal != null;
 
   List<BillableMonth> get months {
     final months = <BillableMonth>[];
@@ -92,18 +98,26 @@ class BillableAppointmentsViewModel extends ChangeNotifier
     } else {
       _excludedIds.add(appointmentId);
     }
+    _error = null;
     notifyListeners();
   }
 
-  Future<void> load() async {
+  Future<void> load() {
     _status = LoadStatus.loading;
     notifyListeners();
-    await _fetch();
-    notifyListeners();
+    return refresh();
+  }
+
+  Future<void> refresh() {
+    if (_saving) {
+      return Future.value();
+    }
+    return _reload ??= _refreshOnce().whenComplete(() => _reload = null);
   }
 
   Future<Invoice?> create() async {
-    if (!canCreate) {
+    final total = selectedTotal;
+    if (total == null || !canCreate) {
       return null;
     }
     _saving = true;
@@ -116,27 +130,56 @@ class BillableAppointmentsViewModel extends ChangeNotifier
           appointmentIds: [
             for (final appointment in _selected) appointment.appointmentId,
           ],
+          expectedTotal: total,
         ),
       );
     } on ApiException catch (error) {
       _error = error;
-      if (error.code == ProblemCode.appointmentNotBillable) {
-        await _fetch();
-      }
+      await _reloadAfter(error);
       _saving = false;
       notifyListeners();
       return null;
     }
   }
 
-  Future<void> _fetch() async {
+  Future<void> _reloadAfter(ApiException error) async {
+    final refused =
+        error.code == ProblemCode.appointmentNotBillable ||
+        error.code == ProblemCode.invoiceTotalChanged;
+    if (!refused && error.failure != ApiFailure.network) {
+      return;
+    }
+    await _reload;
+    final failure = await _fetch();
+    if (failure != null && refused) {
+      _fail(failure);
+    }
+  }
+
+  Future<void> _refreshOnce() async {
+    _reloadFailure = null;
+    final failure = await _fetch();
+    if (failure != null && _status == LoadStatus.loaded) {
+      _reloadFailure = failure;
+    } else if (failure != null) {
+      _fail(failure);
+    }
+    notifyListeners();
+  }
+
+  void _fail(ApiFailure failure) {
+    _failure = failure;
+    _status = LoadStatus.error;
+  }
+
+  Future<ApiFailure?> _fetch() async {
     try {
       _appointments = await _invoices.billableAppointments(_customerId);
       _customerName = (await _customers.get(_customerId)).name;
       _status = LoadStatus.loaded;
+      return null;
     } on ApiException catch (error) {
-      _failure = error.failure;
-      _status = LoadStatus.error;
+      return error.failure;
     }
   }
 }

@@ -92,6 +92,64 @@ void main() {
     expect(invoices.generated, isEmpty);
   });
 
+  test('the shown total is sent with the selection', () async {
+    await viewModel.load();
+    viewModel.setSelected(_firstId, selected: false);
+
+    await viewModel.create();
+
+    expect(
+      invoices.generated.single.expectedTotal,
+      invoiceMoney(secondRowAmountMinor),
+    );
+  });
+
+  test('a changed total reloads and keeps the ones left out', () async {
+    invoices.appointmentsToBill = [_november, _december, _laterDecember];
+    await viewModel.load();
+    viewModel.setSelected(_firstId, selected: false);
+    invoices.writeFailure = ApiFailure.conflict;
+    invoices.failureCode = ProblemCode.invoiceTotalChanged;
+
+    expect(await viewModel.create(), isNull);
+
+    expect(viewModel.error?.code, ProblemCode.invoiceTotalChanged);
+    expect(invoices.billableRequests, hasLength(2));
+    expect(viewModel.isSelected(_firstId), isFalse);
+    expect(viewModel.selectedCount, 2);
+  });
+
+  test('changing the selection clears the creation error', () async {
+    await viewModel.load();
+    invoices.writeFailure = ApiFailure.network;
+    await viewModel.create();
+
+    viewModel.setSelected(_firstId, selected: false);
+
+    expect(viewModel.error, isNull);
+  });
+
+  test('refreshes at the same time ask the server once', () async {
+    await viewModel.load();
+
+    await Future.wait([viewModel.refresh(), viewModel.refresh()]);
+
+    expect(invoices.billableRequests, hasLength(2));
+  });
+
+  test('a failed refresh keeps the list and the selection', () async {
+    await viewModel.load();
+    viewModel.setSelected(_firstId, selected: false);
+    invoices.failure = ApiFailure.network;
+
+    await viewModel.refresh();
+
+    expect(viewModel.status, LoadStatus.loaded);
+    expect(viewModel.reloadFailure, ApiFailure.network);
+    expect(viewModel.appointments, hasLength(2));
+    expect(viewModel.selectedCount, 1);
+  });
+
   test('there is no total across different currencies', () async {
     invoices.appointmentsToBill = [
       _november,
@@ -101,6 +159,9 @@ void main() {
     await viewModel.load();
 
     expect(viewModel.selectedTotal, isNull);
+    expect(viewModel.canCreate, isFalse);
+    expect(await viewModel.create(), isNull);
+    expect(invoices.generated, isEmpty);
   });
 
   test('create sends only the selected appointments', () async {
@@ -151,10 +212,14 @@ void main() {
   test('a failed reload after a refusal can be retried', () async {
     await viewModel.load();
     viewModel.setSelected(_firstId, selected: false);
-    invoices.failure = ApiFailure.network;
+    invoices.writeFailure = ApiFailure.conflict;
     invoices.failureCode = ProblemCode.appointmentNotBillable;
+    invoices.generateGate = Completer<void>();
 
-    await viewModel.create();
+    final creation = viewModel.create();
+    invoices.failure = ApiFailure.network;
+    invoices.generateGate!.complete();
+    await creation;
     expect(viewModel.status, LoadStatus.error);
     expect(viewModel.canCreate, isFalse);
 
@@ -172,7 +237,7 @@ void main() {
     expect(await viewModel.create(), isNull);
     expect(viewModel.error?.failure, ApiFailure.network);
     expect(viewModel.canCreate, isTrue);
-    expect(invoices.billableRequests, hasLength(1));
+    expect(invoices.billableRequests, hasLength(2));
 
     invoices.writeFailure = null;
     expect(await viewModel.create(), isNotNull);
