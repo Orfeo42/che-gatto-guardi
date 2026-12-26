@@ -7,7 +7,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../config.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/timed_dio.dart';
-import '../../l10n/app_localizations.dart';
 import '../../locale.dart';
 import '../push_action_handler.dart';
 import '../push_message.dart';
@@ -28,10 +27,12 @@ Future<LocalPushDisplay> initializeLocalNotifications(
     onDidReceiveNotificationResponse: onTap,
     onDidReceiveBackgroundNotificationResponse: onNotificationAction,
   );
-  final l10n = lookupAppLocalizations(
-    resolveLocale(PlatformDispatcher.instance.locales),
+  final l10n = resolveLocalizations(PlatformDispatcher.instance.locales);
+  return LocalPushDisplay(
+    plugin,
+    l10n.notificationsChannel,
+    l10n.notificationsSaving,
   );
-  return LocalPushDisplay(plugin, l10n.notificationsChannel);
 }
 
 /// Runs in a background isolate, also when the app is terminated.
@@ -48,17 +49,16 @@ Future<void> onBackgroundMessage(RemoteMessage remoteMessage) async {
   await display.show(message);
 }
 
+/// All the buttons run in the same isolate, so this one sees every press.
+final _actionHandler = PushActionHandler(
+  ApiAppointmentRepository(AppointmentsClient(createTimedDio(apiBaseUrl))),
+  () => initializeLocalNotifications(FlutterLocalNotificationsPlugin()),
+  sendHandledAppointment,
+);
+
 /// Runs in a background isolate, also when the app is terminated.
 @pragma('vm:entry-point')
 Future<void> onNotificationAction(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
-  final display = await initializeLocalNotifications(
-    FlutterLocalNotificationsPlugin(),
-  );
-  final handler = PushActionHandler(
-    ApiAppointmentRepository(AppointmentsClient(createTimedDio(apiBaseUrl))),
-    display,
-    sendHandledAppointment,
-  );
-  await handler.handle(response.actionId, response.payload);
+  await _actionHandler.handle(response.actionId, response.payload);
 }

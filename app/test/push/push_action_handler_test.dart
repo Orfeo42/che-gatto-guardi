@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/push/push_action_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,11 +17,12 @@ void main() {
   setUp(() {
     appointments = FakeAppointmentRepository()
       ..appointments = [
-        buildAppointment(id: pushAppointmentId, startAt: DateTime(2026)),
+        for (final id in [pushAppointmentId, otherPushAppointmentId])
+          buildAppointment(id: id, startAt: DateTime(2026)),
       ];
     display = FakePushDisplay();
     handled = [];
-    handler = PushActionHandler(appointments, display, handled.add);
+    handler = PushActionHandler(appointments, () async => display, handled.add);
   });
 
   test('done marks the appointment and says so', () async {
@@ -39,12 +43,20 @@ void main() {
     expect(display.results, [pushMessage.noShowMessage]);
   });
 
-  test('a conflict says that the status was already changed', () async {
+  test('a refusal says why', () async {
     appointments.failure = ApiFailure.conflict;
 
-    await handler.handle('done', pushMessage.encode());
+    for (final (code, text) in [
+      (ProblemCode.appointmentNotScheduled, pushMessage.changedMessage),
+      (ProblemCode.appointmentNotStarted, pushMessage.notStartedMessage),
+      (ProblemCode.appointmentInvoiced, pushMessage.failedMessage),
+      (null, pushMessage.failedMessage),
+    ]) {
+      appointments.failureCode = code;
+      await handler.handle('done', pushMessage.encode());
 
-    expect(display.results, [pushMessage.changedMessage]);
+      expect(display.results.last, text, reason: '$code');
+    }
   });
 
   for (final failure in [
@@ -60,6 +72,58 @@ void main() {
       expect(display.results, [pushMessage.failedMessage]);
     });
   }
+
+  group('while a button is at work', () {
+    late Completer<void> gate;
+
+    setUp(() => appointments.doneGate = gate = Completer<void>());
+
+    test('a second press for the same appointment is ignored', () async {
+      final first = handler.handle('done', pushMessage.encode());
+      final second = handler.handle('no-show', pushMessage.encode());
+      gate.complete();
+      await Future.wait([first, second]);
+
+      expect(appointments.doneIds, [pushAppointmentId]);
+      expect(appointments.noShowIds, isEmpty);
+      expect(display.pending, hasLength(1));
+      expect(display.results, [pushMessage.doneMessage]);
+    });
+
+    test('another appointment can be marked', () async {
+      final first = handler.handle('done', pushMessage.encode());
+      final second = handler.handle('done', otherPushMessage.encode());
+      gate.complete();
+      await Future.wait([first, second]);
+
+      expect(appointments.doneIds, [pushAppointmentId, otherPushAppointmentId]);
+    });
+  });
+
+  test('a press after a failure tries again', () async {
+    appointments.failure = ApiFailure.network;
+    await handler.handle('done', pushMessage.encode());
+    appointments.failure = null;
+    await handler.handle('done', pushMessage.encode());
+
+    expect(display.results, [
+      pushMessage.failedMessage,
+      pushMessage.doneMessage,
+    ]);
+  });
+
+  test('a press after an unexpected error tries again', () async {
+    display.failing = true;
+    await expectLater(
+      handler.handle('done', pushMessage.encode()),
+      throwsStateError,
+    );
+    display.failing = false;
+    await handler.handle('done', pushMessage.encode());
+
+    expect(appointments.doneIds, [pushAppointmentId]);
+    expect(display.results, [pushMessage.doneMessage]);
+  });
 
   test('ignores an unknown button or payload', () async {
     await handler.handle('other', pushMessage.encode());

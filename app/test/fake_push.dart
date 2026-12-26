@@ -16,7 +16,8 @@ import 'fake_settings_repository.dart';
 const pushToken = 'token-1';
 const refreshedToken = 'token-2';
 const deviceId = 'device-1';
-const pushAppointmentId = 'appointment-1';
+const pushAppointmentId = '0199b000-1111-7000-8000-00000aaaaaaa';
+const otherPushAppointmentId = '0199b000-1111-7000-8000-00000bbbbbbb';
 
 const pushSettings = PushSettings(
   projectId: 'project',
@@ -37,10 +38,15 @@ const pushData = <String, Object?>{
   'done_message': 'Marked as done',
   'no_show_message': 'Marked as no-show',
   'changed_message': 'Already changed',
+  'not_started_message': 'Not started yet',
   'failed_message': 'Not saved',
 };
 
 final pushMessage = PushMessage.fromData(pushData)!;
+final otherPushMessage = PushMessage.fromData({
+  ...pushData,
+  'appointment_id': otherPushAppointmentId,
+})!;
 
 class FakeDeviceNotifications implements DeviceNotifications {
   @override
@@ -164,12 +170,18 @@ class FakePushDisplay implements PushDisplay {
   final shown = <PushMessage>[];
   final results = <String>[];
   final pending = <PushMessage>[];
+  bool failing = false;
 
   @override
   Future<void> show(PushMessage message) async => shown.add(message);
 
   @override
-  Future<void> showPending(PushMessage message) async => pending.add(message);
+  Future<void> showPending(PushMessage message) async {
+    if (failing) {
+      throw StateError('no notifications');
+    }
+    pending.add(message);
+  }
 
   @override
   Future<void> showResult(PushMessage message, String result) async =>

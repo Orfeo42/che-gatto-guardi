@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../fake_push.dart';
 
+const _savingText = 'Saving';
+
 class _FakePermissions implements AndroidPermissions {
   bool isGranted = false;
   bool answer = true;
@@ -36,6 +38,9 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
     details.add(notificationDetails!.android!);
   }
 }
+
+LocalPushDisplay _display(_FakePlugin plugin) =>
+    LocalPushDisplay(plugin, 'Appointments', _savingText);
 
 NotificationResponse _tap(String? payload) => NotificationResponse(
   notificationResponseType: NotificationResponseType.selectedNotification,
@@ -114,7 +119,7 @@ void main() {
   test('the notification has the two buttons', () async {
     final plugin = _FakePlugin();
 
-    await LocalPushDisplay(plugin, 'Appointments').show(pushMessage);
+    await _display(plugin).show(pushMessage);
 
     final details = plugin.details.single;
     expect(plugin.shown.single.body, pushMessage.body);
@@ -126,9 +131,41 @@ void main() {
     ]);
   });
 
+  test('a button does not remove the notification', () async {
+    final plugin = _FakePlugin();
+
+    await _display(plugin).show(pushMessage);
+
+    final actions = plugin.details.single.actions!;
+    expect(actions.map((action) => action.cancelNotification), [false, false]);
+  });
+
+  test('two appointments never share a notification', () async {
+    final plugin = _FakePlugin();
+
+    // Another display, as in the background isolate.
+    await _display(plugin).show(pushMessage);
+    await _display(plugin).show(otherPushMessage);
+    await _display(plugin).showPending(pushMessage);
+    await _display(plugin).showResult(otherPushMessage, 'Result');
+
+    expect(plugin.shown.map((shown) => shown.id), [
+      0xaaaaaaa,
+      0xbbbbbbb,
+      0xaaaaaaa,
+      0xbbbbbbb,
+    ]);
+    expect(plugin.details.map((details) => details.tag), [
+      pushAppointmentId,
+      otherPushAppointmentId,
+      pushAppointmentId,
+      otherPushAppointmentId,
+    ]);
+  });
+
   test('the result replaces the notification, without buttons', () async {
     final plugin = _FakePlugin();
-    final display = LocalPushDisplay(plugin, 'Appointments');
+    final display = _display(plugin);
 
     await display.show(pushMessage);
     await display.showResult(pushMessage, pushMessage.doneMessage);
@@ -139,17 +176,28 @@ void main() {
     expect(plugin.details.last.actions, isEmpty);
   });
 
-  test('the buttons are replaced by a progress bar meanwhile', () async {
+  test('meanwhile the notification says that it is saving', () async {
     final plugin = _FakePlugin();
 
-    await LocalPushDisplay(plugin, 'Appointments').showPending(pushMessage);
+    await _display(plugin).showPending(pushMessage);
 
     final details = plugin.details.single;
+    expect(plugin.shown.single.body, _savingText);
+    expect(plugin.shown.single.payload, pushMessage.encode());
     expect(details.actions, isEmpty);
-    expect(details.showProgress && details.indeterminate, isTrue);
     expect(details.silent, isTrue);
-    expect(details.timeoutAfter, isNotNull);
     expect(details.tag, pushAppointmentId);
+  });
+
+  test('the notification stays when its isolate is stopped', () async {
+    final plugin = _FakePlugin();
+
+    await _display(plugin).showPending(pushMessage);
+
+    final details = plugin.details.single;
+    expect(details.timeoutAfter, isNull);
+    expect(details.showProgress, isFalse);
+    expect(details.ongoing, isFalse);
   });
 
   test('the running app hears about a handled appointment', () async {

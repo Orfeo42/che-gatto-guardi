@@ -15,6 +15,7 @@ void main() {
     expect(message.doneMessage, 'Marked as done');
     expect(message.noShowMessage, 'Marked as no-show');
     expect(message.changedMessage, 'Already changed');
+    expect(message.notStartedMessage, 'Not started yet');
     expect(message.failedMessage, 'Not saved');
   });
 
@@ -31,9 +32,17 @@ void main() {
     expect(PushMessage.fromData({...pushData, 'kind': 'other'}), isNull);
   });
 
-  test('ignores a message without appointment', () {
-    expect(PushMessage.fromData({...pushData, 'appointment_id': ''}), isNull);
-  });
+  for (final id in [
+    '',
+    'appointment-1',
+    '${pushAppointmentId}0',
+    'x$pushAppointmentId',
+    pushAppointmentId.replaceAll('a', 'g'),
+  ]) {
+    test('ignores a message with the appointment id "$id"', () {
+      expect(PushMessage.fromData({...pushData, 'appointment_id': id}), isNull);
+    });
+  }
 
   for (final key in pushData.keys) {
     test('ignores a message without $key', () {

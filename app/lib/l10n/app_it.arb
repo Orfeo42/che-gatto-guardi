@@ -363,5 +363,6 @@
   "notificationsUnsupported": "Qui le notifiche non sono disponibili. Usa Chrome, Edge o l'app Android. Se sei già nell'app, chiudila e riaprila.",
   "notificationsDenied": "Le notifiche sono bloccate su questo dispositivo. Consentile nelle impostazioni del browser o del telefono, poi riprova.",
   "notificationsFailed": "Impossibile cambiare le notifiche, riprova più tardi",
-  "notificationsChannel": "Appuntamenti"
+  "notificationsChannel": "Appuntamenti",
+  "notificationsSaving": "Salvataggio in corso… Se questo messaggio resta, apri l'appuntamento per controllare."
 }

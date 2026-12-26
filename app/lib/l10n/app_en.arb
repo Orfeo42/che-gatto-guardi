@@ -280,5 +280,6 @@
   "notificationsUnsupported": "Notifications are not available here. Use Chrome, Edge or the Android app. If you are already in the app, close it and open it again.",
   "notificationsDenied": "Notifications are blocked on this device. Allow them in the settings of the browser or of the phone, then try again.",
   "notificationsFailed": "Unable to change the notifications, try again later",
-  "notificationsChannel": "Appointments"
+  "notificationsChannel": "Appointments",
+  "notificationsSaving": "Saving… If this message stays, open the appointment to check."
 }
