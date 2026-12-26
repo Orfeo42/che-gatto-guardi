@@ -7,44 +7,38 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 )
 
-const batchSize = 100
+const (
+	maxAttempts   = 10
+	firstRetry    = time.Minute
+	longestRetry  = time.Hour
+	backoffFactor = 2
+
+	// Shorter than claimLease, so that a claim never expires during its own send.
+	sendTimeout = time.Minute
+	saveTimeout = 10 * time.Second
+)
+
+var errInterrupted = errors.New("the last attempt was interrupted")
 
 type Job struct {
-	queries       *db.Queries
-	notifier      notify.Notifier
-	interval      time.Duration
-	reminderDelay time.Duration
+	store    Store
+	notifier notify.Notifier
+	interval time.Duration
+	logger   *slog.Logger
 }
 
 type JobParams struct {
-	Queries       *db.Queries
-	Notifier      notify.Notifier
-	Interval      time.Duration
-	ReminderDelay time.Duration
+	Store    Store
+	Notifier notify.Notifier
+	Interval time.Duration
+	Logger   *slog.Logger
 }
-
-type claim struct {
-	appointmentID uuid.UUID
-	userID        uuid.UUID
-	claimedAt     pgtype.Timestamptz
-}
-
-type releaseFunc func(ctx context.Context, c claim) error
 
 func NewJob(params JobParams) *Job {
-	return &Job{
-		queries:       params.Queries,
-		notifier:      params.Notifier,
-		interval:      params.Interval,
-		reminderDelay: params.ReminderDelay,
-	}
+	return &Job{store: params.Store, notifier: params.Notifier, interval: params.Interval, logger: params.Logger}
 }
 
 func (j *Job) Run(ctx context.Context) {
@@ -57,79 +51,98 @@ func (j *Job) Run(ctx context.Context) {
 			return
 		case <-ticker.C:
 			if err := j.RunOnce(ctx); err != nil {
-				slog.WarnContext(ctx, "overdue check failed", slog.Any("error", err))
+				j.logger.WarnContext(ctx, "overdue check failed", slog.Any("error", err))
 			}
 		}
 	}
 }
 
+// RunOnce claims and sends one notification at a time until none is due.
 func (j *Job) RunOnce(ctx context.Context) error {
-	return errors.Join(j.notifyOverdue(ctx), j.remindOverdue(ctx))
-}
-
-func (j *Job) notifyOverdue(ctx context.Context) error {
-	rows, err := j.queries.ClaimOverdueAppointments(ctx, batchSize)
-	if err != nil {
-		return fmt.Errorf("claim overdue appointments: %w", err)
-	}
-
-	claims := make([]claim, 0, len(rows))
-	for _, row := range rows {
-		claims = append(claims, claim{appointmentID: row.ID, userID: row.UserID, claimedAt: row.OverdueNotifiedAt})
-	}
-
-	return j.send(ctx, notify.KindAppointmentOverdue, claims, j.releaseOverdue)
-}
-
-func (j *Job) remindOverdue(ctx context.Context) error {
-	rows, err := j.queries.ClaimOverdueReminders(ctx, db.ClaimOverdueRemindersParams{
-		DelaySeconds: j.reminderDelay.Seconds(),
-		BatchSize:    batchSize,
-	})
-	if err != nil {
-		return fmt.Errorf("claim overdue reminders: %w", err)
-	}
-
-	claims := make([]claim, 0, len(rows))
-	for _, row := range rows {
-		claims = append(claims, claim{appointmentID: row.ID, userID: row.UserID, claimedAt: row.OverdueRemindedAt})
-	}
-
-	return j.send(ctx, notify.KindAppointmentReminder, claims, j.releaseReminder)
-}
-
-func (j *Job) send(ctx context.Context, kind notify.Kind, claims []claim, release releaseFunc) error {
-	var releaseErrs []error
-	for _, c := range claims {
-		sendErr := j.notifier.Send(ctx, notify.Notification{Kind: kind, UserID: c.userID, AppointmentID: c.appointmentID})
-		if sendErr == nil {
-			continue
+	var failures []error
+	for {
+		claim, err := j.store.Claim(ctx)
+		if errors.Is(err, ErrNothingDue) {
+			return errors.Join(failures...)
 		}
-
-		slog.WarnContext(ctx, "overdue notification failed",
-			slog.String("kind", string(kind)), slog.String("appointment_id", c.appointmentID.String()), slog.Any("error", sendErr))
-		if err := release(context.WithoutCancel(ctx), c); err != nil {
-			releaseErrs = append(releaseErrs, err)
+		if err != nil {
+			return errors.Join(append(failures, fmt.Errorf("claim overdue notification: %w", err))...)
+		}
+		if err = j.process(ctx, claim); err != nil {
+			failures = append(failures, err)
 		}
 	}
-
-	return errors.Join(releaseErrs...)
 }
 
-func (j *Job) releaseOverdue(ctx context.Context, c claim) error {
-	_, err := j.queries.ReleaseOverdueClaim(ctx, db.ReleaseOverdueClaimParams{ID: c.appointmentID, ClaimedAt: c.claimedAt})
+func (j *Job) process(ctx context.Context, claim Claim) error {
+	if claim.Attempt > maxAttempts {
+		return j.giveUp(ctx, claim, errInterrupted)
+	}
+
+	sendErr := j.send(ctx, claim)
+	if sendErr == nil {
+		return j.complete(ctx, claim)
+	}
+	if ctx.Err() != nil {
+		// The API is stopping: the claim expires and the next process tries again.
+		return fmt.Errorf("send overdue notification: %w", sendErr)
+	}
+	if claim.Attempt == maxAttempts {
+		return j.giveUp(ctx, claim, sendErr)
+	}
+
+	return j.retry(ctx, claim, sendErr)
+}
+
+func (j *Job) send(ctx context.Context, claim Claim) error {
+	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+
+	return j.notifier.Send(sendCtx, claim.Notification)
+}
+
+func (j *Job) complete(ctx context.Context, claim Claim) error {
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	defer cancel()
+
+	return j.store.Complete(saveCtx, claim)
+}
+
+func (j *Job) retry(ctx context.Context, claim Claim, sendErr error) error {
+	delay := retryDelay(claim.Attempt)
+	j.logger.LogAttrs(ctx, notify.FailureLevel(sendErr), "overdue notification failed",
+		append(logAttrs(claim, sendErr), slog.Duration("retry_in", delay))...)
+
+	return j.store.Retry(ctx, claim, delay)
+}
+
+func (j *Job) giveUp(ctx context.Context, claim Claim, cause error) error {
+	valid, err := j.store.GiveUp(ctx, claim)
 	if err != nil {
-		return fmt.Errorf("release overdue claim: %w", err)
+		return err
+	}
+	if valid {
+		j.logger.LogAttrs(ctx, slog.LevelError, "overdue notification given up", logAttrs(claim, cause)...)
 	}
 
 	return nil
 }
 
-func (j *Job) releaseReminder(ctx context.Context, c claim) error {
-	_, err := j.queries.ReleaseReminderClaim(ctx, db.ReleaseReminderClaimParams{ID: c.appointmentID, ClaimedAt: c.claimedAt})
-	if err != nil {
-		return fmt.Errorf("release reminder claim: %w", err)
+func logAttrs(claim Claim, err error) []slog.Attr {
+	return []slog.Attr{
+		slog.String("kind", string(claim.Kind)),
+		slog.String("appointment_id", claim.AppointmentID.String()),
+		slog.Int("attempt", int(claim.Attempt)),
+		slog.Any("error", err),
+	}
+}
+
+// retryDelay doubles after every failed attempt, up to longestRetry.
+func retryDelay(failedAttempts int32) time.Duration {
+	delay := firstRetry
+	for range failedAttempts - 1 {
+		delay = min(delay*backoffFactor, longestRetry)
 	}
 
-	return nil
+	return delay
 }

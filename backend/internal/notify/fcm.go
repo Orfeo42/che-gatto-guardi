@@ -25,6 +25,7 @@ const (
 	fcmErrorType        = "type.googleapis.com/google.firebase.fcm.v1.FcmError"
 	codeUnregistered    = "UNREGISTERED"
 	codeInvalidArgument = "INVALID_ARGUMENT"
+	codeSenderMismatch  = "SENDER_ID_MISMATCH"
 	fidField            = "message.fid"
 )
 
@@ -71,6 +72,19 @@ type fcmError struct {
 
 func (e *fcmError) Error() string {
 	return fmt.Sprintf("fcm answered with status %d (%s)", e.httpStatus, e.code)
+}
+
+func (e *fcmError) Is(target error) bool {
+	return target == ErrConfiguration && e.refusesServer()
+}
+
+// refusesServer is about our key or settings. A sender mismatch is about one device, registered with another project.
+func (e *fcmError) refusesServer() bool {
+	if e.code == codeSenderMismatch {
+		return false
+	}
+
+	return e.httpStatus == http.StatusUnauthorized || e.httpStatus == http.StatusForbidden
 }
 
 func newFCMRequest(fid string, data map[string]string) fcmRequest {

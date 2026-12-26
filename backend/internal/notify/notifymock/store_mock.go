@@ -27,8 +27,11 @@ var _ notify.Store = &MockStore{}
 //			GetOverdueAppointmentFunc: func(ctx context.Context, arg db.GetOverdueAppointmentParams) (db.GetOverdueAppointmentRow, error) {
 //				panic("mock out the GetOverdueAppointment method")
 //			},
-//			ListUserDevicesFunc: func(ctx context.Context, userID uuid.UUID) ([]db.Device, error) {
-//				panic("mock out the ListUserDevices method")
+//			ListPendingDevicesFunc: func(ctx context.Context, arg db.ListPendingDevicesParams) ([]db.Device, error) {
+//				panic("mock out the ListPendingDevices method")
+//			},
+//			RecordDeliveryFunc: func(ctx context.Context, arg db.RecordDeliveryParams) error {
+//				panic("mock out the RecordDelivery method")
 //			},
 //		}
 //
@@ -43,8 +46,11 @@ type MockStore struct {
 	// GetOverdueAppointmentFunc mocks the GetOverdueAppointment method.
 	GetOverdueAppointmentFunc func(ctx context.Context, arg db.GetOverdueAppointmentParams) (db.GetOverdueAppointmentRow, error)
 
-	// ListUserDevicesFunc mocks the ListUserDevices method.
-	ListUserDevicesFunc func(ctx context.Context, userID uuid.UUID) ([]db.Device, error)
+	// ListPendingDevicesFunc mocks the ListPendingDevices method.
+	ListPendingDevicesFunc func(ctx context.Context, arg db.ListPendingDevicesParams) ([]db.Device, error)
+
+	// RecordDeliveryFunc mocks the RecordDelivery method.
+	RecordDeliveryFunc func(ctx context.Context, arg db.RecordDeliveryParams) error
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -62,17 +68,25 @@ type MockStore struct {
 			// Arg is the arg argument value.
 			Arg db.GetOverdueAppointmentParams
 		}
-		// ListUserDevices holds details about calls to the ListUserDevices method.
-		ListUserDevices []struct {
+		// ListPendingDevices holds details about calls to the ListPendingDevices method.
+		ListPendingDevices []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// UserID is the userID argument value.
-			UserID uuid.UUID
+			// Arg is the arg argument value.
+			Arg db.ListPendingDevicesParams
+		}
+		// RecordDelivery holds details about calls to the RecordDelivery method.
+		RecordDelivery []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Arg is the arg argument value.
+			Arg db.RecordDeliveryParams
 		}
 	}
 	lockDeleteDevice          sync.RWMutex
 	lockGetOverdueAppointment sync.RWMutex
-	lockListUserDevices       sync.RWMutex
+	lockListPendingDevices    sync.RWMutex
+	lockRecordDelivery        sync.RWMutex
 }
 
 // DeleteDevice calls DeleteDeviceFunc.
@@ -147,38 +161,74 @@ func (mock *MockStore) GetOverdueAppointmentCalls() []struct {
 	return calls
 }
 
-// ListUserDevices calls ListUserDevicesFunc.
-func (mock *MockStore) ListUserDevices(ctx context.Context, userID uuid.UUID) ([]db.Device, error) {
-	if mock.ListUserDevicesFunc == nil {
-		panic("MockStore.ListUserDevicesFunc: method is nil but Store.ListUserDevices was just called")
+// ListPendingDevices calls ListPendingDevicesFunc.
+func (mock *MockStore) ListPendingDevices(ctx context.Context, arg db.ListPendingDevicesParams) ([]db.Device, error) {
+	if mock.ListPendingDevicesFunc == nil {
+		panic("MockStore.ListPendingDevicesFunc: method is nil but Store.ListPendingDevices was just called")
 	}
 	callInfo := struct {
-		Ctx    context.Context
-		UserID uuid.UUID
+		Ctx context.Context
+		Arg db.ListPendingDevicesParams
 	}{
-		Ctx:    ctx,
-		UserID: userID,
+		Ctx: ctx,
+		Arg: arg,
 	}
-	mock.lockListUserDevices.Lock()
-	mock.calls.ListUserDevices = append(mock.calls.ListUserDevices, callInfo)
-	mock.lockListUserDevices.Unlock()
-	return mock.ListUserDevicesFunc(ctx, userID)
+	mock.lockListPendingDevices.Lock()
+	mock.calls.ListPendingDevices = append(mock.calls.ListPendingDevices, callInfo)
+	mock.lockListPendingDevices.Unlock()
+	return mock.ListPendingDevicesFunc(ctx, arg)
 }
 
-// ListUserDevicesCalls gets all the calls that were made to ListUserDevices.
+// ListPendingDevicesCalls gets all the calls that were made to ListPendingDevices.
 // Check the length with:
 //
-//	len(mockedStore.ListUserDevicesCalls())
-func (mock *MockStore) ListUserDevicesCalls() []struct {
-	Ctx    context.Context
-	UserID uuid.UUID
+//	len(mockedStore.ListPendingDevicesCalls())
+func (mock *MockStore) ListPendingDevicesCalls() []struct {
+	Ctx context.Context
+	Arg db.ListPendingDevicesParams
 } {
 	var calls []struct {
-		Ctx    context.Context
-		UserID uuid.UUID
+		Ctx context.Context
+		Arg db.ListPendingDevicesParams
 	}
-	mock.lockListUserDevices.RLock()
-	calls = mock.calls.ListUserDevices
-	mock.lockListUserDevices.RUnlock()
+	mock.lockListPendingDevices.RLock()
+	calls = mock.calls.ListPendingDevices
+	mock.lockListPendingDevices.RUnlock()
+	return calls
+}
+
+// RecordDelivery calls RecordDeliveryFunc.
+func (mock *MockStore) RecordDelivery(ctx context.Context, arg db.RecordDeliveryParams) error {
+	if mock.RecordDeliveryFunc == nil {
+		panic("MockStore.RecordDeliveryFunc: method is nil but Store.RecordDelivery was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+		Arg db.RecordDeliveryParams
+	}{
+		Ctx: ctx,
+		Arg: arg,
+	}
+	mock.lockRecordDelivery.Lock()
+	mock.calls.RecordDelivery = append(mock.calls.RecordDelivery, callInfo)
+	mock.lockRecordDelivery.Unlock()
+	return mock.RecordDeliveryFunc(ctx, arg)
+}
+
+// RecordDeliveryCalls gets all the calls that were made to RecordDelivery.
+// Check the length with:
+//
+//	len(mockedStore.RecordDeliveryCalls())
+func (mock *MockStore) RecordDeliveryCalls() []struct {
+	Ctx context.Context
+	Arg db.RecordDeliveryParams
+} {
+	var calls []struct {
+		Ctx context.Context
+		Arg db.RecordDeliveryParams
+	}
+	mock.lockRecordDelivery.RLock()
+	calls = mock.calls.RecordDelivery
+	mock.lockRecordDelivery.RUnlock()
 	return calls
 }

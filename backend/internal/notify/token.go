@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -69,11 +70,23 @@ func (s *ServiceAccountTokens) fetch(ctx context.Context) (*oauth2.Token, error)
 	if fetchCtx.Err() != nil {
 		return nil, fmt.Errorf("fetch access token: %w", fetchCtx.Err())
 	}
+	if isRefused(err) {
+		return nil, fmt.Errorf("fetch access token: %w: %w", ErrConfiguration, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetch access token: %w", err)
 	}
 
 	return token, nil
+}
+
+func isRefused(err error) bool {
+	var answer *oauth2.RetrieveError
+	if !errors.As(err, &answer) {
+		return false
+	}
+
+	return answer.Response.StatusCode >= http.StatusBadRequest && answer.Response.StatusCode < http.StatusInternalServerError
 }
 
 func (s *ServiceAccountTokens) load() *oauth2.Token {

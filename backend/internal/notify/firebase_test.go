@@ -135,11 +135,12 @@ func overdueAppointment(dogs ...string) db.GetOverdueAppointmentRow {
 
 func newStore(appointment db.GetOverdueAppointmentRow, devices ...db.Device) *notifymock.MockStore {
 	return &notifymock.MockStore{
-		ListUserDevicesFunc: func(context.Context, uuid.UUID) ([]db.Device, error) { return devices, nil },
+		ListPendingDevicesFunc: func(context.Context, db.ListPendingDevicesParams) ([]db.Device, error) { return devices, nil },
 		GetOverdueAppointmentFunc: func(context.Context, db.GetOverdueAppointmentParams) (db.GetOverdueAppointmentRow, error) {
 			return appointment, nil
 		},
-		DeleteDeviceFunc: func(context.Context, uuid.UUID) error { return nil },
+		RecordDeliveryFunc: func(context.Context, db.RecordDeliveryParams) error { return nil },
+		DeleteDeviceFunc:   func(context.Context, uuid.UUID) error { return nil },
 	}
 }
 
@@ -172,7 +173,7 @@ func newSender(t *testing.T, store notify.Store, baseURL string, client *http.Cl
 }
 
 func notification(kind notify.Kind) notify.Notification {
-	return notify.Notification{Kind: kind, UserID: uuid.New(), AppointmentID: appointmentID}
+	return notify.Notification{ID: uuid.New(), Kind: kind, UserID: uuid.New(), AppointmentID: appointmentID}
 }
 
 func sendOne(t *testing.T, kind notify.Kind, appointment db.GetOverdueAppointmentRow, locale db.DeviceLocale) sentRequest {
@@ -211,16 +212,17 @@ func TestFirebaseTexts(t *testing.T) {
 		data := sentData(t, sendOne(t, notify.KindAppointmentOverdue, overdueAppointment(fido, luna), db.DeviceLocaleIt))
 
 		assert.Equal(t, map[string]string{
-			"kind":            "appointment_overdue",
-			"appointment_id":  appointmentID.String(),
-			"title":           "Appuntamento terminato",
-			"body":            "Passeggiata con Fido e Luna, 23/12 10:00–11:00. È stato fatto?",
-			"done_label":      "Fatto",
-			"no_show_label":   "Non presentato",
-			"done_message":    "Appuntamento segnato come completato.",
-			"no_show_message": "Appuntamento segnato come non presentato.",
-			"changed_message": "Lo stato era già stato cambiato: non è stato modificato nulla.",
-			"failed_message":  "Operazione non riuscita. Apri l'appuntamento per riprovare.",
+			"kind":                "appointment_overdue",
+			"appointment_id":      appointmentID.String(),
+			"title":               "Appuntamento terminato",
+			"body":                "Passeggiata con Fido e Luna, 23/12 10:00–11:00. È stato fatto?",
+			"done_label":          "Fatto",
+			"no_show_label":       "Non presentato",
+			"done_message":        "Appuntamento segnato come completato.",
+			"no_show_message":     "Appuntamento segnato come non presentato.",
+			"changed_message":     "Lo stato era già stato cambiato: non è stato modificato nulla.",
+			"not_started_message": "L'appuntamento è stato spostato e non è ancora iniziato",
+			"failed_message":      "Operazione non riuscita. Apri l'appuntamento per riprovare.",
 		}, data)
 	})
 
@@ -228,16 +230,17 @@ func TestFirebaseTexts(t *testing.T) {
 		data := sentData(t, sendOne(t, notify.KindAppointmentReminder, overdueAppointment(fido, luna, argo), db.DeviceLocaleEn))
 
 		assert.Equal(t, map[string]string{
-			"kind":            "appointment_reminder",
-			"appointment_id":  appointmentID.String(),
-			"title":           "Reminder: appointment still open",
-			"body":            "Passeggiata with Fido, Luna and Argo, 23 Dec 10:00–11:00. Was it done?",
-			"done_label":      "Done",
-			"no_show_label":   "No-show",
-			"done_message":    "Appointment marked as done.",
-			"no_show_message": "Appointment marked as no-show.",
-			"changed_message": "The status had already been changed: nothing was modified.",
-			"failed_message":  "Something went wrong. Open the appointment to try again.",
+			"kind":                "appointment_reminder",
+			"appointment_id":      appointmentID.String(),
+			"title":               "Reminder: appointment still open",
+			"body":                "Passeggiata with Fido, Luna and Argo, 23 Dec 10:00–11:00. Was it done?",
+			"done_label":          "Done",
+			"no_show_label":       "No-show",
+			"done_message":        "Appointment marked as done.",
+			"no_show_message":     "Appointment marked as no-show.",
+			"changed_message":     "The status had already been changed: nothing was modified.",
+			"not_started_message": "The appointment was moved and has not started yet",
+			"failed_message":      "Something went wrong. Open the appointment to try again.",
 		}, data)
 	})
 
@@ -279,24 +282,29 @@ func TestFirebaseSendingRules(t *testing.T) {
 		name        string
 		devices     []db.Device
 		answers     map[string]answer
+		wantSaved   []uuid.UUID
 		wantDeleted []uuid.UUID
 		wantErr     bool
 	}{
 		{name: "no devices is not an error"},
 		{
-			name:    "every device accepts",
-			devices: []db.Device{first, second},
-			answers: map[string]answer{firstFID: accepted, secondFID: accepted},
+			name:      "every device accepts",
+			devices:   []db.Device{first, second},
+			answers:   map[string]answer{firstFID: accepted, secondFID: accepted},
+			wantSaved: []uuid.UUID{first.ID, second.ID},
 		},
 		{
-			name:    "one accepting device is enough",
-			devices: []db.Device{first, second},
-			answers: map[string]answer{firstFID: unavailable, secondFID: accepted},
+			name:      "one accepting device is saved and the other one is retried",
+			devices:   []db.Device{first, second},
+			answers:   map[string]answer{firstFID: unavailable, secondFID: accepted},
+			wantSaved: []uuid.UUID{second.ID},
+			wantErr:   true,
 		},
 		{
 			name:        "a dead device is deleted and the other device still gets the message",
 			devices:     []db.Device{first, second},
 			answers:     map[string]answer{firstFID: unregistered, secondFID: accepted},
+			wantSaved:   []uuid.UUID{second.ID},
 			wantDeleted: []uuid.UUID{first.ID},
 		},
 		{
@@ -325,7 +333,8 @@ func TestFirebaseSendingRules(t *testing.T) {
 			store := newStore(overdueAppointment(fido), test.devices...)
 			firebase := newSender(t, store, fake.URL, fake.Client(), sendTimeout)
 
-			err := firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue))
+			sent := notification(notify.KindAppointmentOverdue)
+			err := firebase.Send(t.Context(), sent)
 
 			assert.Equal(t, test.wantErr, err != nil)
 			assert.Len(t, fake.requests, len(test.devices))
@@ -334,6 +343,12 @@ func TestFirebaseSendingRules(t *testing.T) {
 				deleted = append(deleted, call.ID)
 			}
 			assert.ElementsMatch(t, test.wantDeleted, deleted)
+			var saved []uuid.UUID
+			for _, call := range store.RecordDeliveryCalls() {
+				assert.Equal(t, sent.ID, call.Arg.NotificationID)
+				saved = append(saved, call.Arg.DeviceID)
+			}
+			assert.ElementsMatch(t, test.wantSaved, saved)
 			assert.NotContains(t, firebase.logs.String()+fmt.Sprint(err), "secret")
 		})
 	}
@@ -342,9 +357,10 @@ func TestFirebaseSendingRules(t *testing.T) {
 func TestFirebaseDeviceErrors(t *testing.T) {
 	const invalidArgument = "INVALID_ARGUMENT"
 	tests := []struct {
-		name     string
-		answer   answer
-		wantDead bool
+		name       string
+		answer     answer
+		wantDead   bool
+		wantConfig bool
 	}{
 		{name: "unregistered", answer: unregistered, wantDead: true},
 		{name: "device of another sender", answer: fcmAnswer(http.StatusForbidden, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", "")},
@@ -352,7 +368,9 @@ func TestFirebaseDeviceErrors(t *testing.T) {
 		{name: "invalid argument without field details", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, "")},
 		{name: "invalid argument that names the fid and the payload", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.fid")+fmt.Sprintf(badField, "message.data[0].value"))},
 		{name: "invalid payload", answer: fcmAnswer(http.StatusBadRequest, invalidArgument, invalidArgument, fmt.Sprintf(badField, "message.data[0].value"))},
-		{name: "invalid web push key", answer: fcmAnswer(http.StatusUnauthorized, "UNAUTHENTICATED", "THIRD_PARTY_AUTH_ERROR", "")},
+		{name: "invalid web push key", answer: fcmAnswer(http.StatusUnauthorized, "UNAUTHENTICATED", "THIRD_PARTY_AUTH_ERROR", ""), wantConfig: true},
+		{name: "service account without permission", answer: answer{status: http.StatusForbidden, body: `{"error":{"code":403,"status":"PERMISSION_DENIED"}}`}, wantConfig: true},
+		{name: "unauthorized with a body that is not json", answer: answer{status: http.StatusUnauthorized, body: "<html>"}, wantConfig: true},
 		{name: "internal error", answer: fcmAnswer(http.StatusInternalServerError, "INTERNAL", "INTERNAL", "")},
 		{name: "unknown project", answer: answer{status: http.StatusNotFound, body: `{"error":{"code":404,"status":"NOT_FOUND"}}`}},
 		{name: "body that is not json", answer: answer{status: http.StatusBadGateway, body: "<html>"}},
@@ -373,6 +391,7 @@ func TestFirebaseDeviceErrors(t *testing.T) {
 			}
 			require.Error(t, err)
 			assert.Empty(t, store.DeleteDeviceCalls())
+			assert.Equal(t, test.wantConfig, errors.Is(err, notify.ErrConfiguration))
 		})
 	}
 }
@@ -406,9 +425,12 @@ func TestFirebaseSlowDevice(t *testing.T) {
 
 	t.Run("does not stop the other devices", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			firebase := newSender(t, newStore(overdueAppointment(fido), first, second), baseURL, hangingClient(t, firstFID), sendTimeout)
+			store := newStore(overdueAppointment(fido), first, second)
+			firebase := newSender(t, store, baseURL, hangingClient(t, firstFID), sendTimeout)
 
-			require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
+			require.ErrorIs(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)), context.DeadlineExceeded)
+			require.Len(t, store.RecordDeliveryCalls(), 1)
+			assert.Equal(t, second.ID, store.RecordDeliveryCalls()[0].Arg.DeviceID)
 		})
 	})
 
@@ -435,8 +457,8 @@ func TestFirebaseStore(t *testing.T) {
 
 		require.NoError(t, newSender(t, store, fake.URL, fake.Client(), sendTimeout).Send(t.Context(), sent))
 
-		require.Len(t, store.ListUserDevicesCalls(), 1)
-		assert.Equal(t, sent.UserID, store.ListUserDevicesCalls()[0].UserID)
+		require.Len(t, store.ListPendingDevicesCalls(), 1)
+		assert.Equal(t, db.ListPendingDevicesParams{NotificationID: sent.ID, UserID: sent.UserID}, store.ListPendingDevicesCalls()[0].Arg)
 		require.Len(t, store.GetOverdueAppointmentCalls(), 1)
 		assert.Equal(t, db.GetOverdueAppointmentParams{ID: sent.AppointmentID, UserID: sent.UserID}, store.GetOverdueAppointmentCalls()[0].Arg)
 	})
@@ -474,7 +496,7 @@ func TestFirebaseStore(t *testing.T) {
 
 	t.Run("returns the error of reading the devices", func(t *testing.T) {
 		firebase, _ := newFailing(t, func(store *notifymock.MockStore) {
-			store.ListUserDevicesFunc = func(context.Context, uuid.UUID) ([]db.Device, error) { return nil, errStore }
+			store.ListPendingDevicesFunc = func(context.Context, db.ListPendingDevicesParams) ([]db.Device, error) { return nil, errStore }
 		})
 
 		require.ErrorIs(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)), errStore)
@@ -487,6 +509,41 @@ func TestFirebaseStore(t *testing.T) {
 
 		require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
 		assert.Contains(t, firebase.logs.String(), errStore.Error())
+	})
+}
+
+func TestFirebaseRecordsDeliveries(t *testing.T) {
+	newRecording := func(t *testing.T, record func(context.Context, db.RecordDeliveryParams) error) sender {
+		t.Helper()
+		fake := newFakeFCM(t, map[string]answer{firstFID: accepted})
+		store := newStore(overdueAppointment(fido), device(firstFID, db.DeviceLocaleIt))
+		store.RecordDeliveryFunc = record
+
+		return newSender(t, store, fake.URL, fake.Client(), sendTimeout)
+	}
+
+	t.Run("a delivery that cannot be saved is logged and not sent again", func(t *testing.T) {
+		firebase := newRecording(t, func(context.Context, db.RecordDeliveryParams) error { return errStore })
+
+		require.NoError(t, firebase.Send(t.Context(), notification(notify.KindAppointmentOverdue)))
+		assert.Contains(t, firebase.logs.String(), errStore.Error())
+	})
+
+	t.Run("an accepted message is saved during a shutdown", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		client := &http.Client{Transport: roundTripper(func(*http.Request) (*http.Response, error) {
+			cancel()
+
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+		})}
+		store := newStore(overdueAppointment(fido), device(firstFID, db.DeviceLocaleIt))
+		store.RecordDeliveryFunc = func(ctx context.Context, _ db.RecordDeliveryParams) error { return ctx.Err() }
+		firebase := newSender(t, store, baseURL, client, sendTimeout)
+
+		require.NoError(t, firebase.Send(ctx, notification(notify.KindAppointmentOverdue)))
+		assert.Len(t, store.RecordDeliveryCalls(), 1)
+		assert.Empty(t, firebase.logs.String())
 	})
 }
 
@@ -569,8 +626,18 @@ func TestServiceAccountTokens(t *testing.T) {
 
 		_, err := notify.NewServiceAccountTokens(account, server.Client(), sendTimeout).AccessToken(t.Context())
 
-		require.Error(t, err)
+		require.ErrorIs(t, err, notify.ErrConfiguration)
 		assert.NotContains(t, err.Error(), account.PrivateKey)
+	})
+
+	t.Run("a server error is not a configuration error", func(t *testing.T) {
+		var requests atomic.Int32
+		server := newTokenServer(t, &requests, answer{status: http.StatusServiceUnavailable, body: `{}`})
+
+		_, err := notify.NewServiceAccountTokens(configtest.NewServiceAccount(t, server.URL), server.Client(), sendTimeout).AccessToken(t.Context())
+
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, notify.ErrConfiguration)
 	})
 
 	t.Run("a hanging server is abandoned at the timeout on every retry", func(t *testing.T) {
