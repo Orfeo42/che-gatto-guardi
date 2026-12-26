@@ -68,10 +68,12 @@ func (e env) register(t *testing.T, userID uuid.UUID, input api.DeviceInput) api
 
 func (e env) list(t *testing.T, userID uuid.UUID) []db.Device {
 	t.Helper()
-	rows, err := e.queries.ListUserDevices(t.Context(), userID)
+	rows, err := e.tx.Query(t.Context(), "SELECT * FROM devices WHERE user_id = @user_id ORDER BY created_at, id", pgx.NamedArgs{"user_id": userID})
+	require.NoError(t, err)
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[db.Device])
 	require.NoError(t, err)
 
-	return rows
+	return found
 }
 
 func idContext(t *testing.T, id uuid.UUID) context.Context {

@@ -37,38 +37,6 @@ func (q *Queries) DeleteUserDevice(ctx context.Context, arg DeleteUserDevicePara
 	return id, err
 }
 
-const listUserDevices = `-- name: ListUserDevices :many
-SELECT id, user_id, token, platform, locale, created_at, updated_at FROM devices WHERE user_id = $1 ORDER BY created_at, id
-`
-
-func (q *Queries) ListUserDevices(ctx context.Context, userID uuid.UUID) ([]Device, error) {
-	rows, err := q.db.Query(ctx, listUserDevices, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Device
-	for rows.Next() {
-		var i Device
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Token,
-			&i.Platform,
-			&i.Locale,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const registerDevice = `-- name: RegisterDevice :one
 INSERT INTO devices (user_id, token, platform, locale)
 VALUES ($1, $2, $3, $4)
