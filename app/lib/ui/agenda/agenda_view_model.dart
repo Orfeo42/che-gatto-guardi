@@ -9,9 +9,9 @@ import '../core/calendar.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
 
-enum AgendaMode { day, week, list }
+enum AgendaMode { day, week, month, list }
 
-enum AgendaStatusFilter { toMark, scheduled, done, cancelled, noShow, all }
+enum AgendaStatusFilter { all, scheduled, done, cancelled, noShow }
 
 class AgendaDay {
   const AgendaDay(this.day, this.appointments);
@@ -25,26 +25,30 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     this._appointments,
     this._services,
     this._users, {
-    DateTime? today,
-  }) : _date = dayStart(today ?? DateTime.now());
+    DateTime Function() now = DateTime.now,
+  }) : _now = now,
+       _date = dayStart(now());
 
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
   final UserRepository _users;
+  final DateTime Function() _now;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
   ApiFailure? _reloadFailure;
   AgendaMode _mode = AgendaMode.day;
-  AgendaStatusFilter _statusFilter = AgendaStatusFilter.toMark;
+  AgendaStatusFilter _statusFilter = AgendaStatusFilter.all;
   DateTime _date;
   DateTime? _listFrom;
   DateTime? _listTo;
   String? _userId;
+  bool _showingPending = false;
   bool _lookupsLoaded = false;
   List<Service> _serviceList = const [];
   List<User> _userList = const [];
   List<Appointment> _appointmentList = const [];
+  List<Appointment> _pendingList = const [];
   int _generation = 0;
 
   LoadStatus get status => _status;
@@ -53,16 +57,44 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
   AgendaMode get mode => _mode;
   AgendaStatusFilter get statusFilter => _statusFilter;
   DateTime get date => _date;
-  DateTime? get listFrom => _listFrom;
+  DateTime get today => dayStart(_now());
+  DateTime get listFrom => _listFrom ?? today;
+  bool get listStartsToday => listFrom == today;
+  bool get showingPending => _showingPending;
+  int get pendingCount => _pendingList.length;
   DateTime? get listTo => _listTo;
   String? get userId => _userId;
   List<User> get users => _userList;
 
-  DateTime get rangeStart =>
-      _mode == AgendaMode.week ? weekStart(_date) : _date;
+  bool get showsListFilters => _mode == AgendaMode.list && !_showingPending;
 
-  DateTime get rangeEnd =>
-      addDays(rangeStart, _mode == AgendaMode.week ? daysPerWeek : 1);
+  int get activeFilterCount => [
+    if (showsListFilters) _statusFilter != AgendaStatusFilter.all,
+    if (showsListFilters) _listTo != null,
+    _userId != null,
+  ].where((isActive) => isActive).length;
+
+  DateTime get rangeStart => switch (_mode) {
+    AgendaMode.week => weekStart(_date),
+    AgendaMode.month => monthStart(_date),
+    AgendaMode.day || AgendaMode.list => _date,
+  };
+
+  DateTime get rangeEnd => switch (_mode) {
+    AgendaMode.week => addDays(rangeStart, daysPerWeek),
+    AgendaMode.month => addMonths(_date, 1),
+    AgendaMode.day || AgendaMode.list => addDays(rangeStart, 1),
+  };
+
+  List<DateTime> get monthDays => [
+    for (var offset = 0; offset < monthEnd(_date).day; offset++)
+      addDays(monthStart(_date), offset),
+  ];
+
+  List<Appointment> appointmentsOn(DateTime day) => [
+    for (final appointment in _sorted)
+      if (_overlaps(appointment, day, addDays(day, 1))) appointment,
+  ];
 
   String serviceName(String serviceId) {
     for (final service in _serviceList) {
@@ -82,12 +114,16 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     return userId;
   }
 
+  List<Appointment> get _sorted =>
+      [..._appointmentList]..sort((a, b) => a.startAt.compareTo(b.startAt));
+
   List<AgendaDay> get days {
-    final sorted = [..._appointmentList]
-      ..sort((a, b) => a.startAt.compareTo(b.startAt));
-    final clampTo = _mode == AgendaMode.list ? null : rangeStart;
+    final clampTo = switch (_mode) {
+      AgendaMode.list => _showingPending ? null : listFrom,
+      _ => rangeStart,
+    };
     final days = <AgendaDay>[];
-    for (final appointment in sorted) {
+    for (final appointment in _sorted) {
       var day = dayStart(appointment.startAt.toLocal());
       if (clampTo != null && day.isBefore(clampTo)) {
         day = clampTo;
@@ -111,21 +147,43 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   Future<void> setMode(AgendaMode mode) {
     _mode = mode;
+    _showingPending = false;
     return load();
   }
 
-  Future<void> previous() {
-    _date = addDays(_date, _mode == AgendaMode.week ? -daysPerWeek : -1);
+  Future<void> previous() => _move(-1);
+
+  Future<void> next() => _move(1);
+
+  Future<void> _move(int steps) {
+    _date = switch (_mode) {
+      AgendaMode.week => addDays(_date, steps * daysPerWeek),
+      AgendaMode.month => _dayInMonth(addMonths(_date, steps)),
+      AgendaMode.day || AgendaMode.list => addDays(_date, steps),
+    };
     return load();
   }
 
-  Future<void> next() {
-    _date = addDays(_date, _mode == AgendaMode.week ? daysPerWeek : 1);
+  DateTime _dayInMonth(DateTime month) =>
+      monthStart(today) == month ? today : month;
+
+  Future<void> goToToday() {
+    _date = today;
     return load();
   }
 
-  Future<void> today() {
-    _date = dayStart(DateTime.now());
+  void selectDay(DateTime day) {
+    _date = dayStart(day);
+    notifyListeners();
+  }
+
+  Future<void> showPending() {
+    _showingPending = true;
+    return load();
+  }
+
+  Future<void> hidePending() {
+    _showingPending = false;
     return load();
   }
 
@@ -139,14 +197,27 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     return load();
   }
 
-  Future<void> setListRange(DateTime? from, DateTime? to) {
-    _listFrom = from == null ? null : dayStart(from);
+  Future<void> setListFrom(DateTime? from) {
+    final day = from == null ? null : dayStart(from);
+    _listFrom = day == today ? null : day;
+    return load();
+  }
+
+  Future<void> setListTo(DateTime? to) {
     _listTo = to == null ? null : dayStart(to);
     return load();
   }
 
+  Future<void> clearFilters() {
+    if (showsListFilters) {
+      _statusFilter = AgendaStatusFilter.all;
+      _listTo = null;
+    }
+    _userId = null;
+    return load();
+  }
+
   AppointmentStatus? get _queryStatus => switch (_statusFilter) {
-    AgendaStatusFilter.toMark ||
     AgendaStatusFilter.scheduled => AppointmentStatus.scheduled,
     AgendaStatusFilter.done => AppointmentStatus.done,
     AgendaStatusFilter.cancelled => AppointmentStatus.cancelled,
@@ -154,18 +225,43 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     AgendaStatusFilter.all => null,
   };
 
+  bool _overlaps(Appointment appointment, DateTime from, DateTime? to) =>
+      appointment.endAt.isAfter(from) &&
+      (to == null || appointment.startAt.isBefore(to));
+
+  Future<List<Appointment>> _fetchPending() async {
+    final now = _now();
+    final appointments = await _appointments.list(
+      to: now,
+      userId: _userId,
+      status: AppointmentStatus.scheduled,
+    );
+    return [
+      for (final appointment in appointments)
+        if (!appointment.endAt.isAfter(now)) appointment,
+    ];
+  }
+
+  Future<List<Appointment>> _fetchRange() async {
+    final isList = _mode == AgendaMode.list;
+    final from = isList ? listFrom : rangeStart;
+    final listEnd = _listTo == null ? null : addDays(_listTo!, 1);
+    final to = isList ? listEnd : rangeEnd;
+    final appointments = await _appointments.list(
+      from: from,
+      to: to,
+      userId: _userId,
+      status: isList ? _queryStatus : null,
+    );
+    return [
+      for (final appointment in appointments)
+        if (_overlaps(appointment, from, to)) appointment,
+    ];
+  }
+
   Future<void> _fetch() async {
     final generation = ++_generation;
     _reloadFailure = null;
-    final now = DateTime.now();
-    final isList = _mode == AgendaMode.list;
-    final toMark = isList && _statusFilter == AgendaStatusFilter.toMark;
-    final listToEnd = _listTo == null ? null : addDays(_listTo!, 1);
-    final DateTime? from = isList ? _listFrom : rangeStart;
-    final DateTime? rangeTo = isList ? listToEnd : rangeEnd;
-    final DateTime? to = toMark && (rangeTo == null || rangeTo.isAfter(now))
-        ? now
-        : rangeTo;
     try {
       if (!_lookupsLoaded) {
         final services = await _services.list();
@@ -177,23 +273,20 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
         _userList = users;
         _lookupsLoaded = true;
       }
-      final appointments = await _appointments.list(
-        from: from,
-        to: to,
-        userId: _userId,
-        status: isList ? _queryStatus : null,
-      );
+      final pending = _mode == AgendaMode.list
+          ? await _fetchPending()
+          : const <Appointment>[];
       if (generation != _generation) {
         return;
       }
-      _appointmentList = [
-        for (final appointment in appointments)
-          if (toMark
-              ? !appointment.endAt.isAfter(now)
-              : (to == null || appointment.startAt.isBefore(to)) &&
-                    (from == null || appointment.endAt.isAfter(from)))
-            appointment,
-      ];
+      final shown = _mode == AgendaMode.list && _showingPending
+          ? pending
+          : await _fetchRange();
+      if (generation != _generation) {
+        return;
+      }
+      _pendingList = pending;
+      _appointmentList = shown;
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
       if (generation != _generation) {

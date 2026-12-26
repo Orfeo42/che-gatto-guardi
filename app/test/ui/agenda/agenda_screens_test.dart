@@ -480,7 +480,7 @@ void main() {
         expect(find.text('$_noonRange · Walk'), findsOneWidget);
       });
 
-      testWidgets('list view defaults to the appointments to be marked', (
+      testWidgets('list view shows the appointments from today', (
         tester,
       ) async {
         await _pumpApp(
@@ -501,8 +501,9 @@ void main() {
 
         await _tap(tester, find.text(texts.list));
 
-        expect(find.text(_secondDogLabel), findsOneWidget);
-        expect(find.text(_dogLabel), findsNothing);
+        expect(find.text(_dogLabel), findsOneWidget);
+        expect(find.text(_secondDogLabel), findsNothing);
+        expect(find.text(texts.scheduled), findsNothing);
       });
 
       testWidgets('an empty agenda says so', (tester) async {

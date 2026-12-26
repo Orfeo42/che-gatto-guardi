@@ -87,6 +87,51 @@
   "agendaModeDay": "Day",
   "agendaModeWeek": "Week",
   "agendaModeList": "List",
+  "agendaModeMonth": "Month",
+  "agendaFilters": "Filters",
+  "agendaFiltersActive": "Filters ({count})",
+  "@agendaFiltersActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agendaFiltersClear": "Clear filters",
+  "agendaFromToday": "From today, {date}",
+  "@agendaFromToday": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agendaFromDate": "From {date}",
+  "@agendaFromDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agendaPendingBanner": "{count, plural, =1{1 past appointment to mark} other{{count} past appointments to mark}}",
+  "@agendaPendingBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agendaPendingBack": "Back to the list",
+  "agendaCreateHere": "Create here",
+  "agendaDayCount": "{count, plural, =0{no appointments} =1{1 appointment} other{{count} appointments}}",
+  "@agendaDayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "agendaToday": "Today",
   "agendaPrevious": "Previous",
   "agendaNext": "Next",
@@ -94,7 +139,6 @@
   "agendaAssignee": "Assignee",
   "agendaAllUsers": "All assignees",
   "agendaStatus": "Status",
-  "agendaFilterToMark": "To be marked",
   "agendaFilterAll": "All",
   "agendaRangeFrom": "From",
   "agendaRangeTo": "To",

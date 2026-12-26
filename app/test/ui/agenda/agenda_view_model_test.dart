@@ -14,17 +14,15 @@ final _wednesday = DateTime(2026, 12, 23);
 final _monday = DateTime(2026, 12, 21);
 final _tuesday = DateTime(2026, 12, 22);
 final _thursday = DateTime(2026, 12, 24);
+final _friday = DateTime(2026, 12, 25);
+final _noon = DateTime(2026, 12, 23, _noonHour);
 final _nextMonday = DateTime(2026, 12, 28);
 final _previousMonday = DateTime(2026, 12, 14);
 final _rangeFrom = DateTime(2026, 12, 1);
-final _rangeTo = DateTime(2026, 12, 3);
-final _rangeAfterTo = DateTime(2026, 12, 4);
 const _eveningHour = 22;
 const _overnightHours = 12;
 const _boundaryHours = 2;
 const _runningMinutes = 10;
-const _afterNoonHours = 15;
-const _toleranceSeconds = 1;
 const _noonHour = 12;
 const _morningHour = 8;
 const _pastDays = 3;
@@ -59,6 +57,16 @@ class _GatedAppointmentRepository extends FakeAppointmentRepository {
   }
 }
 
+List<String> _ids(AgendaViewModel viewModel) => [
+  for (final day in viewModel.days)
+    for (final item in day.appointments) item.id,
+];
+
+List<DateTime> _markedDays(AgendaViewModel viewModel) => [
+  for (final day in viewModel.monthDays)
+    if (viewModel.appointmentsOn(day).isNotEmpty) day,
+];
+
 void main() {
   late FakeAppointmentRepository appointments;
   late FakeServiceRepository services;
@@ -73,7 +81,7 @@ void main() {
       appointments,
       services,
       users,
-      today: _wednesday,
+      now: () => _wednesday,
     );
   });
 
@@ -117,8 +125,8 @@ void main() {
     await viewModel.previous();
     expect(viewModel.rangeStart, _previousMonday);
 
-    await viewModel.today();
-    expect(viewModel.date, dayStart(DateTime.now()));
+    await viewModel.goToToday();
+    expect(viewModel.date, _wednesday);
   });
 
   test('lookups are fetched once across navigation', () async {
@@ -199,102 +207,299 @@ void main() {
   });
 
   group('list mode', () {
-    final now = DateTime.now();
     final ended = buildAppointment(
       id: 'ended',
-      startAt: now.subtract(const Duration(days: _pastDays)),
+      startAt: _wednesday.subtract(const Duration(days: _pastDays)),
+    );
+    final oldest = buildAppointment(
+      id: 'oldest',
+      startAt: _wednesday.subtract(const Duration(days: _pastDays * 2)),
     );
     final running = buildAppointment(
       id: 'running',
-      startAt: now.subtract(const Duration(minutes: _runningMinutes)),
+      startAt: _noon.subtract(const Duration(minutes: _runningMinutes)),
     );
     final upcoming = buildAppointment(
       id: 'upcoming',
-      startAt: now.add(const Duration(days: _futureDays)),
+      startAt: _wednesday.add(const Duration(days: _futureDays)),
     );
     final finished = buildAppointment(
       id: 'finished',
-      startAt: now.subtract(const Duration(days: _pastDays)),
+      startAt: _thursday.add(const Duration(hours: _morningHour)),
       status: AppointmentStatus.done,
     );
 
-    setUp(() {
-      appointments.appointments = [ended, running, upcoming, finished];
+    late AgendaViewModel model;
+
+    setUp(() async {
+      appointments.appointments = [upcoming, finished, running, ended, oldest];
+      model = AgendaViewModel(appointments, services, users, now: () => _noon);
+      await model.setMode(AgendaMode.list);
     });
 
-    test('defaults to scheduled appointments that already ended', () async {
-      await viewModel.setMode(AgendaMode.list);
-
-      expect(viewModel.statusFilter, AgendaStatusFilter.toMark);
+    test('shows everything from today without touching a filter', () {
+      expect(model.statusFilter, AgendaStatusFilter.all);
+      expect(model.listStartsToday, isTrue);
+      expect(model.activeFilterCount, 0);
       final call = appointments.listCalls.last;
-      expect(call.status, AppointmentStatus.scheduled);
-      expect(call.from, isNull);
-      expect(call.to, isNotNull);
+      expect(call.from, _wednesday);
+      expect(call.to, isNull);
+      expect(call.status, isNull);
+      expect(_ids(model), ['running', 'finished', 'upcoming']);
       expect(
-        call.to!.isAfter(
-          now.subtract(const Duration(seconds: _toleranceSeconds)),
-        ),
-        isTrue,
-      );
-      expect(
-        [
-          for (final day in viewModel.days)
-            for (final item in day.appointments) item.id,
-        ],
-        ['ended'],
+        [for (final day in model.days) day.day],
+        [_wednesday, _thursday, _friday],
       );
     });
 
-    test('scheduled shows the upcoming ones too', () async {
-      await viewModel.setMode(AgendaMode.list);
-      await viewModel.setStatusFilter(AgendaStatusFilter.scheduled);
+    test('counts the past appointments still to be marked', () {
+      expect(model.pendingCount, 2);
+    });
 
+    test('the pending view lists them from the oldest and goes back', () async {
+      await model.showPending();
+
+      expect(model.showingPending, isTrue);
+      expect(_ids(model), ['oldest', 'ended']);
       expect(appointments.listCalls.last.status, AppointmentStatus.scheduled);
-      expect(appointments.listCalls.last.to, isNull);
-      expect(
-        [
-          for (final day in viewModel.days)
-            for (final item in day.appointments) item.id,
-        ],
-        ['ended', 'running', 'upcoming'],
-      );
+      expect(appointments.listCalls.last.to, _noon);
+
+      await model.hidePending();
+
+      expect(model.showingPending, isFalse);
+      expect(_ids(model), ['running', 'finished', 'upcoming']);
     });
 
-    test('all sends no status and done sends done', () async {
-      await viewModel.setMode(AgendaMode.list);
+    test('changing the view leaves the pending one', () async {
+      await model.showPending();
 
-      await viewModel.setStatusFilter(AgendaStatusFilter.all);
-      expect(appointments.listCalls.last.status, isNull);
+      await model.setMode(AgendaMode.week);
 
-      await viewModel.setStatusFilter(AgendaStatusFilter.done);
+      expect(model.showingPending, isFalse);
+    });
+
+    test('an earlier start date shows the earlier appointments', () async {
+      await model.setListFrom(_previousMonday);
+
+      expect(model.listStartsToday, isFalse);
+      expect(appointments.listCalls.last.from, _previousMonday);
+      expect(_ids(model), [
+        'oldest',
+        'ended',
+        'running',
+        'finished',
+        'upcoming',
+      ]);
+
+      await model.setListFrom(null);
+      expect(model.listFrom, _wednesday);
+    });
+
+    test('picking today as start date is the default again', () async {
+      await model.setListFrom(_noon);
+
+      expect(model.listStartsToday, isTrue);
+    });
+
+    test('a running multi-day appointment is listed under the start', () async {
+      appointments.appointments = [
+        buildAppointment(
+          id: 'long',
+          startAt: _monday,
+          length: const Duration(days: _pastDays),
+        ),
+      ];
+
+      await model.refresh();
+
+      expect(model.days.single.day, _wednesday);
+    });
+
+    test('the status filter is sent and counted as active', () async {
+      await model.setStatusFilter(AgendaStatusFilter.done);
+
       expect(appointments.listCalls.last.status, AppointmentStatus.done);
-      expect(viewModel.days.single.appointments.single.id, 'finished');
+      expect(_ids(model), ['finished']);
+      expect(model.activeFilterCount, 1);
     });
 
-    test('the date range covers the whole last day', () async {
-      await viewModel.setMode(AgendaMode.list);
-      await viewModel.setStatusFilter(AgendaStatusFilter.all);
+    test('the end date covers the whole last day', () async {
+      await model.setListTo(_thursday.add(const Duration(hours: _noonHour)));
 
-      await viewModel.setListRange(
-        _rangeFrom.add(const Duration(hours: _afterNoonHours)),
-        _rangeTo.add(const Duration(hours: _morningHour)),
-      );
+      expect(appointments.listCalls.last.to, _friday);
+      expect(model.activeFilterCount, 1);
 
-      final call = appointments.listCalls.last;
-      expect(call.from, _rangeFrom);
-      expect(call.to, _rangeAfterTo);
-
-      await viewModel.setListRange(null, null);
-      expect(appointments.listCalls.last.from, isNull);
+      await model.setListTo(null);
       expect(appointments.listCalls.last.to, isNull);
     });
 
-    test('a range ending before now narrows the to-be-marked query', () async {
-      await viewModel.setMode(AgendaMode.list);
+    test('clearing the filters restores the whole list', () async {
+      await model.setStatusFilter(AgendaStatusFilter.done);
+      await model.setListTo(_thursday);
+      await model.setUser(otherUserId);
+      expect(model.activeFilterCount, 3);
 
-      await viewModel.setListRange(null, _rangeTo);
+      await model.clearFilters();
 
-      expect(appointments.listCalls.last.to, _rangeAfterTo);
+      expect(model.activeFilterCount, 0);
+      expect(_ids(model), ['running', 'finished', 'upcoming']);
+    });
+
+    test('the assignee filter applies to the pending counter too', () async {
+      await model.setUser(otherUserId);
+
+      expect(model.pendingCount, 0);
+      expect(_ids(model), isEmpty);
+    });
+  });
+
+  group('month mode', () {
+    late AgendaViewModel model;
+
+    AgendaViewModel buildModel(DateTime now) =>
+        AgendaViewModel(appointments, services, users, now: () => now);
+
+    setUp(() {
+      model = buildModel(_wednesday);
+    });
+
+    test('requests the whole month and selects today', () async {
+      await model.setMode(AgendaMode.month);
+
+      final call = appointments.listCalls.single;
+      expect(call.from, _rangeFrom);
+      expect(call.to, DateTime(2027));
+      expect(call.status, isNull);
+      expect(model.date, _wednesday);
+      expect(model.monthDays.first, _rangeFrom);
+      expect(model.monthDays.last, DateTime(2026, 12, 31));
+    });
+
+    test('moves between months across the year and back to today', () async {
+      await model.setMode(AgendaMode.month);
+
+      await model.next();
+      expect(model.date, DateTime(2027));
+      expect(appointments.listCalls.last.to, DateTime(2027, 2));
+
+      await model.previous();
+      expect(model.date, _wednesday);
+
+      await model.previous();
+      expect(model.date, DateTime(2026, 11));
+
+      await model.goToToday();
+      expect(model.date, _wednesday);
+      expect(appointments.listCalls.last.from, _rangeFrom);
+    });
+
+    test('a multi-day appointment marks each of its days', () async {
+      appointments.appointments = [
+        buildAppointment(
+          startAt: _monday.add(const Duration(hours: _eveningHour)),
+          length: const Duration(days: _futureDays),
+        ),
+      ];
+
+      await model.setMode(AgendaMode.month);
+
+      expect(_markedDays(model), [_monday, _tuesday, _wednesday]);
+    });
+
+    test('an end at midnight does not mark the following day', () async {
+      appointments.appointments = [
+        buildAppointment(
+          startAt: _monday.add(const Duration(hours: _eveningHour)),
+          length: const Duration(hours: _boundaryHours),
+        ),
+      ];
+
+      await model.setMode(AgendaMode.month);
+
+      expect(_markedDays(model), [_monday]);
+    });
+
+    test('an appointment from the previous month marks its days', () async {
+      appointments.appointments = [
+        buildAppointment(
+          startAt: DateTime(2026, 11, 29, _noonHour),
+          length: const Duration(days: _pastDays),
+        ),
+      ];
+
+      await model.setMode(AgendaMode.month);
+
+      expect(_markedDays(model), [_rangeFrom, DateTime(2026, 12, 2)]);
+    });
+
+    for (final change in [DateTime(2026, 10, 25), DateTime(2027, 3, 28)]) {
+      test('the days are whole around the clock change of $change', () async {
+        final before = addDays(change, -1);
+        final after = addDays(change, 1);
+        appointments.appointments = [
+          buildAppointment(
+            startAt: DateTime(before.year, before.month, before.day, 12),
+            length: const Duration(days: _futureDays),
+          ),
+        ];
+        final month = buildModel(change);
+
+        await month.setMode(AgendaMode.month);
+
+        expect(month.monthDays, hasLength(monthEnd(change).day));
+        expect(month.monthDays.every((day) => day == dayStart(day)), isTrue);
+        expect(_markedDays(month), [before, change, after]);
+      });
+    }
+
+    test('selecting a day does not load again', () async {
+      await model.setMode(AgendaMode.month);
+
+      model.selectDay(_thursday);
+
+      expect(model.date, _thursday);
+      expect(appointments.listCalls, hasLength(1));
+    });
+
+    test('the assignee filter applies and is counted', () async {
+      appointments.appointments = [buildAppointment(startAt: _wednesday)];
+      await model.setMode(AgendaMode.month);
+
+      await model.setUser(otherUserId);
+
+      expect(appointments.listCalls.last.userId, otherUserId);
+      expect(model.activeFilterCount, 1);
+      expect(_markedDays(model), isEmpty);
+    });
+
+    test('a failing month is an error', () async {
+      appointments.listFailure = ApiFailure.network;
+
+      await model.setMode(AgendaMode.month);
+
+      expect(model.status, LoadStatus.error);
+      expect(model.failure, ApiFailure.network);
+    });
+
+    test('a slow answer for an old month is ignored', () async {
+      final gated = _GatedAppointmentRepository()
+        ..gateFirstCall = true
+        ..appointments = [buildAppointment(startAt: _wednesday)];
+      final slow = AgendaViewModel(
+        gated,
+        services,
+        users,
+        now: () => _wednesday,
+      );
+
+      final first = slow.setMode(AgendaMode.month);
+      await Future<void>.delayed(Duration.zero);
+      await slow.next();
+      gated.gate.complete();
+      await first;
+
+      expect(slow.date, DateTime(2027));
+      expect(slow.appointmentsOn(_wednesday), isEmpty);
     });
   });
 
@@ -355,7 +560,12 @@ void main() {
             startAt: _wednesday.add(const Duration(hours: _noonHour)),
           ),
         ];
-      final model = AgendaViewModel(gated, services, users, today: _wednesday);
+      final model = AgendaViewModel(
+        gated,
+        services,
+        users,
+        now: () => _wednesday,
+      );
 
       final first = model.load();
       await Future<void>.delayed(Duration.zero);
