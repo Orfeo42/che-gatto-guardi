@@ -67,6 +67,7 @@ GoRouter buildRouter({
                         path: newSegment,
                         builder: (context, state) => AppointmentEditorScreen(
                           appointmentId: null,
+                          initialDate: initialDateOf(state.uri),
                           appointments: repositories.appointments,
                           services: repositories.services,
                           users: repositories.users,

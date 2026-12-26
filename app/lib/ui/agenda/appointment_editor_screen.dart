@@ -41,9 +41,11 @@ class AppointmentEditorScreen extends StatefulWidget {
     required this.customers,
     required this.dogs,
     required this.currency,
+    this.initialDate,
   });
 
   final String? appointmentId;
+  final DateTime? initialDate;
   final AppointmentRepository appointments;
   final ServiceRepository services;
   final UserRepository users;
@@ -77,6 +79,7 @@ class _AppointmentEditorScreenState extends State<AppointmentEditorScreen> {
       widget.addresses,
       currency: widget.currency,
       locale: Localizations.localeOf(context).toString(),
+      today: widget.initialDate,
     );
     unawaited(_viewModel.load());
   }
