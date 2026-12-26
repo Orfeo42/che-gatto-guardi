@@ -23,6 +23,8 @@ const _rowDiscountMinor = 300;
 const _noMoney = 0;
 const _reason = 'loyal customer';
 
+const _expectedTotal = Money(amountMinor: _amountMinor, currency: _currency);
+
 Map<String, Object?> _money(int amountMinor) => {
   'amount_minor': amountMinor,
   'currency': _currency,
@@ -156,6 +158,7 @@ void main() {
         const InvoiceGenerateInput(
           customerId: _customerId,
           appointmentIds: [_appointmentId],
+          expectedTotal: _expectedTotal,
         ),
       );
 
@@ -165,6 +168,7 @@ void main() {
       expect(_requestBody(adapter), {
         'customer_id': _customerId,
         'appointment_ids': [_appointmentId],
+        'expected_total': _money(_amountMinor),
       });
     });
 
@@ -313,6 +317,7 @@ void main() {
           const InvoiceGenerateInput(
             customerId: _customerId,
             appointmentIds: [_appointmentId],
+            expectedTotal: _expectedTotal,
           ),
         ),
         throwsA(

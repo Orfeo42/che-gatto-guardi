@@ -30,6 +30,7 @@ extension ProblemCodeMessage on ProblemCode {
     ProblemCode.invoiceNotDraft => l10n.problemInvoiceNotDraft,
     ProblemCode.invoiceNotSent => l10n.problemInvoiceNotSent,
     ProblemCode.lastInvoiceRow => l10n.problemLastInvoiceRow,
+    ProblemCode.invoiceTotalChanged => l10n.problemInvoiceTotalChanged,
     ProblemCode.appointmentNotScheduled => l10n.problemAppointmentNotScheduled,
     ProblemCode.appointmentNotStarted => l10n.problemAppointmentNotStarted,
     ProblemCode.appointmentAlreadyScheduled =>
