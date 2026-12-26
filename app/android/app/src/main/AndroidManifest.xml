@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The backup leaves out the id of the device on the server: a new phone
+         restored with it would remove the old one. -->
     <application
-        android:label="che_gatto_guardi"
+        android:label="Che gatto guardi"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
