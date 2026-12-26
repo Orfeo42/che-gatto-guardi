@@ -1,6 +1,7 @@
 package invoices_test
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"testing"
@@ -396,6 +397,54 @@ func TestGenerateExpectedTotal(t *testing.T) {
 		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(expectedInDollars))
 		assert.Equal(t, apperr.ReasonDiscountExceedsAmount, apperr.ReasonOf(exceeding))
 		assert.Equal(t, 0, e.countInvoices(t, b.customer.customerID))
+	})
+}
+
+func TestDeleteInvoiceRowConcurrently(t *testing.T) {
+	e := newEnv(t)
+
+	t.Run("removing every row at once leaves one with its total and dates", func(t *testing.T) {
+		b := e.newBilling(t)
+		b.threeMonths(t)
+		draft := e.mustGenerate(t, b.customer.customerID)
+		ctx := context.WithoutCancel(t.Context())
+		tx, err := e.pool.Begin(ctx)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
+		_, err = tx.Exec(ctx, "SELECT id FROM invoices WHERE id = @id FOR UPDATE", pgx.NamedArgs{"id": draft.Id})
+		require.NoError(t, err)
+		errs := make(chan error, len(draft.Rows))
+		for _, row := range draft.Rows {
+			go func() {
+				_, deleteErr := e.deleteRow(t, draft.Id, row.Id)
+				errs <- deleteErr
+			}()
+		}
+		require.Eventually(t, func() bool {
+			var waiting int
+			countErr := e.pool.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
+
+			return countErr == nil && waiting == len(draft.Rows)
+		}, blockTimeout, blockPoll)
+
+		require.NoError(t, tx.Commit(ctx))
+
+		var refused []error
+		for range draft.Rows {
+			if got := <-errs; got != nil {
+				refused = append(refused, got)
+			}
+		}
+		require.Len(t, refused, 1)
+		require.ErrorIs(t, refused[0], apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonLastInvoiceRow, apperr.ReasonOf(refused[0]))
+		stored, err := e.get(t, draft.Id)
+		require.NoError(t, err)
+		require.Len(t, stored.Rows, 1)
+		assert.Equal(t, eur(perUnitPrice), stored.Subtotal)
+		assert.Equal(t, eur(perUnitPrice), stored.Total)
+		assert.Equal(t, stored.Rows[0].ServiceDate, stored.PeriodFrom)
+		assert.Equal(t, stored.Rows[0].ServiceDate, stored.PeriodTo)
 	})
 }
 
