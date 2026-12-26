@@ -408,6 +408,9 @@ func TestDeleteInvoiceRowConcurrently(t *testing.T) {
 		b.threeMonths(t)
 		draft := e.mustGenerate(t, b.customer.customerID)
 		ctx := context.WithoutCancel(t.Context())
+		observer, err := pgx.Connect(ctx, "")
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, observer.Close(ctx)) })
 		tx, err := e.pool.Begin(ctx)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = tx.Rollback(ctx) })
@@ -422,7 +425,7 @@ func TestDeleteInvoiceRowConcurrently(t *testing.T) {
 		}
 		require.Eventually(t, func() bool {
 			var waiting int
-			countErr := e.pool.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
+			countErr := observer.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
 
 			return countErr == nil && waiting == len(draft.Rows)
 		}, blockTimeout, blockPoll)
