@@ -7,6 +7,7 @@ void main() {
       workerPath(
         page: Uri.parse('https://gatto.example/#/customers/1'),
         apiBaseUrl: '/api/v1',
+        savingText: 'Saving… & wait',
       ),
     );
 
@@ -14,6 +15,7 @@ void main() {
     expect(path.queryParameters, {
       'api': 'https://gatto.example/api/v1',
       'agenda': 'https://gatto.example/#/agenda',
+      'saving': 'Saving… & wait',
     });
   });
 
@@ -22,6 +24,7 @@ void main() {
       workerPath(
         page: Uri.parse('http://localhost:8090/'),
         apiBaseUrl: 'http://localhost:8080/api/v1',
+        savingText: 'Saving…',
       ),
     );
 

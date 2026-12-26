@@ -2,12 +2,17 @@
 // they can be tested. The service worker loads this file as a classic script.
 (() => {
   const requestTimeoutMs = 15000;
-  const conflictStatus = 409;
   const icon = 'icons/Icon-192.png';
   const kinds = ['appointment_overdue', 'appointment_reminder'];
   const actions = {
     done: { path: 'done', message: 'done_message' },
     'no-show': { path: 'no-show', message: 'no_show_message' },
+  };
+
+  // The text of a refused change, by the code of the API.
+  const refusals = {
+    appointment_not_scheduled: 'changed_message',
+    appointment_not_started: 'not_started_message',
   };
 
   function buttonsOf(message) {
@@ -22,17 +27,25 @@
 
   function settingsFrom(workerUrl) {
     const parameters = new URL(workerUrl).searchParams;
-    return { api: parameters.get('api'), agenda: parameters.get('agenda') };
+    return {
+      api: parameters.get('api'),
+      agenda: parameters.get('agenda'),
+      saving: parameters.get('saving'),
+    };
   }
 
   function createPushWorker({ settings, fetch, clients, registration }) {
-    function show(message, body, buttons) {
+    // The appointments with a button at work.
+    const running = new Set();
+
+    function show(message, body, { buttons = [], silent = false } = {}) {
       return registration.showNotification(message.title, {
         body,
         icon,
         tag: message.appointment_id,
         // Browsers refuse it without a tag.
-        renotify: Boolean(message.appointment_id),
+        renotify: !silent && Boolean(message.appointment_id),
+        silent,
         data: message,
         actions: buttons,
       });
@@ -53,22 +66,38 @@
           `${settings.api}/appointments/${id}/${action.path}`,
           { method: 'POST', signal: AbortSignal.timeout(requestTimeoutMs) },
         );
-        if (response.status === conflictStatus) {
-          return message.changed_message;
+        if (response.ok) {
+          return message[action.message];
         }
-        return response.ok ? message[action.message] : message.failed_message;
+        const { code } = await response.json();
+        const refusal = Object.hasOwn(refusals, code) ? refusals[code] : null;
+        return message[refusal ?? 'failed_message'];
       } catch {
         return message.failed_message;
       }
     }
 
     async function runAction(action, message) {
-      await show(message, await change(action, message), []);
+      await show(message, settings.saving, { silent: true });
+      await show(message, await change(action, message));
       for (const page of await pages()) {
         page.postMessage({
           type: 'appointment_changed',
           appointment_id: message.appointment_id,
         });
+      }
+    }
+
+    async function runOnce(action, message) {
+      const id = message.appointment_id;
+      if (running.has(id)) {
+        return;
+      }
+      running.add(id);
+      try {
+        await runAction(action, message);
+      } finally {
+        running.delete(id);
       }
     }
 
@@ -94,13 +123,20 @@
       const message = payload?.data;
       // Every push must show something, also of a kind added later.
       if (message?.title) {
-        await show(message, message.body, buttonsOf(message));
+        await show(message, message.body, { buttons: buttonsOf(message) });
       }
     }
 
-    async function handleClick(actionId, message) {
+    async function handleClick(actionId, notification) {
+      const message = notification.data;
       const action = Object.hasOwn(actions, actionId) ? actions[actionId] : null;
-      await (action ? runAction(action, message) : open(message));
+      if (action) {
+        // The notification stays until the result replaces it.
+        await runOnce(action, message);
+        return;
+      }
+      notification.close();
+      await open(message);
     }
 
     return { handlePush, handleClick };
