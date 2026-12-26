@@ -13,6 +13,7 @@ import 'package:che_gatto_guardi/data/price_repository.dart';
 import 'package:che_gatto_guardi/data/repositories.dart';
 import 'package:che_gatto_guardi/data/service_repository.dart';
 
+import 'fake_push.dart';
 import 'fake_settings_repository.dart';
 import 'fake_user_repository.dart';
 
@@ -445,6 +446,9 @@ class FakeAppointmentRepository implements AppointmentRepository {
   final updatedIds = <String>[];
   final cancelled = <String>[];
   final doneIds = <String>[];
+
+  /// Holds [done] until completed.
+  Completer<void>? doneGate;
   final noShowIds = <String>[];
   final reopened = <String>[];
   final previewed = <AppointmentPreviewInput>[];
@@ -596,6 +600,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
   @override
   Future<Appointment> done(String id) async {
     doneIds.add(id);
+    await doneGate?.future;
     return _setStatus(id, AppointmentStatus.done);
   }
 
@@ -853,6 +858,7 @@ class FakeRepositories {
   final invoices = FakeInvoiceRepository();
   final users = FakeUserRepository();
   final settings = FakeSettingsRepository();
+  late final push = FakePush(settings: settings);
 
   Repositories get repositories => Repositories(
     customers: customers,

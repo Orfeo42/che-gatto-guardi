@@ -63,7 +63,7 @@ garage-bootstrap:
 test_db_suffix := "_test"
 test_bucket_suffix := "-test"
 
-test: test-backend test-app
+test: test-backend test-app test-worker
 
 [working-directory: 'backend']
 test-backend pkgs="./...":
@@ -89,6 +89,10 @@ test-integration pkgs="./...": garage-bootstrap test-db
 [working-directory: 'app']
 test-app:
     fvm flutter test
+
+[working-directory: 'app']
+test-worker:
+    node --test 'test/web/*.test.mjs'
 
 lint: lint-backend lint-app
 

@@ -13,6 +13,7 @@ import 'dogs/dog_detail_screen.dart';
 import 'invoices/invoice_detail_screen.dart';
 import 'invoices/invoice_list_screen.dart';
 import 'invoices/invoice_paths.dart';
+import 'notifications/notifications_view_model.dart';
 import 'services/service_list_screen.dart';
 import 'shell/shell_screen.dart';
 import 'shell/shell_view_model.dart';
@@ -20,13 +21,19 @@ import 'shell/shell_view_model.dart';
 const customerIdParameter = 'customerId';
 const dogIdParameter = 'dogId';
 
-GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
+GoRouter buildRouter({
+  required ShellViewModel shellViewModel,
+  required NotificationsViewModel notificationsViewModel,
+  required Repositories repositories,
+  required Stream<String> appointmentChanges,
+}) {
   return GoRouter(
     initialLocation: Destination.agenda.path,
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => ShellScreen(
           viewModel: shellViewModel,
+          notifications: notificationsViewModel,
           navigationShell: navigationShell,
         ),
         branches: [
@@ -40,6 +47,7 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                       appointments: repositories.appointments,
                       services: repositories.services,
                       users: repositories.users,
+                      changes: appointmentChanges,
                     ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
@@ -79,6 +87,7 @@ GoRouter buildRouter(ShellViewModel shellViewModel, Repositories repositories) {
                             appointments: repositories.appointments,
                             services: repositories.services,
                             users: repositories.users,
+                            changes: appointmentChanges,
                           );
                         },
                         routes: [

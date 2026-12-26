@@ -3,6 +3,7 @@ import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fake_push.dart';
 import '../fake_repositories.dart';
 import '../fake_settings_repository.dart';
 import '../fake_user_repository.dart';
@@ -32,9 +33,12 @@ Future<FakeUserRepository> pumpApp(
     FakeSettingsRepository()..failing = settingsFailing,
   );
   await viewModel.load();
+  final push = FakePush();
   await tester.pumpWidget(
     App(
       shellViewModel: viewModel,
+      notificationsViewModel: push.viewModel,
+      notifications: push.notifications,
       repositories: FakeRepositories().repositories,
     ),
   );

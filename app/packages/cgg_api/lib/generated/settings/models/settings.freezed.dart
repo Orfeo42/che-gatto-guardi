@@ -27,20 +27,20 @@ $SettingsCopyWith<Settings> get copyWith => _$SettingsCopyWithImpl<Settings>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as Settings;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Settings&&(identical(other.defaultCurrency, _this.defaultCurrency) || other.defaultCurrency == _this.defaultCurrency)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Settings&&(identical(other.defaultCurrency, _this.defaultCurrency) || other.defaultCurrency == _this.defaultCurrency)&&(identical(other.push, _this.push) || other.push == _this.push)&&const DeepCollectionEquality().equals(other.additionalProperties, _this.additionalProperties));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Settings;
-  return Object.hash(runtimeType,_this.defaultCurrency,const DeepCollectionEquality().hash(_this.additionalProperties));
+  return Object.hash(runtimeType,_this.defaultCurrency,_this.push,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
 @override
 String toString() {
   final _this = this as Settings;
-  return 'Settings(defaultCurrency: ${_this.defaultCurrency}, additionalProperties: ${_this.additionalProperties})';
+  return 'Settings(defaultCurrency: ${_this.defaultCurrency}, push: ${_this.push}, additionalProperties: ${_this.additionalProperties})';
 }
 
 
@@ -51,11 +51,11 @@ abstract mixin class $SettingsCopyWith<$Res>  {
   factory $SettingsCopyWith(Settings value, $Res Function(Settings) _then) = _$SettingsCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: "default_currency", required: true, disallowNullValue: true) String defaultCurrency,@JsonKey(readValue: Settings._extras, fromJson: Settings._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
+@JsonKey(name: "default_currency", required: true, disallowNullValue: true) String defaultCurrency,@JsonKey(disallowNullValue: true, includeIfNull: false) PushSettings? push,@JsonKey(readValue: Settings._extras, fromJson: Settings._readExtras, includeToJson: false) Map<String, Object?> additionalProperties
 });
 
 
-
+$PushSettingsCopyWith<$Res>? get push;
 
 }
 /// @nodoc
@@ -68,14 +68,27 @@ class _$SettingsCopyWithImpl<$Res>
 
 /// Create a copy of Settings
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? defaultCurrency = null,Object? additionalProperties = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? defaultCurrency = null,Object? push = freezed,Object? additionalProperties = null,}) {
   return _then(Settings(
 defaultCurrency: null == defaultCurrency ? _self.defaultCurrency : defaultCurrency // ignore: cast_nullable_to_non_nullable
-as String,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
+as String,push: freezed == push ? _self.push : push // ignore: cast_nullable_to_non_nullable
+as PushSettings?,additionalProperties: null == additionalProperties ? _self.additionalProperties : additionalProperties // ignore: cast_nullable_to_non_nullable
 as Map<String, Object?>,
   ));
 }
+/// Create a copy of Settings
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PushSettingsCopyWith<$Res>? get push {
+    if (_self.push == null) {
+    return null;
+  }
 
+  return $PushSettingsCopyWith<$Res>(_self.push!, (value) {
+    return _then(_self.copyWith(push: value));
+  });
+}
 }
 
 

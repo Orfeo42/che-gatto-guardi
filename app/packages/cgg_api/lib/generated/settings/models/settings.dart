@@ -2,6 +2,8 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'push_settings.dart';
+
 part 'settings.freezed.dart';
 part 'settings.g.dart';
 
@@ -16,6 +18,10 @@ class const Settings({
   @JsonKey(name: "default_currency", required: true, disallowNullValue: true)
   required final String defaultCurrency,
 
+  /// Public Firebase settings the app needs to receive push notifications. Absent when the server does not send them.
+  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  final PushSettings? push,
+
   @JsonKey(
     readValue: Settings._extras,
     fromJson: Settings._readExtras,
@@ -23,7 +29,7 @@ class const Settings({
   )
   final Map<String, Object?> additionalProperties = const {},
 }) with _$Settings {
-  static const _knownKeys = <String>{"default_currency"};
+  static const _knownKeys = <String>{"default_currency", "push"};
 
   factory Settings.fromJson(Map<String, Object?> json) =>
       _$SettingsFromJson(json);

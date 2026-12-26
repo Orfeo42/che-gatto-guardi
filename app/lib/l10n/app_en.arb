@@ -272,5 +272,14 @@
   "problemStorageUnavailable": "The file storage is unreachable, try again later",
   "problemPhotoChanging": "The photo was changed while it was loading: try again.",
   "problemValidationFailed": "The data entered is not valid",
-  "problemInternal": "Server error, try again later"
+  "problemInternal": "Server error, try again later",
+  "close": "Close",
+  "notifications": "Notifications",
+  "notificationsOnDevice": "Notifications on this device",
+  "notificationsDescription": "When one of your appointments has ended and is still to be marked",
+  "notificationsUnsupported": "Notifications are not available here. Use Chrome, Edge or the Android app. If you are already in the app, close it and open it again.",
+  "notificationsDenied": "Notifications are blocked on this device. Allow them in the settings of the browser or of the phone, then try again.",
+  "notificationsFailed": "Unable to change the notifications, try again later",
+  "notificationsChannel": "Appointments",
+  "notificationsSaving": "Saving… If this message stays, open the appointment to check."
 }

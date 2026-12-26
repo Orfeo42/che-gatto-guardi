@@ -21,6 +21,7 @@ const (
 	versionBeforePricing = 5
 	versionPricing       = 6
 	versionDefaultPrice  = 8
+	versionPushDevices   = 9
 
 	seedPriceRows = `
 INSERT INTO users (id, oidc_subject, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'migration-subject', 'Sitter', 'sitter@example.com', 'sitter');
@@ -58,6 +59,12 @@ INSERT INTO invoice_rows (invoice_id, customer_id, appointment_id, dog_id, servi
 	selectSourceLabels    = "SELECT pg_type.typname, pg_enum.enumlabel FROM pg_enum JOIN pg_type ON pg_type.oid = pg_enum.enumtypid WHERE pg_type.typname = 'price_source' ORDER BY pg_enum.enumsortorder"
 	selectPriceColumns    = "SELECT table_name::text, column_name::text FROM information_schema.columns WHERE (table_name = 'services' AND column_name = 'default_price') OR (table_name = 'appointment_dogs' AND column_name IN ('price', 'price_source', 'price_override', 'pricing', 'billing_step_minutes')) ORDER BY table_name, column_name"
 	markInvoiceRowDefault = "UPDATE invoice_rows SET price_source = 'default'"
+
+	markFirstNotified   = "UPDATE appointments SET overdue_notified_at = '2026-03-06 10:00+00' WHERE id = '00000000-0000-0000-0000-0000000000a1'"
+	selectNotified      = "SELECT right(appointment_id::text, 2), kind::text || ' ' || (delivered_at = '2026-03-06 10:00+00' AND closed_at IS NOT NULL)::text FROM appointment_notifications ORDER BY appointment_id, kind"
+	selectNotifiedAt    = "SELECT right(id::text, 2), (overdue_notified_at = '2026-03-06 10:00+00')::text FROM appointments WHERE overdue_notified_at IS NOT NULL ORDER BY id"
+	insertGivenUp       = "INSERT INTO appointment_notifications (appointment_id, kind, attempts, next_attempt_at, closed_at) VALUES ('00000000-0000-0000-0000-0000000000a2', 'appointment_overdue', 10, now(), '2026-03-06 10:00+00')"
+	selectPushStructure = "SELECT 'table', table_name::text FROM information_schema.tables WHERE table_name IN ('devices', 'appointment_notifications', 'notification_deliveries') UNION ALL SELECT 'column', column_name::text FROM information_schema.columns WHERE column_name = 'overdue_notified_at' UNION ALL SELECT 'type', typname::text FROM pg_type WHERE typname IN ('device_platform', 'device_locale', 'notification_kind') AND typtype = 'e' ORDER BY 1, 2"
 
 	seedPricingRows = `
 INSERT INTO users (id, oidc_subject, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'migration-subject', 'Sitter', 'sitter@example.com', 'sitter');
@@ -206,5 +213,52 @@ func TestDefaultPriceMigration(t *testing.T) {
 		assert.Equal(t, saved, d.pairs(t, selectSavedPrices))
 		assert.Equal(t, terms, d.pairs(t, selectSavedTerms))
 		assert.Equal(t, upColumns, d.pairs(t, selectPriceColumns))
+	})
+}
+
+func TestPushDevicesMigration(t *testing.T) {
+	d := newScratchDatabase(t)
+	ctx := context.WithoutCancel(t.Context())
+
+	_, err := d.provider.UpTo(ctx, versionPricing)
+	require.NoError(t, err)
+	_, err = d.conn.ExecContext(ctx, seedPriceRows+markFirstNotified)
+	require.NoError(t, err)
+	_, err = d.provider.UpTo(ctx, versionDefaultPrice)
+	require.NoError(t, err)
+
+	structure := []string{
+		"table=appointment_notifications", "table=devices", "table=notification_deliveries",
+		"type=device_locale", "type=device_platform", "type=notification_kind",
+	}
+
+	t.Run("up closes both notifications of the appointments already notified", func(t *testing.T) {
+		_, upErr := d.provider.UpTo(ctx, versionPushDevices)
+		require.NoError(t, upErr)
+
+		assert.Equal(t, []string{"a1=appointment_overdue true", "a1=appointment_reminder true"}, d.pairs(t, selectNotified))
+		assert.Equal(t, structure, d.pairs(t, selectPushStructure))
+	})
+
+	t.Run("down restores the column, also for a notification given up", func(t *testing.T) {
+		_, execErr := d.conn.ExecContext(ctx, insertGivenUp)
+		require.NoError(t, execErr)
+
+		_, downErr := d.provider.DownTo(ctx, versionDefaultPrice)
+		require.NoError(t, downErr)
+
+		assert.Equal(t, []string{"column=overdue_notified_at"}, d.pairs(t, selectPushStructure))
+		assert.Equal(t, []string{"a1=true", "a2=true"}, d.pairs(t, selectNotifiedAt))
+	})
+
+	t.Run("up again works the same way", func(t *testing.T) {
+		_, upErr := d.provider.UpTo(ctx, versionPushDevices)
+		require.NoError(t, upErr)
+
+		assert.Equal(t, []string{
+			"a1=appointment_overdue true", "a1=appointment_reminder true",
+			"a2=appointment_overdue true", "a2=appointment_reminder true",
+		}, d.pairs(t, selectNotified))
+		assert.Equal(t, structure, d.pairs(t, selectPushStructure))
 	})
 }

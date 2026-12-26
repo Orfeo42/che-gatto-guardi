@@ -1331,42 +1331,71 @@ func TestListAppointments(t *testing.T) {
 	})
 }
 
-func TestOverdueNotifiedAtReset(t *testing.T) {
+func TestNotificationsReset(t *testing.T) {
 	e := newEnv(t)
-	markNotified := func(id uuid.UUID) {
-		e.exec(t, "UPDATE appointments SET overdue_notified_at = now() WHERE id = @id", pgx.NamedArgs{"id": id})
+	fixture := e.createCustomerWithDog(t)
+	otherDog := e.createNamedDog(t, fixture.customerID, otherDogName)
+	otherService := e.createService(t)
+	otherUser := e.createUser(t)
+	notified := func(t *testing.T, input *api.AppointmentInput) uuid.UUID {
+		t.Helper()
+		id := e.create(t, input).Id
+		e.exec(t, `INSERT INTO appointment_notifications (appointment_id, kind, attempts, next_attempt_at, delivered_at, closed_at)
+			SELECT @id, kind, 1, now(), now(), now() FROM unnest(enum_range(NULL::notification_kind)) AS kind`, pgx.NamedArgs{"id": id})
+
+		return id
 	}
-	notifiedAt := func(id uuid.UUID) *time.Time {
-		var value *time.Time
-		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT overdue_notified_at FROM appointments WHERE id = @id", pgx.NamedArgs{"id": id}).Scan(&value))
+	count := func(t *testing.T, id uuid.UUID) int {
+		t.Helper()
+		var found int
+		require.NoError(t, e.pool.QueryRow(t.Context(), "SELECT count(*) FROM appointment_notifications WHERE appointment_id = @id", pgx.NamedArgs{"id": id}).Scan(&found))
 
-		return value
+		return found
 	}
 
-	t.Run("update clears overdue_notified_at", func(t *testing.T) {
-		fixture := e.createCustomerWithDog(t)
-		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
-		markNotified(created.Id)
-		require.NotNil(t, notifiedAt(created.Id))
+	const kinds = 2
+	tests := []struct {
+		name   string
+		change func(input *api.AppointmentInput)
+		want   int
+	}{
+		{name: "saving without changes keeps them", change: func(*api.AppointmentInput) {}, want: kinds},
+		{name: "a discount keeps them", change: func(input *api.AppointmentInput) {
+			input.Dogs[0].Discount = &api.Money{AmountMinor: 1, Currency: currencyEUR}
+		}, want: kinds},
+		{name: "another dog keeps them", change: func(input *api.AppointmentInput) { input.Dogs[0].DogId = otherDog }, want: kinds},
+		{name: "another service keeps them", change: func(input *api.AppointmentInput) { input.ServiceId = otherService }, want: kinds},
+		{name: "another start keeps them", change: func(input *api.AppointmentInput) { input.StartAt = input.StartAt.Add(-time.Minute) }, want: kinds},
+		{name: "another end deletes them", change: func(input *api.AppointmentInput) { input.EndAt = input.EndAt.Add(time.Minute) }},
+		{name: "another user deletes them", change: func(input *api.AppointmentInput) { input.UserId = otherUser }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			input := e.input(futureStart(), stop(fixture.dogID, firstStop))
+			id := notified(t, input)
+			other := notified(t, input)
+			test.change(input)
 
-		_, err := e.update(t, created.Id, e.input(futureStart(), stop(fixture.dogID, firstStop)))
+			_, err := e.update(t, id, input)
+
+			require.NoError(t, err)
+			assert.Equal(t, test.want, count(t, id))
+			assert.Equal(t, kinds, count(t, other))
+		})
+	}
+
+	t.Run("reopen deletes them", func(t *testing.T) {
+		input := e.input(futureStart(), stop(fixture.dogID, firstStop))
+		id, other := notified(t, input), notified(t, input)
+		_, err := e.cancel(t, id)
+		require.NoError(t, err)
+		require.Equal(t, kinds, count(t, id))
+
+		_, err = e.reopen(t, id)
 
 		require.NoError(t, err)
-		assert.Nil(t, notifiedAt(created.Id))
-	})
-
-	t.Run("reopen clears overdue_notified_at", func(t *testing.T) {
-		fixture := e.createCustomerWithDog(t)
-		created := e.create(t, e.input(futureStart(), stop(fixture.dogID, firstStop)))
-		_, err := e.cancel(t, created.Id)
-		require.NoError(t, err)
-		markNotified(created.Id)
-		require.NotNil(t, notifiedAt(created.Id))
-
-		_, err = e.reopen(t, created.Id)
-
-		require.NoError(t, err)
-		assert.Nil(t, notifiedAt(created.Id))
+		assert.Zero(t, count(t, id))
+		assert.Equal(t, kinds, count(t, other))
 	})
 }
 

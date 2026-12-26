@@ -29,12 +29,16 @@ class AppointmentDetailScreen extends StatefulWidget {
     required this.appointments,
     required this.services,
     required this.users,
+    required this.changes,
   });
 
   final String appointmentId;
   final AppointmentRepository appointments;
   final ServiceRepository services;
   final UserRepository users;
+
+  /// Appointments changed outside the app, by a notification button.
+  final Stream<String> changes;
 
   @override
   State<AppointmentDetailScreen> createState() =>
@@ -48,15 +52,20 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     widget.services,
     widget.users,
   );
+  late final StreamSubscription<String> _changes;
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
+    _changes = widget.changes
+        .where((id) => id == widget.appointmentId)
+        .listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
   void dispose() {
+    unawaited(_changes.cancel());
     _viewModel.dispose();
     super.dispose();
   }

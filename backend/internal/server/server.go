@@ -2,14 +2,18 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/google/uuid"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 	"github.com/rs/cors"
 
@@ -17,6 +21,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/appointments"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/devices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/invoices"
@@ -39,6 +44,7 @@ const (
 type Handlers struct {
 	Users        *users.Handlers
 	Settings     *settings.Handlers
+	Devices      *devices.Handlers
 	Customers    *customers.Handlers
 	Services     *services.Handlers
 	Prices       *prices.Handlers
@@ -56,6 +62,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	strict := api.NewStrictHandlerWithOptions(handlers{
 		usersHandlers:        domain.Users,
 		settingsHandlers:     domain.Settings,
+		devicesHandlers:      domain.Devices,
 		customersHandlers:    domain.Customers,
 		dogsHandlers:         domain.Dogs,
 		servicesHandlers:     domain.Services,
@@ -71,7 +78,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 				return
 			}
-			slog.InfoContext(r.Context(), "invalid request", slog.Any("error", err))
+			slog.InfoContext(r.Context(), "invalid request", slog.String("error", describeRequestError(err)))
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -132,13 +139,15 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	router := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 		BaseURL: api.BasePath,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			slog.InfoContext(r.Context(), "invalid request parameters", slog.Any("error", err))
+			slog.InfoContext(r.Context(), "invalid request parameters", slog.String("error", describeParameterError(err)))
 			problem.WriteReason(w, http.StatusBadRequest, apperr.ReasonValidationFailed)
 		},
 	})
 
+	filterOptions := openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc}
+	filterOptions.WithCustomSchemaErrorFunc(describeSchemaError)
 	validator := nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
-		Options:              openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
+		Options:              filterOptions,
 		Prefix:               api.BasePath,
 		DoNotValidateServers: true,
 		ErrorHandlerWithOpts: func(ctx context.Context, err error, w http.ResponseWriter, _ *http.Request, opts nethttpmiddleware.ErrorHandlerOpts) {
@@ -149,7 +158,7 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 
 				return
 			}
-			slog.InfoContext(ctx, "request validation failed", slog.Any("error", err), slog.Int("status", opts.StatusCode))
+			slog.InfoContext(ctx, "request validation failed", slog.String("error", describeValidationError(err)), slog.Int("status", opts.StatusCode))
 			switch opts.StatusCode {
 			case http.StatusBadRequest:
 				problem.WriteReason(w, opts.StatusCode, apperr.ReasonValidationFailed)
@@ -196,6 +205,66 @@ func New(domain Handlers, resolver identity.Resolver, webOrigin string) (http.Ha
 	}
 
 	return corsMiddleware.Handler(recoverPanics(limitUploads(limitBody(validator(identity.Middleware(resolver)(router)))))), nil
+}
+
+// describeSchemaError leaves out the rejected value, which can hold the Firebase installation ID of a device.
+func describeSchemaError(err *openapi3.SchemaError) string {
+	return fmt.Sprintf("error at \"/%s\": %s", strings.Join(err.JSONPointer(), "/"), schemaReason(err))
+}
+
+// schemaReason replaces the reason of a format failure, which can quote the value.
+func schemaReason(err *openapi3.SchemaError) string {
+	if err.SchemaField == "format" {
+		return "invalid " + err.Schema.Format
+	}
+
+	return err.Reason
+}
+
+// describeRequestError replaces the message of a body that cannot be decoded, which can quote part of it.
+func describeRequestError(err error) string {
+	var mismatch *json.UnmarshalTypeError
+	if errors.As(err, &mismatch) {
+		return fmt.Sprintf("field %q cannot be decoded as %s", mismatch.Field, mismatch.Type)
+	}
+	if cause := errors.Unwrap(err); uuid.IsInvalidLengthError(cause) {
+		return cause.Error()
+	}
+
+	return "the request body cannot be decoded"
+}
+
+// describeParameterError names the parameter and leaves out its value.
+func describeParameterError(err error) string {
+	var invalid *api.InvalidParamFormatError
+	if errors.As(err, &invalid) {
+		return fmt.Sprintf("parameter %q has an invalid format", invalid.ParamName)
+	}
+
+	return err.Error()
+}
+
+// describeValidationError leaves out the value of a parameter that cannot be parsed.
+func describeValidationError(err error) string {
+	var rejected *openapi3filter.RequestError
+	var unparsed *openapi3filter.ParseError
+	if !errors.As(err, &rejected) || rejected.Parameter == nil || !errors.As(err, &unparsed) {
+		return err.Error()
+	}
+
+	return fmt.Sprintf("parameter %q in %s has an error: %s", rejected.Parameter.Name, rejected.Parameter.In, parseReason(unparsed))
+}
+
+func parseReason(err *openapi3filter.ParseError) string {
+	if err.Reason != "" {
+		return err.Reason
+	}
+	var cause *openapi3filter.ParseError
+	if errors.As(err.Cause, &cause) {
+		return parseReason(cause)
+	}
+
+	return "invalid format"
 }
 
 type trackingWriter struct {
