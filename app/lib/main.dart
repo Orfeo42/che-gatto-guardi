@@ -4,26 +4,54 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:dio/dio.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'data/address_repository.dart';
 import 'data/appointment_repository.dart';
 import 'data/customer_repository.dart';
+import 'data/device_repository.dart';
 import 'data/dog_repository.dart';
 import 'data/invoice_repository.dart';
 import 'data/price_repository.dart';
 import 'data/repositories.dart';
 import 'data/service_repository.dart';
 import 'data/settings_repository.dart';
+import 'data/timed_dio.dart';
 import 'data/user_repository.dart';
+import 'locale.dart';
+import 'push/device_registration.dart';
+import 'push/device_store.dart';
+import 'push/firebase_push_messaging.dart';
+import 'push/push_platform.dart';
 import 'ui/app.dart';
+import 'ui/notifications/notifications_view_model.dart';
 import 'ui/shell/shell_view_model.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
   final users = ApiUserRepository(UsersClient(dio));
   final settings = ApiSettingsRepository(SettingsClient(dio));
+  final push = await createPushPlatform();
+  final notificationsViewModel = NotificationsViewModel(
+    settings,
+    push.notifications,
+    DeviceRegistration(
+      messaging: FirebasePushMessaging(
+        const PluginFirebaseGateway(),
+        push.platform,
+        worker: push.worker,
+      ),
+      devices: ApiDeviceRepository(DevicesClient(createTimedDio(apiBaseUrl))),
+      store: PreferencesDeviceStore(SharedPreferencesAsync()),
+      platform: push.platform,
+      locale: () => resolveDeviceLocale(
+        WidgetsBinding.instance.platformDispatcher.locales,
+      ),
+    ),
+  );
   final shellViewModel = ShellViewModel(users, settings);
   final repositories = Repositories(
     customers: ApiCustomerRepository(CustomersClient(dio)),
@@ -37,5 +65,13 @@ void main() {
     settings: settings,
   );
   unawaited(shellViewModel.load());
-  runApp(App(shellViewModel: shellViewModel, repositories: repositories));
+  unawaited(notificationsViewModel.load());
+  runApp(
+    App(
+      shellViewModel: shellViewModel,
+      notificationsViewModel: notificationsViewModel,
+      notifications: push.notifications,
+      repositories: repositories,
+    ),
+  );
 }

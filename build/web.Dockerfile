@@ -12,6 +12,8 @@ COPY app/packages/cgg_api/pubspec.yaml packages/cgg_api/
 RUN flutter pub get --enforce-lockfile
 COPY app/ ./
 RUN flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=/api/v1
+# Flutter's old service worker would remove the one of the push notifications.
+RUN grep -qxF '_flutter.loader.load();' build/web/flutter_bootstrap.js
 
 FROM nginx:1.30.9-alpine3.24-slim
 COPY build/nginx.conf /etc/nginx/nginx.conf

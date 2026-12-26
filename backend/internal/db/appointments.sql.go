@@ -16,7 +16,7 @@ const cancelScheduledAppointment = `-- name: CancelScheduledAppointment :one
 UPDATE appointments
 SET status = 'cancelled'
 WHERE id = $1 AND status = 'scheduled'
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 func (q *Queries) CancelScheduledAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -34,50 +34,9 @@ func (q *Queries) CancelScheduledAppointment(ctx context.Context, id uuid.UUID) 
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const claimOverdueAppointments = `-- name: ClaimOverdueAppointments :many
-UPDATE appointments
-SET overdue_notified_at = now()
-WHERE id IN (
-  SELECT candidates.id FROM appointments AS candidates
-  WHERE candidates.status = 'scheduled' AND candidates.end_at < now() AND candidates.overdue_notified_at IS NULL
-  ORDER BY candidates.end_at
-  LIMIT $1
-  FOR UPDATE SKIP LOCKED
-)
-AND overdue_notified_at IS NULL
-RETURNING id, user_id, overdue_notified_at
-`
-
-type ClaimOverdueAppointmentsRow struct {
-	ID                uuid.UUID
-	UserID            uuid.UUID
-	OverdueNotifiedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ClaimOverdueAppointments(ctx context.Context, batchSize int32) ([]ClaimOverdueAppointmentsRow, error) {
-	rows, err := q.db.Query(ctx, claimOverdueAppointments, batchSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimOverdueAppointmentsRow
-	for rows.Next() {
-		var i ClaimOverdueAppointmentsRow
-		if err := rows.Scan(&i.ID, &i.UserID, &i.OverdueNotifiedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const countAppointments = `-- name: CountAppointments :one
@@ -116,7 +75,7 @@ func (q *Queries) CountAppointments(ctx context.Context, arg CountAppointmentsPa
 const createAppointment = `-- name: CreateAppointment :one
 INSERT INTO appointments (start_at, end_at, service_id, user_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 type CreateAppointmentParams struct {
@@ -146,7 +105,6 @@ func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentPa
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -198,7 +156,7 @@ func (q *Queries) DeleteAppointmentDogs(ctx context.Context, appointmentID uuid.
 }
 
 const getAppointment = `-- name: GetAppointment :one
-SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at FROM appointments WHERE id = $1
+SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at FROM appointments WHERE id = $1
 `
 
 func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -216,7 +174,6 @@ func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -239,6 +196,46 @@ func (q *Queries) GetDefaultCustomerAddress(ctx context.Context, customerID uuid
 		&i.Notes,
 		&i.IsDefault,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getOverdueAppointment = `-- name: GetOverdueAppointment :one
+SELECT appointments.id, appointments.start_at, appointments.end_at, services.name AS service_name,
+  ARRAY(
+    SELECT dogs.name FROM appointment_dogs
+    JOIN dogs ON dogs.id = appointment_dogs.dog_id
+    WHERE appointment_dogs.appointment_id = appointments.id
+    ORDER BY appointment_dogs.stop_order
+  )::text[] AS dog_names
+FROM appointments
+JOIN services ON services.id = appointments.service_id
+WHERE appointments.id = $1 AND appointments.user_id = $2
+  AND appointments.status = 'scheduled' AND appointments.end_at < now()
+`
+
+type GetOverdueAppointmentParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetOverdueAppointmentRow struct {
+	ID          uuid.UUID
+	StartAt     pgtype.Timestamptz
+	EndAt       pgtype.Timestamptz
+	ServiceName string
+	DogNames    []string
+}
+
+func (q *Queries) GetOverdueAppointment(ctx context.Context, arg GetOverdueAppointmentParams) (GetOverdueAppointmentRow, error) {
+	row := q.db.QueryRow(ctx, getOverdueAppointment, arg.ID, arg.UserID)
+	var i GetOverdueAppointmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartAt,
+		&i.EndAt,
+		&i.ServiceName,
+		&i.DogNames,
 	)
 	return i, err
 }
@@ -316,7 +313,7 @@ func (q *Queries) ListAppointmentDogs(ctx context.Context, appointmentIds []uuid
 }
 
 const listAppointments = `-- name: ListAppointments :many
-SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at FROM appointments
+SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at FROM appointments
 WHERE ($1::timestamptz IS NULL OR end_at >= $1::timestamptz)
   AND ($2::timestamptz IS NULL OR start_at <= $2::timestamptz)
   AND ($3::uuid IS NULL OR user_id = $3::uuid)
@@ -368,7 +365,6 @@ func (q *Queries) ListAppointments(ctx context.Context, arg ListAppointmentsPara
 			&i.CalendarID,
 			&i.CalendarEventID,
 			&i.CalendarSyncStatus,
-			&i.OverdueNotifiedAt,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -382,7 +378,7 @@ func (q *Queries) ListAppointments(ctx context.Context, arg ListAppointmentsPara
 }
 
 const lockAppointment = `-- name: LockAppointment :one
-SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at FROM appointments WHERE id = $1 FOR UPDATE
+SELECT id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at FROM appointments WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -400,7 +396,6 @@ func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointmen
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -410,7 +405,7 @@ const markScheduledAppointmentDone = `-- name: MarkScheduledAppointmentDone :one
 UPDATE appointments
 SET status = 'done', done_at = now(), done_by = $1
 WHERE id = $2 AND status = 'scheduled' AND start_at <= now()
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 type MarkScheduledAppointmentDoneParams struct {
@@ -433,7 +428,6 @@ func (q *Queries) MarkScheduledAppointmentDone(ctx context.Context, arg MarkSche
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -443,7 +437,7 @@ const markScheduledAppointmentNoShow = `-- name: MarkScheduledAppointmentNoShow 
 UPDATE appointments
 SET status = 'no_show'
 WHERE id = $1 AND status = 'scheduled' AND start_at <= now()
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 func (q *Queries) MarkScheduledAppointmentNoShow(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -461,38 +455,18 @@ func (q *Queries) MarkScheduledAppointmentNoShow(ctx context.Context, id uuid.UU
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const releaseOverdueClaim = `-- name: ReleaseOverdueClaim :execrows
-UPDATE appointments
-SET overdue_notified_at = NULL
-WHERE id = $1 AND overdue_notified_at = $2
-`
-
-type ReleaseOverdueClaimParams struct {
-	ID        uuid.UUID
-	ClaimedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ReleaseOverdueClaim(ctx context.Context, arg ReleaseOverdueClaimParams) (int64, error) {
-	result, err := q.db.Exec(ctx, releaseOverdueClaim, arg.ID, arg.ClaimedAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const reopenAppointment = `-- name: ReopenAppointment :one
 UPDATE appointments
-SET status = 'scheduled', done_at = NULL, done_by = NULL, overdue_notified_at = NULL
+SET status = 'scheduled', done_at = NULL, done_by = NULL
 WHERE appointments.id = $1
   AND appointments.status <> 'scheduled'
   AND NOT EXISTS (SELECT 1 FROM invoice_rows WHERE invoice_rows.appointment_id = appointments.id)
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 func (q *Queries) ReopenAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -510,7 +484,6 @@ func (q *Queries) ReopenAppointment(ctx context.Context, id uuid.UUID) (Appointm
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -520,7 +493,7 @@ const setCalendarError = `-- name: SetCalendarError :one
 UPDATE appointments
 SET calendar_sync_status = 'error'
 WHERE id = $1
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 func (q *Queries) SetCalendarError(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -538,7 +511,6 @@ func (q *Queries) SetCalendarError(ctx context.Context, id uuid.UUID) (Appointme
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -548,7 +520,7 @@ const setCalendarEventDeleted = `-- name: SetCalendarEventDeleted :one
 UPDATE appointments
 SET calendar_sync_status = 'synced', calendar_event_id = NULL
 WHERE id = $1
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 func (q *Queries) SetCalendarEventDeleted(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -566,7 +538,6 @@ func (q *Queries) SetCalendarEventDeleted(ctx context.Context, id uuid.UUID) (Ap
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -576,7 +547,7 @@ const setCalendarSynced = `-- name: SetCalendarSynced :one
 UPDATE appointments
 SET calendar_sync_status = 'synced', calendar_event_id = COALESCE($1::text, calendar_event_id)
 WHERE id = $2
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 type SetCalendarSyncedParams struct {
@@ -599,7 +570,6 @@ func (q *Queries) SetCalendarSynced(ctx context.Context, arg SetCalendarSyncedPa
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -607,9 +577,9 @@ func (q *Queries) SetCalendarSynced(ctx context.Context, arg SetCalendarSyncedPa
 
 const updateScheduledAppointment = `-- name: UpdateScheduledAppointment :one
 UPDATE appointments
-SET start_at = $1, end_at = $2, service_id = $3, user_id = $4, overdue_notified_at = NULL
+SET start_at = $1, end_at = $2, service_id = $3, user_id = $4
 WHERE id = $5 AND status = 'scheduled'
-RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, overdue_notified_at, created_at
+RETURNING id, start_at, end_at, service_id, user_id, status, done_at, done_by, calendar_id, calendar_event_id, calendar_sync_status, created_at
 `
 
 type UpdateScheduledAppointmentParams struct {
@@ -641,7 +611,6 @@ func (q *Queries) UpdateScheduledAppointment(ctx context.Context, arg UpdateSche
 		&i.CalendarID,
 		&i.CalendarEventID,
 		&i.CalendarSyncStatus,
-		&i.OverdueNotifiedAt,
 		&i.CreatedAt,
 	)
 	return i, err

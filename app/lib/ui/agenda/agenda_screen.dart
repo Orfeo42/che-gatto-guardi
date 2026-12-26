@@ -25,11 +25,15 @@ class AgendaScreen extends StatefulWidget {
     required this.appointments,
     required this.services,
     required this.users,
+    required this.changes,
   });
 
   final AppointmentRepository appointments;
   final ServiceRepository services;
   final UserRepository users;
+
+  /// Appointments changed outside the app, by a notification button.
+  final Stream<String> changes;
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
@@ -41,15 +45,18 @@ class _AgendaScreenState extends State<AgendaScreen> {
     widget.services,
     widget.users,
   );
+  late final StreamSubscription<String> _changes;
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
+    _changes = widget.changes.listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
   void dispose() {
+    unawaited(_changes.cancel());
     _viewModel.dispose();
     super.dispose();
   }

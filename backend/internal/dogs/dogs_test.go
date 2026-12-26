@@ -25,6 +25,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config/configtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/storage/storagemock"
@@ -91,6 +92,7 @@ func newEnv(t *testing.T) env {
 	if testing.Short() {
 		t.Skip("integration test needs Postgres and S3")
 	}
+	configtest.ClearFirebaseEnv(t)
 	cfg := config.Load()
 	require.NoError(t, cfg.Validate())
 

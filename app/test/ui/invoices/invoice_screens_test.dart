@@ -244,7 +244,12 @@ Future<FakeRepositories> _pumpApp(
   final shell = ShellViewModel(FakeUserRepository(), fakes.settings);
   await shell.load();
   await tester.pumpWidget(
-    App(shellViewModel: shell, repositories: fakes.repositories),
+    App(
+      shellViewModel: shell,
+      notificationsViewModel: fakes.push.viewModel,
+      notifications: fakes.push.notifications,
+      repositories: fakes.repositories,
+    ),
   );
   await tester.pumpAndSettle();
   final navigation = find.byWidgetPredicate(

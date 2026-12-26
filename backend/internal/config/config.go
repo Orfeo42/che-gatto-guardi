@@ -29,6 +29,7 @@ const (
 	localUserEmailEnv   = "LOCAL_USER_EMAIL"
 	defaultCurrencyEnv  = "DEFAULT_CURRENCY"
 	overdueIntervalEnv  = "OVERDUE_CHECK_INTERVAL"
+	reminderDelayEnv    = "OVERDUE_REMINDER_DELAY"
 	timezoneEnv         = "APP_TIMEZONE"
 
 	defaultHealthPort      = "8081"
@@ -36,6 +37,7 @@ const (
 	defaultWebOrigin       = "http://localhost:8090"
 	defaultCurrency        = "EUR"
 	defaultOverdueInterval = "1m"
+	defaultReminderDelay   = "2h"
 	defaultTimezone        = "Europe/Rome"
 
 	currencyPattern = "^[A-Z]{3}$"
@@ -109,7 +111,9 @@ type Config struct {
 	rawLocalUserMail   string
 	rawCurrency        string
 	rawOverdueInterval string
+	rawReminderDelay   string
 	rawTimezone        string
+	rawFirebase        rawFirebase
 
 	healthPort      int
 	apiPort         int
@@ -119,7 +123,9 @@ type Config struct {
 	localUser       LocalUser
 	currency        string
 	overdueInterval time.Duration
+	reminderDelay   time.Duration
 	timezone        *time.Location
+	firebase        *Firebase
 }
 
 func Load() Config {
@@ -132,7 +138,9 @@ func Load() Config {
 		rawLocalUserMail:   os.Getenv(localUserEmailEnv),
 		rawCurrency:        envOrDefault(defaultCurrencyEnv, defaultCurrency),
 		rawOverdueInterval: envOrDefault(overdueIntervalEnv, defaultOverdueInterval),
+		rawReminderDelay:   envOrDefault(reminderDelayEnv, defaultReminderDelay),
 		rawTimezone:        envOrDefault(timezoneEnv, defaultTimezone),
+		rawFirebase:        loadFirebase(),
 		postgres: Postgres{
 			Host:     os.Getenv(postgresHostEnv),
 			User:     os.Getenv(postgresUserEnv),
@@ -183,18 +191,23 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	overdueInterval, err := time.ParseDuration(c.rawOverdueInterval)
+	overdueInterval, err := parseInterval(overdueIntervalEnv, c.rawOverdueInterval)
 	if err != nil {
-		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: errors.Join(ErrInvalidInterval, err)}
+		return err
 	}
-	if overdueInterval <= 0 {
-		return &ValueError{Variable: overdueIntervalEnv, Value: c.rawOverdueInterval, Err: ErrInvalidInterval}
+	reminderDelay, err := parseInterval(reminderDelayEnv, c.rawReminderDelay)
+	if err != nil {
+		return err
+	}
+	if err = c.validateFirebase(); err != nil {
+		return err
 	}
 
 	c.healthPort = healthPort
 	c.apiPort = apiPort
 	c.webOrigin = c.rawWebOrigin
 	c.overdueInterval = overdueInterval
+	c.reminderDelay = reminderDelay
 
 	return nil
 }
@@ -329,6 +342,10 @@ func (c Config) OverdueCheckInterval() time.Duration {
 	return c.overdueInterval
 }
 
+func (c Config) OverdueReminderDelay() time.Duration {
+	return c.reminderDelay
+}
+
 func (c Config) TimeZone() *time.Location {
 	return c.timezone
 }
@@ -340,6 +357,18 @@ func envOrDefault(variable, fallback string) string {
 	}
 
 	return value
+}
+
+func parseInterval(variable, raw string) (time.Duration, error) {
+	interval, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, &ValueError{Variable: variable, Value: raw, Err: errors.Join(ErrInvalidInterval, err)}
+	}
+	if interval <= 0 {
+		return 0, &ValueError{Variable: variable, Value: raw, Err: ErrInvalidInterval}
+	}
+
+	return interval, nil
 }
 
 func parsePort(variable, raw string, invalid error) (int, error) {

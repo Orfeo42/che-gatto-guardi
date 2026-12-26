@@ -20,6 +20,7 @@ import (
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/customers"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/devices"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/dogs"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/health"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/identity"
@@ -41,6 +42,7 @@ const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 60 * time.Second
+	pushTimeout       = 10 * time.Second
 	serverCount       = 2
 
 	migrateWaitInterval   = 2 * time.Second
@@ -81,7 +83,7 @@ func main() {
 		attrs := []slog.Attr{slog.Any("error", err)}
 		var valueErr *config.ValueError
 		if errors.As(err, &valueErr) {
-			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value))
+			attrs = append(attrs, slog.String("variable", valueErr.Variable), slog.String("value", valueErr.Value), slog.Any("reason", valueErr.Err))
 		}
 		switch command {
 		case commandMigrate:
@@ -181,7 +183,8 @@ func run(ctx context.Context) error {
 	}
 	domain := server.Handlers{
 		Users:        users.NewHandlers(queries),
-		Settings:     settings.NewHandlers(cfg.DefaultCurrency()),
+		Settings:     settings.NewHandlers(cfg.DefaultCurrency(), cfg.Firebase()),
+		Devices:      devices.NewHandlers(queries),
 		Customers:    customers.NewHandlers(pool),
 		Services:     services.NewHandlers(pool, cfg.DefaultCurrency()),
 		Prices:       prices.NewHandlers(pool, cfg.DefaultCurrency()),
@@ -206,7 +209,12 @@ func run(ctx context.Context) error {
 	defer jobs.Wait()
 	defer cancelJobs()
 	jobs.Go(func() {
-		overdue.NewJob(queries, notify.NewLog(slog.Default()), cfg.OverdueCheckInterval()).Run(jobCtx)
+		overdue.NewJob(overdue.JobParams{
+			Store:    overdue.NewStore(pool, cfg.OverdueReminderDelay()),
+			Notifier: newNotifier(cfg, queries),
+			Interval: cfg.OverdueCheckInterval(),
+			Logger:   slog.Default(),
+		}).Run(jobCtx)
 	})
 	slog.InfoContext(ctx, "servers listening", slog.Int("health_port", cfg.HealthPort()), slog.Int("api_port", cfg.APIPort()))
 
@@ -232,4 +240,24 @@ func run(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func newNotifier(cfg config.Config, queries *db.Queries) notify.Notifier {
+	firebase := cfg.Firebase()
+	if firebase == nil {
+		return notify.NewLog(slog.Default())
+	}
+
+	client := &http.Client{}
+
+	return notify.NewFirebase(notify.FirebaseParams{
+		Store:     queries,
+		Client:    client,
+		Tokens:    notify.NewServiceAccountTokens(firebase.ServiceAccount, client, pushTimeout),
+		BaseURL:   notify.FirebaseBaseURL,
+		ProjectID: firebase.ProjectID,
+		Location:  cfg.TimeZone(),
+		Timeout:   pushTimeout,
+		Logger:    slog.Default(),
+	})
 }

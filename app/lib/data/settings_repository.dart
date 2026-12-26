@@ -4,6 +4,9 @@ import 'api_exception.dart';
 
 abstract class SettingsRepository {
   Future<String> defaultCurrency();
+
+  /// Returns null when the server does not send push notifications.
+  Future<PushSettings?> push();
 }
 
 class ApiSettingsRepository implements SettingsRepository {
@@ -12,10 +15,14 @@ class ApiSettingsRepository implements SettingsRepository {
   final SettingsClient _client;
 
   @override
-  Future<String> defaultCurrency() async {
+  Future<String> defaultCurrency() async => (await _settings()).defaultCurrency;
+
+  @override
+  Future<PushSettings?> push() async => (await _settings()).push;
+
+  Future<Settings> _settings() async {
     try {
-      final settings = await _client.getSettings();
-      return settings.defaultCurrency;
+      return await _client.getSettings();
     } on Object catch (error) {
       throw ApiException.from(error);
     }

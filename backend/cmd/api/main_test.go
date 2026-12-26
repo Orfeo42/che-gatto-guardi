@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -18,9 +19,11 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/config/configtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db/dbtest"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/migrate"
+	"github.com/Orfeo42/che-gatto-guardi/backend/internal/notify"
 )
 
 const (
@@ -59,6 +62,7 @@ func setDummyEnv(t *testing.T) {
 	t.Setenv("S3_BUCKET", dummyValue)
 	t.Setenv("LOCAL_USER_NAME", localUserName)
 	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
+	configtest.ClearFirebaseEnv(t)
 }
 
 func setPostgresEnvFromLibpq(t *testing.T) {
@@ -80,6 +84,7 @@ func setPostgresEnvFromLibpq(t *testing.T) {
 	t.Setenv("S3_BUCKET", dummyValue)
 	t.Setenv("LOCAL_USER_NAME", localUserName)
 	t.Setenv("LOCAL_USER_EMAIL", localUserEmail)
+	configtest.ClearFirebaseEnv(t)
 }
 
 func freePort(t *testing.T) int {
@@ -183,6 +188,41 @@ func TestRun(t *testing.T) {
 	})
 }
 
+func TestNewNotifier(t *testing.T) {
+	newConfig := func(t *testing.T) config.Config {
+		t.Helper()
+		cfg := config.Load()
+		require.NoError(t, cfg.Validate())
+
+		return cfg
+	}
+
+	t.Run("logs when firebase is not configured", func(t *testing.T) {
+		setDummyEnv(t)
+
+		assert.IsType(t, &notify.Log{}, newNotifier(newConfig(t), nil))
+	})
+
+	t.Run("sends through firebase when it is configured", func(t *testing.T) {
+		setDummyEnv(t)
+		account := configtest.NewServiceAccount(t, "https://token.example.com")
+		key, err := json.Marshal(struct {
+			config.ServiceAccount
+			Type string `json:"type"`
+		}{ServiceAccount: account, Type: "service_account"})
+		require.NoError(t, err)
+		t.Setenv("FIREBASE_SERVICE_ACCOUNT", string(key))
+		t.Setenv("FIREBASE_PROJECT_ID", configtest.ProjectID)
+		t.Setenv("FIREBASE_API_KEY", dummyValue)
+		t.Setenv("FIREBASE_SENDER_ID", "123")
+		t.Setenv("FIREBASE_WEB_APP_ID", dummyValue)
+		t.Setenv("FIREBASE_WEB_VAPID_KEY", dummyValue)
+		t.Setenv("FIREBASE_ANDROID_APP_ID", dummyValue)
+
+		assert.IsType(t, &notify.Firebase{}, newNotifier(newConfig(t), nil))
+	})
+}
+
 func TestDispatch(t *testing.T) {
 	t.Run("no arguments serves", func(t *testing.T) {
 		setDummyEnv(t)
@@ -262,6 +302,7 @@ type failureLine struct {
 	Error         string   `json:"error"`
 	Variable      string   `json:"variable"`
 	Value         string   `json:"value"`
+	Reason        string   `json:"reason"`
 	Arguments     []string `json:"arguments"`
 	ValidCommands []string `json:"valid_commands"`
 }
@@ -321,6 +362,22 @@ func TestMainFunction(t *testing.T) {
 		assert.Equal(t, "migrate failed", line.Msg)
 		assert.Equal(t, "POSTGRES_PORT", line.Variable)
 		assert.Equal(t, invalidPort, line.Value)
+	})
+
+	t.Run("a wrong service account key reports the reason and not the key", func(t *testing.T) {
+		setDummyEnv(t)
+		for _, name := range []string{"PROJECT_ID", "API_KEY", "WEB_APP_ID", "WEB_VAPID_KEY", "ANDROID_APP_ID"} {
+			t.Setenv("FIREBASE_"+name, dummyValue)
+		}
+		t.Setenv("FIREBASE_SENDER_ID", "123")
+		t.Setenv("FIREBASE_SERVICE_ACCOUNT", "not a key")
+
+		line := runFailing(t, binary, os.Environ())
+
+		assert.Equal(t, "api stopped with error", line.Msg)
+		assert.Equal(t, "FIREBASE_SERVICE_ACCOUNT", line.Variable)
+		assert.Equal(t, config.ErrInvalidServiceAccount.Error(), line.Reason)
+		assert.Empty(t, line.Value)
 	})
 
 	t.Run("seed on a database with customers reports the refusal", func(t *testing.T) {

@@ -173,10 +173,14 @@ func (h *Handlers) UpdateAppointment(ctx context.Context, request api.UpdateAppo
 	}
 	kept := keptDogs(saved, locked.ServiceID, body.ServiceId)
 
+	endAt := pgtype.Timestamptz{Time: body.EndAt, Valid: true}
+	if err = queries.ResetMovedNotifications(ctx, db.ResetMovedNotificationsParams{AppointmentID: locked.ID, EndAt: endAt, UserID: body.UserId}); err != nil {
+		return nil, fmt.Errorf("reset notifications: %w", apperr.FromDB(err))
+	}
 	row, err := queries.UpdateScheduledAppointment(ctx, db.UpdateScheduledAppointmentParams{
 		ID:        request.AppointmentId,
 		StartAt:   pgtype.Timestamptz{Time: body.StartAt, Valid: true},
-		EndAt:     pgtype.Timestamptz{Time: body.EndAt, Valid: true},
+		EndAt:     endAt,
 		ServiceID: body.ServiceId,
 		UserID:    body.UserId,
 	})
@@ -321,6 +325,9 @@ func (h *Handlers) ReopenAppointment(ctx context.Context, request api.ReopenAppo
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reopen appointment: %w", apperr.FromDB(err))
+	}
+	if err = queries.ResetNotifications(ctx, row.ID); err != nil {
+		return nil, fmt.Errorf("reset notifications: %w", apperr.FromDB(err))
 	}
 
 	dogs, title, err := h.eventInputs(ctx, queries, row)

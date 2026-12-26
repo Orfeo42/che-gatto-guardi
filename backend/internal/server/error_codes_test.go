@@ -53,7 +53,7 @@ var assertIdents = []string{"assert", "require"}
 
 var storeMethods = []string{"Put", "Get"}
 
-var handlerPackages = []string{"users", "settings", "customers", "services", "prices", "dogs", "appointments", "invoices"}
+var handlerPackages = []string{"users", "settings", "devices", "customers", "services", "prices", "dogs", "appointments", "invoices"}
 
 var fromDBReasons = []apperr.Reason{
 	apperr.ReasonNotFound,

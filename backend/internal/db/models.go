@@ -137,6 +137,122 @@ func AllCalendarSyncStatusValues() []CalendarSyncStatus {
 	}
 }
 
+type DeviceLocale string
+
+const (
+	DeviceLocaleIt DeviceLocale = "it"
+	DeviceLocaleEn DeviceLocale = "en"
+)
+
+func (e *DeviceLocale) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DeviceLocale(s)
+	case string:
+		*e = DeviceLocale(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DeviceLocale: %T", src)
+	}
+	return nil
+}
+
+type NullDeviceLocale struct {
+	DeviceLocale DeviceLocale
+	Valid        bool // Valid is true if DeviceLocale is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDeviceLocale) Scan(value interface{}) error {
+	if value == nil {
+		ns.DeviceLocale, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DeviceLocale.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDeviceLocale) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DeviceLocale), nil
+}
+
+func (e DeviceLocale) Valid() bool {
+	switch e {
+	case DeviceLocaleIt,
+		DeviceLocaleEn:
+		return true
+	}
+	return false
+}
+
+func AllDeviceLocaleValues() []DeviceLocale {
+	return []DeviceLocale{
+		DeviceLocaleIt,
+		DeviceLocaleEn,
+	}
+}
+
+type DevicePlatform string
+
+const (
+	DevicePlatformWeb     DevicePlatform = "web"
+	DevicePlatformAndroid DevicePlatform = "android"
+)
+
+func (e *DevicePlatform) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DevicePlatform(s)
+	case string:
+		*e = DevicePlatform(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DevicePlatform: %T", src)
+	}
+	return nil
+}
+
+type NullDevicePlatform struct {
+	DevicePlatform DevicePlatform
+	Valid          bool // Valid is true if DevicePlatform is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDevicePlatform) Scan(value interface{}) error {
+	if value == nil {
+		ns.DevicePlatform, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DevicePlatform.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDevicePlatform) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DevicePlatform), nil
+}
+
+func (e DevicePlatform) Valid() bool {
+	switch e {
+	case DevicePlatformWeb,
+		DevicePlatformAndroid:
+		return true
+	}
+	return false
+}
+
+func AllDevicePlatformValues() []DevicePlatform {
+	return []DevicePlatform{
+		DevicePlatformWeb,
+		DevicePlatformAndroid,
+	}
+}
+
 type DiscountKind string
 
 const (
@@ -253,6 +369,64 @@ func AllInvoiceStatusValues() []InvoiceStatus {
 		InvoiceStatusDraft,
 		InvoiceStatusSent,
 		InvoiceStatusPaid,
+	}
+}
+
+type NotificationKind string
+
+const (
+	NotificationKindAppointmentOverdue  NotificationKind = "appointment_overdue"
+	NotificationKindAppointmentReminder NotificationKind = "appointment_reminder"
+)
+
+func (e *NotificationKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = NotificationKind(s)
+	case string:
+		*e = NotificationKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for NotificationKind: %T", src)
+	}
+	return nil
+}
+
+type NullNotificationKind struct {
+	NotificationKind NotificationKind
+	Valid            bool // Valid is true if NotificationKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullNotificationKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.NotificationKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.NotificationKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullNotificationKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.NotificationKind), nil
+}
+
+func (e NotificationKind) Valid() bool {
+	switch e {
+	case NotificationKindAppointmentOverdue,
+		NotificationKindAppointmentReminder:
+		return true
+	}
+	return false
+}
+
+func AllNotificationKindValues() []NotificationKind {
+	return []NotificationKind{
+		NotificationKindAppointmentOverdue,
+		NotificationKindAppointmentReminder,
 	}
 }
 
@@ -451,7 +625,6 @@ type Appointment struct {
 	CalendarID         pgtype.Text
 	CalendarEventID    pgtype.Text
 	CalendarSyncStatus CalendarSyncStatus
-	OverdueNotifiedAt  pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 }
 
@@ -467,6 +640,16 @@ type AppointmentDog struct {
 	PriceSource        PriceSource
 	Pricing            ServicePricing
 	BillingStepMinutes int32
+}
+
+type AppointmentNotification struct {
+	ID            uuid.UUID
+	AppointmentID uuid.UUID
+	Kind          NotificationKind
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	DeliveredAt   pgtype.Timestamptz
+	ClosedAt      pgtype.Timestamptz
 }
 
 type Customer struct {
@@ -488,6 +671,16 @@ type CustomerAddress struct {
 	Notes      pgtype.Text
 	IsDefault  bool
 	CreatedAt  pgtype.Timestamptz
+}
+
+type Device struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Token     string
+	Platform  DevicePlatform
+	Locale    DeviceLocale
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type Dog struct {
@@ -542,6 +735,12 @@ type InvoiceRow struct {
 	Discount      int64
 	Amount        int64
 	Currency      string
+}
+
+type NotificationDelivery struct {
+	NotificationID uuid.UUID
+	DeviceID       uuid.UUID
+	DeliveredAt    pgtype.Timestamptz
 }
 
 type Service struct {
