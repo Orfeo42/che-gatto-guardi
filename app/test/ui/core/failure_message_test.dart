@@ -28,7 +28,7 @@ void main() {
       };
 
       expect(
-        ProblemCode.nothingToBill.message(entry.value),
+        ProblemCode.appointmentNotBillable.message(entry.value),
         isNot(isIn(generic)),
       );
     });
