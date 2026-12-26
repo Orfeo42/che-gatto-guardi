@@ -32,6 +32,7 @@ import 'package:retrofit/retrofit.dart'
 import 'models/dog.dart' show Dog;
 import 'models/dog_input.dart' show DogInput;
 import 'models/dog_list.dart' show DogList;
+import 'models/dog_search_list.dart' show DogSearchList;
 
 part 'dogs_client.g.dart';
 
@@ -186,6 +187,78 @@ abstract class DogsClient {
     /// Customer id.
     @Path('customer_id') required String customerId,
     @Body() required DogInput body,
+  });
+  Future<DogSearchList> _listDogsWithOptions({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    int? limit,
+    int? offset,
+    String? q,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/dogs",
+      options: _options,
+      queryParameters: <String, Object?>{
+        if (limit != null) "limit": limit,
+        if (offset != null) "offset": offset,
+        if (q != null) "q": q,
+      },
+      cancelToken: cancelToken,
+    );
+    return DogSearchList.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// List the dogs of all customers
+  @GET('/dogs')
+  Future<DogSearchList> listDogs({
+    @Extras()
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+
+    /// Page size.
+    @Query('limit') int? limit,
+
+    /// Number of items to skip.
+    @Query('offset') int? offset,
+
+    /// Dog name or customer name search.
+    @Query('q') String? q,
   });
   Future<Dog> _getDogWithOptions({
     Map<String, Object?> extra = const {
@@ -645,6 +718,48 @@ class _DogsClientWithOptions extends _DogsClient {
             options: options,
             customerId: customerId,
             body: body,
+          );
+  }
+
+  @override
+  Future<DogSearchList> listDogs({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "/api/v1"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    int? limit,
+    int? offset,
+    String? q,
+  }) {
+    return options == null
+        ? super.listDogs(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            limit: limit,
+            offset: offset,
+            q: q,
+          )
+        : _listDogsWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            limit: limit,
+            offset: offset,
+            q: q,
           );
   }
 

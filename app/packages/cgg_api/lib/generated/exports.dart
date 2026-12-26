@@ -42,6 +42,8 @@ export 'dogs/models/dog.dart';
 export 'dogs/models/dog_input.dart';
 export 'dogs/models/dog_list.dart';
 export 'dogs/models/dog_photo_input.dart';
+export 'dogs/models/dog_search_list.dart';
+export 'dogs/models/dog_search_result.dart';
 export 'invoices/invoices_client.dart';
 export 'invoices/models/amount_discount_kind.dart';
 export 'invoices/models/discount.dart';

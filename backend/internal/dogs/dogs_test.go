@@ -112,8 +112,13 @@ func (e env) exec(t *testing.T, sql string, args pgx.NamedArgs) {
 
 func (e env) createCustomer(t *testing.T) uuid.UUID {
 	t.Helper()
+	return e.createNamedCustomer(t, namePrefix+"-"+uuid.NewString())
+}
+
+func (e env) createNamedCustomer(t *testing.T, name string) uuid.UUID {
+	t.Helper()
 	id := uuid.New()
-	e.exec(t, "INSERT INTO customers (id, name) VALUES (@id, @name)", pgx.NamedArgs{"id": id, "name": namePrefix + "-" + id.String()})
+	e.exec(t, "INSERT INTO customers (id, name) VALUES (@id, @name)", pgx.NamedArgs{"id": id, "name": name})
 	t.Cleanup(func() { e.exec(t, "DELETE FROM customers WHERE id = @id", pgx.NamedArgs{"id": id}) })
 
 	return id
@@ -163,6 +168,27 @@ func (e env) listDogs(t *testing.T, customerID uuid.UUID, limit, offset int) api
 	require.True(t, ok)
 
 	return api.DogList(list)
+}
+
+func (e env) searchDogs(t *testing.T, q *string, limit, offset int) api.DogSearchList {
+	t.Helper()
+	resp, err := e.handlers.ListDogs(t.Context(), api.ListDogsRequestObject{
+		Params: api.ListDogsParams{Q: q, Limit: &limit, Offset: &offset},
+	})
+	require.NoError(t, err)
+	list, ok := resp.(api.ListDogs200JSONResponse)
+	require.True(t, ok)
+
+	return api.DogSearchList(list)
+}
+
+func dogIDs(list api.DogSearchList) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(list.Items))
+	for _, item := range list.Items {
+		ids = append(ids, item.Dog.Id)
+	}
+
+	return ids
 }
 
 func (e env) putPhoto(t *testing.T, dogID uuid.UUID, data []byte) (api.Dog, error) {
@@ -348,6 +374,92 @@ func TestListCustomerDogs(t *testing.T) {
 	require.Len(t, paged.Items, smallPage)
 	assert.Equal(t, "Bruno", paged.Items[0].Name)
 	assert.Equal(t, dogRows, paged.Total)
+}
+
+func TestListDogsOfAllCustomers(t *testing.T) {
+	e := newEnv(t)
+	token := uuid.NewString()
+	firstName, secondName := token+" Bianchi", token+" Ferrari"
+	firstID := e.createNamedCustomer(t, firstName)
+	secondID := e.createNamedCustomer(t, secondName)
+	second := e.createDog(t, secondID, token+" Luna")
+	first := e.createDog(t, firstID, token+" Luna")
+	accented := e.createDog(t, secondID, token+" Lulù")
+
+	t.Run("same dog name lists both, told apart by customer, ordered by dog then customer", func(t *testing.T) {
+		query := token + " Luna"
+		list := e.searchDogs(t, &query, pageLimit, 0)
+
+		assert.Equal(t, 2, list.Total)
+		assert.Equal(t, []api.DogSearchResult{
+			{Dog: first, CustomerName: firstName},
+			{Dog: second, CustomerName: secondName},
+		}, list.Items)
+	})
+
+	t.Run("the customer name finds the customer's dogs", func(t *testing.T) {
+		query := strings.ToUpper(secondName)
+		list := e.searchDogs(t, &query, pageLimit, 0)
+
+		assert.Equal(t, 2, list.Total)
+		assert.Equal(t, []uuid.UUID{accented.Id, second.Id}, dogIDs(list))
+	})
+
+	t.Run("case is ignored and accents are not, as for customers", func(t *testing.T) {
+		upper, unaccented := strings.ToUpper(token+" Lulù"), token+" Lulu"
+
+		assert.Equal(t, []uuid.UUID{accented.Id}, dogIDs(e.searchDogs(t, &upper, pageLimit, 0)))
+		assert.Empty(t, e.searchDogs(t, &unaccented, pageLimit, 0).Items)
+	})
+
+	t.Run("paging walks every dog once and keeps the total", func(t *testing.T) {
+		var walked []uuid.UUID
+		for offset := range dogRows {
+			page := e.searchDogs(t, &token, smallPage, offset)
+			assert.Equal(t, dogRows, page.Total)
+			walked = append(walked, dogIDs(page)...)
+		}
+
+		assert.Equal(t, dogIDs(e.searchDogs(t, &token, pageLimit, 0)), walked)
+		assert.ElementsMatch(t, []uuid.UUID{first.Id, second.Id, accented.Id}, walked)
+		assert.Empty(t, e.searchDogs(t, &token, smallPage, dogRows).Items)
+	})
+
+	t.Run("without a search every dog is counted", func(t *testing.T) {
+		list := e.searchDogs(t, nil, pageLimit, 0)
+
+		assert.GreaterOrEqual(t, list.Total, dogRows)
+		assert.NotEmpty(t, list.Items)
+	})
+
+	t.Run("search without match is empty", func(t *testing.T) {
+		query := uuid.NewString()
+		list := e.searchDogs(t, &query, pageLimit, 0)
+
+		assert.Equal(t, 0, list.Total)
+		assert.Empty(t, list.Items)
+	})
+
+	t.Run("a result carries the photo path", func(t *testing.T) {
+		e.exec(t, "UPDATE dogs SET photo_key = @key WHERE id = @id", pgx.NamedArgs{"key": storedPhotoKey, "id": first.Id})
+		query := token + " Luna"
+		list := e.searchDogs(t, &query, smallPage, 0)
+
+		require.Len(t, list.Items, smallPage)
+		require.NotNil(t, list.Items[0].Dog.PhotoUrl)
+		assert.Equal(t, photoPathStart+first.Id.String()+photoPathEnd+storedVersion, *list.Items[0].Dog.PhotoUrl)
+	})
+
+	t.Run("percent and underscore are literal", func(t *testing.T) {
+		percent := e.createDog(t, firstID, token+" 100%")
+		underscore := e.createDog(t, firstID, token+" a_b")
+		e.createDog(t, firstID, token+" axb")
+		percentQuery, underscoreQuery, wildcard := token+" 100%", token+" a_b", token+"%Luna"
+
+		assert.Equal(t, []uuid.UUID{percent.Id}, dogIDs(e.searchDogs(t, &percentQuery, pageLimit, 0)))
+		assert.Equal(t, []uuid.UUID{underscore.Id}, dogIDs(e.searchDogs(t, &underscoreQuery, pageLimit, 0)))
+		assert.Empty(t, e.searchDogs(t, &wildcard, pageLimit, 0).Items)
+	})
 }
 
 func TestDeleteDogReferencedByAppointment(t *testing.T) {
