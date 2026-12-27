@@ -41,3 +41,21 @@ LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountCustomerDogs :one
 SELECT count(*) FROM dogs WHERE customer_id = @customer_id;
+
+-- name: ListDogs :many
+SELECT sqlc.embed(dogs), customers.name AS customer_name
+FROM dogs
+JOIN customers ON customers.id = dogs.customer_id
+WHERE sqlc.narg(q)::text IS NULL
+    OR position(lower(sqlc.narg(q)::text) in lower(dogs.name)) > 0
+    OR position(lower(sqlc.narg(q)::text) in lower(customers.name)) > 0
+ORDER BY dogs.name, customers.name, dogs.id
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: CountDogs :one
+SELECT count(*)
+FROM dogs
+JOIN customers ON customers.id = dogs.customer_id
+WHERE sqlc.narg(q)::text IS NULL
+    OR position(lower(sqlc.narg(q)::text) in lower(dogs.name)) > 0
+    OR position(lower(sqlc.narg(q)::text) in lower(customers.name)) > 0;

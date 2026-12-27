@@ -348,6 +348,25 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /dogs:
+    get:
+      operationId: listDogs
+      summary: List the dogs of all customers
+      x-error-codes: {}
+      tags: [Dogs]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/DogSearchQuery'
+      responses:
+        '200':
+          description: List the dogs of all customers.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DogSearchList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /dogs/{dog_id}:
     parameters:
       - $ref: '#/components/parameters/DogId'
@@ -1058,6 +1077,11 @@ components:
       in: query
       description: Customer name search.
       schema: {type: string}
+    DogSearchQuery:
+      name: q
+      in: query
+      description: Dog name or customer name search.
+      schema: {type: string}
     AppointmentFrom:
       name: from
       in: query
@@ -1320,6 +1344,12 @@ components:
         breed: {type: string, nullable: true}
         notes: {type: string, nullable: true}
         photo_url: {type: string, format: uri-reference, nullable: true, description: 'Path of the photo on this server, computed by the server. Its v query parameter changes when the photo is replaced.'}
+    DogSearchResult:
+      type: object
+      required: [dog, customer_name]
+      properties:
+        dog: {$ref: '#/components/schemas/Dog'}
+        customer_name: {type: string, description: 'Name of the customer owning the dog.'}
     DogInput:
       type: object
       required: [name]
@@ -1587,6 +1617,12 @@ components:
       required: [items, total]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Dog'}}
+        total: {type: integer, minimum: 0}
+    DogSearchList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DogSearchResult'}}
         total: {type: integer, minimum: 0}
     ServiceList:
       type: object

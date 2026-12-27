@@ -179,6 +179,47 @@ void main() {
       expect(adapter.requests.single.queryParameters['limit'], maxPageSize);
     });
 
+    test('search sends the query and page and resolves photos', () async {
+      final adapter = RecordingAdapter(
+        body: jsonEncode({
+          'items': [
+            {
+              'dog': {..._dogBody, 'photo_url': _photoPath},
+              'customer_name': 'Mario',
+            },
+          ],
+          'total': _secondPageOffset,
+        }),
+      );
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(adapter)),
+        Uri.parse(_androidApiBase),
+      );
+
+      final page = await repository.search(
+        query: _searchQuery,
+        offset: _secondPageOffset,
+      );
+
+      expect(page.total, _secondPageOffset);
+      expect(page.items.single.customerName, 'Mario');
+      expect(page.items.single.dog.photoUrl, _androidPhotoUrl);
+      final request = adapter.requests.single;
+      expect(request.path, '/dogs');
+      expect(request.queryParameters['q'], _searchQuery);
+      expect(request.queryParameters['offset'], _secondPageOffset);
+      expect(request.queryParameters['limit'], dogPageSize);
+    });
+
+    test('a failing search is an ApiException', () async {
+      final repository = ApiDogRepository(
+        DogsClient(dioWith(RecordingAdapter(body: 'not json'))),
+        Uri.parse(baseUrl),
+      );
+
+      await expectLater(repository.search(), throwsA(isA<ApiException>()));
+    });
+
     test('a photo path resolves against a relative web base', () async {
       final adapter = RecordingAdapter(
         body: jsonEncode({..._dogBody, 'photo_url': _photoPath}),

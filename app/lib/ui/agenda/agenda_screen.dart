@@ -15,6 +15,7 @@ import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
+import '../core/reload_on_return.dart';
 import 'agenda_paths.dart';
 import 'agenda_view_model.dart';
 import 'appointment_status_label.dart';
@@ -26,6 +27,7 @@ class AgendaScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.changes,
+    required this.pageObserver,
   });
 
   final AppointmentRepository appointments;
@@ -34,12 +36,14 @@ class AgendaScreen extends StatefulWidget {
 
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
+  final PageObserver pageObserver;
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
 }
 
-class _AgendaScreenState extends State<AgendaScreen> {
+class _AgendaScreenState extends State<AgendaScreen>
+    with ReloadOnReturn<AgendaScreen> {
   late final AgendaViewModel _viewModel = AgendaViewModel(
     widget.appointments,
     widget.services,
@@ -61,11 +65,13 @@ class _AgendaScreenState extends State<AgendaScreen> {
     super.dispose();
   }
 
-  Future<void> _open(String path) async {
-    await context.push(path);
-    if (!mounted) {
-      return;
-    }
+  void _open(String path) => unawaited(context.push<void>(path));
+
+  @override
+  PageObserver get pageObserver => widget.pageObserver;
+
+  @override
+  Future<void> reloadOnReturn() async {
     await _viewModel.refresh();
     final failure = _viewModel.reloadFailure;
     if (mounted && failure != null) {

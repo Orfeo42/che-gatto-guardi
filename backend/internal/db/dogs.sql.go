@@ -38,6 +38,22 @@ func (q *Queries) CountCustomerDogs(ctx context.Context, customerID uuid.UUID) (
 	return count, err
 }
 
+const countDogs = `-- name: CountDogs :one
+SELECT count(*)
+FROM dogs
+JOIN customers ON customers.id = dogs.customer_id
+WHERE $1::text IS NULL
+    OR position(lower($1::text) in lower(dogs.name)) > 0
+    OR position(lower($1::text) in lower(customers.name)) > 0
+`
+
+func (q *Queries) CountDogs(ctx context.Context, q_ pgtype.Text) (int64, error) {
+	row := q.db.QueryRow(ctx, countDogs, q_)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDogsByID = `-- name: CountDogsByID :one
 SELECT count(*) FROM dogs WHERE id = ANY($1::uuid[])
 `
@@ -143,6 +159,57 @@ func (q *Queries) ListCustomerDogs(ctx context.Context, arg ListCustomerDogsPara
 			&i.PhotoKey,
 			&i.Notes,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDogs = `-- name: ListDogs :many
+SELECT dogs.id, dogs.customer_id, dogs.name, dogs.breed, dogs.photo_key, dogs.notes, dogs.created_at, customers.name AS customer_name
+FROM dogs
+JOIN customers ON customers.id = dogs.customer_id
+WHERE $1::text IS NULL
+    OR position(lower($1::text) in lower(dogs.name)) > 0
+    OR position(lower($1::text) in lower(customers.name)) > 0
+ORDER BY dogs.name, customers.name, dogs.id
+LIMIT $3 OFFSET $2
+`
+
+type ListDogsParams struct {
+	Q          pgtype.Text
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ListDogsRow struct {
+	Dog          Dog
+	CustomerName string
+}
+
+func (q *Queries) ListDogs(ctx context.Context, arg ListDogsParams) ([]ListDogsRow, error) {
+	rows, err := q.db.Query(ctx, listDogs, arg.Q, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDogsRow
+	for rows.Next() {
+		var i ListDogsRow
+		if err := rows.Scan(
+			&i.Dog.ID,
+			&i.Dog.CustomerID,
+			&i.Dog.Name,
+			&i.Dog.Breed,
+			&i.Dog.PhotoKey,
+			&i.Dog.Notes,
+			&i.Dog.CreatedAt,
+			&i.CustomerName,
 		); err != nil {
 			return nil, err
 		}

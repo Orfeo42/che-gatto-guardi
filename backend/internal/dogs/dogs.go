@@ -51,6 +51,29 @@ func (h *Handlers) ListCustomerDogs(ctx context.Context, request api.ListCustome
 	return api.ListCustomerDogs200JSONResponse(api.DogList{Items: items, Total: int(total)}), nil
 }
 
+func (h *Handlers) ListDogs(ctx context.Context, request api.ListDogsRequestObject) (api.ListDogsResponseObject, error) {
+	rows, err := h.queries.ListDogs(ctx, db.ListDogsParams{
+		Q:          db.TextFromPtr(request.Params.Q),
+		PageOffset: int32(*request.Params.Offset),
+		PageLimit:  int32(*request.Params.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list dogs: %w", apperr.FromDB(err))
+	}
+
+	total, err := h.queries.CountDogs(ctx, db.TextFromPtr(request.Params.Q))
+	if err != nil {
+		return nil, fmt.Errorf("count dogs: %w", apperr.FromDB(err))
+	}
+
+	items := make([]api.DogSearchResult, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, api.DogSearchResult{Dog: toDog(row.Dog), CustomerName: row.CustomerName})
+	}
+
+	return api.ListDogs200JSONResponse(api.DogSearchList{Items: items, Total: int(total)}), nil
+}
+
 func (h *Handlers) CreateCustomerDog(ctx context.Context, request api.CreateCustomerDogRequestObject) (api.CreateCustomerDogResponseObject, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
