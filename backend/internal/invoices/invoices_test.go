@@ -2,6 +2,7 @@ package invoices_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -9,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -54,8 +54,6 @@ const (
 
 	firstMarch     = "2026-03-01"
 	lastMarch      = "2026-03-31"
-	wholeMarchFrom = firstMarch
-	wholeMarchTo   = lastMarch
 	longAgo        = "2020-01-01"
 	tenthMarch     = "2026-03-10"
 	ninthMarch     = "2026-03-09"
@@ -125,14 +123,6 @@ func (e env) at(t *testing.T, value string) time.Time {
 	require.NoError(t, err)
 
 	return parsed
-}
-
-func day(t *testing.T, value string) openapi_types.Date {
-	t.Helper()
-	parsed, err := time.Parse(layoutDate, value)
-	require.NoError(t, err)
-
-	return openapi_types.Date{Time: parsed}
 }
 
 func (e env) newService(t *testing.T, pricing string, step int) uuid.UUID {
@@ -244,10 +234,28 @@ func (e env) insert(t *testing.T, input appointment) uuid.UUID {
 	return id
 }
 
-func (e env) generate(t *testing.T, customerID uuid.UUID, from, to string) (api.Invoice, error) {
+func (e env) shownTotal(t *testing.T, customerID uuid.UUID, appointmentIDs []uuid.UUID) api.Money {
 	t.Helper()
-	response, err := e.handlers.GenerateInvoice(t.Context(), api.GenerateInvoiceRequestObject{
-		Body: &api.InvoiceGenerateInput{CustomerId: customerID, PeriodFrom: day(t, from), PeriodTo: day(t, to)},
+	var total int64
+	for _, item := range e.billableAppointments(t, customerID) {
+		if slices.Contains(appointmentIDs, item.AppointmentId) {
+			total += item.Amount.AmountMinor
+		}
+	}
+
+	return eur(total)
+}
+
+func (e env) generate(t *testing.T, customerID uuid.UUID, appointmentIDs ...uuid.UUID) (api.Invoice, error) {
+	t.Helper()
+
+	return e.generateExpecting(t, customerID, e.shownTotal(t, customerID, appointmentIDs), appointmentIDs...)
+}
+
+func (e env) generateExpecting(t *testing.T, customerID uuid.UUID, expected api.Money, appointmentIDs ...uuid.UUID) (api.Invoice, error) {
+	t.Helper()
+	response, err := e.handlers.GenerateInvoice(context.WithoutCancel(t.Context()), api.GenerateInvoiceRequestObject{
+		Body: &api.InvoiceGenerateInput{CustomerId: customerID, AppointmentIds: appointmentIDs, ExpectedTotal: expected},
 	})
 	if err != nil {
 		return api.Invoice{}, err
@@ -258,9 +266,30 @@ func (e env) generate(t *testing.T, customerID uuid.UUID, from, to string) (api.
 	return api.Invoice(created), nil
 }
 
-func (e env) mustGenerate(t *testing.T, customerID uuid.UUID, from, to string) api.Invoice {
+func (e env) billableAppointments(t *testing.T, customerID uuid.UUID) []api.BillableAppointment {
 	t.Helper()
-	invoice, err := e.generate(t, customerID, from, to)
+	response, err := e.handlers.ListBillableAppointments(t.Context(), api.ListBillableAppointmentsRequestObject{CustomerId: customerID})
+	require.NoError(t, err)
+	listed, ok := response.(api.ListBillableAppointments200JSONResponse)
+	require.True(t, ok)
+
+	return listed.Items
+}
+
+func (e env) generateAll(t *testing.T, customerID uuid.UUID) (api.Invoice, error) {
+	t.Helper()
+	billable := e.billableAppointments(t, customerID)
+	ids := make([]uuid.UUID, 0, len(billable))
+	for _, item := range billable {
+		ids = append(ids, item.AppointmentId)
+	}
+
+	return e.generate(t, customerID, ids...)
+}
+
+func (e env) mustGenerate(t *testing.T, customerID uuid.UUID) api.Invoice {
+	t.Helper()
+	invoice, err := e.generateAll(t, customerID)
 	require.NoError(t, err)
 
 	return invoice
@@ -396,7 +425,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.00", invoice.Rows[0].Qty)
@@ -410,7 +439,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, dailyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 18:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.00", invoice.Rows[0].Qty)
@@ -423,7 +452,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, dailyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, "2026-03-09 18:00", "2026-03-11 10:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "2.00", invoice.Rows[0].Qty)
@@ -436,7 +465,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:07", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.00", invoice.Rows[0].Qty)
@@ -450,7 +479,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:08", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.25", invoice.Rows[0].Qty)
@@ -464,7 +493,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 09:05", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "0.25", invoice.Rows[0].Qty)
@@ -478,7 +507,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.33", invoice.Rows[0].Qty)
@@ -492,7 +521,7 @@ func TestGenerateQuantity(t *testing.T) {
 		e.setPrice(t, d, service, tinyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 09:15", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, eur(expectedAmount), invoice.Rows[0].Amount)
@@ -511,7 +540,7 @@ func TestGeneratePrice(t *testing.T) {
 		l.override = &override
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, eur(overridePrice), invoice.Rows[0].UnitPrice)
@@ -526,7 +555,7 @@ func TestGeneratePrice(t *testing.T) {
 		l.override = &override
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, eur(zeroAmount), invoice.Rows[0].Amount)
@@ -541,7 +570,7 @@ func TestGeneratePrice(t *testing.T) {
 		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
 		e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 2)
 		assert.Equal(t, ninthMarch, invoice.Rows[0].ServiceDate.Format(layoutDate))
@@ -558,7 +587,7 @@ func TestGeneratePrice(t *testing.T) {
 		e.setPrice(t, d, service, newPrice, currencyEUR, tenthMarch)
 		e.insert(t, e.newAppointment(service, "2026-03-10 00:30", "2026-03-10 01:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, tenthMarch, invoice.Rows[0].ServiceDate.Format(layoutDate))
@@ -571,7 +600,7 @@ func TestGeneratePrice(t *testing.T) {
 		e.setPrice(t, d, service, newPrice, currencyEUR, tenthMarch)
 		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, eur(defaultPrice), invoice.Rows[0].UnitPrice)
@@ -583,7 +612,7 @@ func TestGeneratePrice(t *testing.T) {
 		d := e.newCustomer(t)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, eur(defaultPrice), invoice.Rows[0].Amount)
@@ -596,7 +625,7 @@ func TestGeneratePrice(t *testing.T) {
 		appointmentID := e.insert(t, e.newAppointment(service, "2026-03-09 18:00", "2026-03-11 18:00", line(d)))
 		e.exec(t, "UPDATE services SET pricing = @pricing WHERE id = @id", pgx.NamedArgs{"id": service, "pricing": pricingHourly})
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "2.00", invoice.Rows[0].Qty)
@@ -617,7 +646,7 @@ func TestGeneratePrice(t *testing.T) {
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d)))
 		e.exec(t, "UPDATE services SET billing_step_minutes = @step WHERE id = @id", pgx.NamedArgs{"id": service, "step": stepSixty})
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Equal(t, "1.25", invoice.Rows[0].Qty)
@@ -631,7 +660,7 @@ func TestGeneratePrice(t *testing.T) {
 		e.exec(t, "UPDATE services SET default_price = @price WHERE id = @id", pgx.NamedArgs{"id": service, "price": newPrice})
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 		e.exec(t, "UPDATE services SET default_price = @price WHERE id = @id", pgx.NamedArgs{"id": service, "price": perUnitPrice})
 		again, err := e.get(t, invoice.Id)
 
@@ -650,144 +679,11 @@ func TestGeneratePrice(t *testing.T) {
 		l.currency = currencyUSD
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
-		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		_, err := e.generateAll(t, d.customerID)
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
 		require.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(err))
 		assert.Equal(t, 0, e.countInvoices(t, d.customerID))
-	})
-}
-
-func TestGeneratePeriod(t *testing.T) {
-	e := newEnv(t)
-
-	t.Run("the whole last day is included and the next midnight is not", func(t *testing.T) {
-		service := e.newService(t, pricingUnit, stepFifteen)
-		d := e.newCustomer(t)
-		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
-		lastDay := e.insert(t, e.newAppointment(service, "2026-03-31 23:30", "2026-04-01 00:30", line(d)))
-		e.insert(t, e.newAppointment(service, "2026-04-01 00:00", "2026-04-01 01:00", line(d)))
-		firstDay := e.insert(t, e.newAppointment(service, "2026-03-01 00:00", "2026-03-01 01:00", line(d)))
-		e.insert(t, e.newAppointment(service, "2026-02-28 23:59", "2026-03-01 00:30", line(d)))
-
-		invoice := e.mustGenerate(t, d.customerID, firstMarch, lastMarch)
-
-		require.Len(t, invoice.Rows, 2)
-		assert.Equal(t, firstDay, invoice.Rows[0].AppointmentId)
-		assert.Equal(t, lastDay, invoice.Rows[1].AppointmentId)
-		assert.Equal(t, firstMarch, invoice.PeriodFrom.Format(layoutDate))
-		assert.Equal(t, lastMarch, invoice.PeriodTo.Format(layoutDate))
-	})
-
-	t.Run("a single day period across the end of daylight saving time", func(t *testing.T) {
-		const switchDay = "2026-10-25"
-		service := e.newService(t, pricingUnit, stepFifteen)
-		d := e.newCustomer(t)
-		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
-		included := e.insert(t, e.newAppointment(service, "2026-10-25 23:30", "2026-10-26 00:30", line(d)))
-		e.insert(t, e.newAppointment(service, "2026-10-26 00:00", "2026-10-26 01:00", line(d)))
-		e.insert(t, e.newAppointment(service, "2026-10-24 23:30", "2026-10-25 00:30", line(d)))
-
-		invoice := e.mustGenerate(t, d.customerID, switchDay, switchDay)
-
-		require.Len(t, invoice.Rows, 1)
-		assert.Equal(t, included, invoice.Rows[0].AppointmentId)
-	})
-
-	t.Run("a single day period across the start of daylight saving time", func(t *testing.T) {
-		const switchDay = "2026-03-29"
-		service := e.newService(t, pricingUnit, stepFifteen)
-		d := e.newCustomer(t)
-		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
-		included := e.insert(t, e.newAppointment(service, "2026-03-29 23:30", "2026-03-30 00:30", line(d)))
-		e.insert(t, e.newAppointment(service, "2026-03-30 00:00", "2026-03-30 01:00", line(d)))
-
-		invoice := e.mustGenerate(t, d.customerID, switchDay, switchDay)
-
-		require.Len(t, invoice.Rows, 1)
-		assert.Equal(t, included, invoice.Rows[0].AppointmentId)
-	})
-
-	t.Run("only done appointments are billed", func(t *testing.T) {
-		service := e.newService(t, pricingUnit, stepFifteen)
-		d := e.newCustomer(t)
-		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
-		done := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
-		for _, status := range []string{statusScheduled, statusCancelled, statusNoShow} {
-			input := e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d))
-			input.status = status
-			e.insert(t, input)
-		}
-
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-
-		require.Len(t, invoice.Rows, 1)
-		assert.Equal(t, done, invoice.Rows[0].AppointmentId)
-	})
-
-	t.Run("already billed rows are skipped", func(t *testing.T) {
-		service := e.newService(t, pricingUnit, stepFifteen)
-		d := e.newCustomer(t)
-		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
-		first := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
-		firstInvoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-		second := e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
-
-		secondInvoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-
-		require.Len(t, firstInvoice.Rows, 1)
-		assert.Equal(t, first, firstInvoice.Rows[0].AppointmentId)
-		require.Len(t, secondInvoice.Rows, 1)
-		assert.Equal(t, second, secondInvoice.Rows[0].AppointmentId)
-	})
-
-	t.Run("only the dogs of the customer are billed", func(t *testing.T) {
-		service := e.newService(t, pricingUnit, stepFifteen)
-		mine := e.newCustomer(t)
-		other := e.newCustomer(t)
-		sibling := e.newDog(t, mine.customerID, mine.addressID)
-		e.setPrice(t, mine, service, perUnitPrice, currencyEUR, longAgo)
-		e.setPrice(t, sibling, service, perUnitPrice, currencyEUR, longAgo)
-		e.setPrice(t, other, service, perUnitPrice, currencyEUR, longAgo)
-		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(mine), line(sibling), line(other)))
-
-		invoice := e.mustGenerate(t, mine.customerID, wholeMarchFrom, wholeMarchTo)
-
-		require.Len(t, invoice.Rows, 2)
-		assert.Equal(t, 2*perUnitPrice, invoice.Subtotal.AmountMinor)
-		assert.Equal(t, 2*perUnitPrice, invoice.Total.AmountMinor)
-		assert.Equal(t, currencyEUR, invoice.Total.Currency)
-		assert.Equal(t, api.Draft, invoice.Status)
-		assert.Nil(t, invoice.Discount)
-		assert.Nil(t, invoice.DiscountReason)
-		assert.Nil(t, invoice.SentAt)
-		assert.Nil(t, invoice.PaidAt)
-	})
-
-	t.Run("nothing to bill is 422", func(t *testing.T) {
-		d := e.newCustomer(t)
-
-		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
-
-		require.ErrorIs(t, err, apperr.ErrInvalid)
-		require.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(err))
-		assert.Equal(t, 0, e.countInvoices(t, d.customerID))
-	})
-
-	t.Run("a period that ends before it starts is 422", func(t *testing.T) {
-		d := e.newCustomer(t)
-
-		_, err := e.generate(t, d.customerID, lastMarch, firstMarch)
-
-		require.ErrorIs(t, err, apperr.ErrInvalid)
-		require.Equal(t, apperr.ReasonInvalidPeriod, apperr.ReasonOf(err))
-	})
-
-	t.Run("an unknown customer is 404", func(t *testing.T) {
-		_, err := e.generate(t, uuid.New(), firstMarch, lastMarch)
-
-		require.ErrorIs(t, err, apperr.ErrNotFound)
-		require.Equal(t, apperr.ReasonNotFound, apperr.ReasonOf(err))
 	})
 }
 
@@ -802,7 +698,7 @@ func TestGenerateRowDiscount(t *testing.T) {
 		l.discount = cheapDiscount
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		require.NotNil(t, invoice.Rows[0].Discount)
@@ -818,7 +714,7 @@ func TestGenerateRowDiscount(t *testing.T) {
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
 
-		invoice := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		invoice := e.mustGenerate(t, d.customerID)
 
 		require.Len(t, invoice.Rows, 1)
 		assert.Nil(t, invoice.Rows[0].Discount)
@@ -832,7 +728,7 @@ func TestGenerateRowDiscount(t *testing.T) {
 		l.discount = perUnitPrice + 1
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", l))
 
-		_, err := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		_, err := e.generateAll(t, d.customerID)
 
 		require.ErrorIs(t, err, apperr.ErrInvalid)
 		require.Equal(t, apperr.ReasonDiscountExceedsAmount, apperr.ReasonOf(err))
@@ -853,7 +749,7 @@ func (e env) draftOfAppointments(t *testing.T, prices ...int64) api.Invoice {
 		e.insert(t, e.newAppointment(service, start, end, l))
 	}
 
-	return e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+	return e.mustGenerate(t, d.customerID)
 }
 
 func TestUpdateGlobalDiscount(t *testing.T) {
@@ -1129,7 +1025,7 @@ func TestUpdateRowDiscounts(t *testing.T) {
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, hourlyPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:20", line(d)))
-		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		draft := e.mustGenerate(t, d.customerID)
 		require.Equal(t, eur(grossAmount), draft.Rows[0].Amount)
 
 		discountedInvoice, err := e.update(t, draft.Id, api.InvoiceUpdateInput{RowDiscounts: &[]api.RowDiscountInput{{RowId: draft.Rows[0].Id, Discount: eur(smallDiscount)}}})
@@ -1280,7 +1176,7 @@ func TestDeleteInvoice(t *testing.T) {
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		appointmentID := e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
-		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		draft := e.mustGenerate(t, d.customerID)
 		reopen := appointments.NewHandlers(e.pool, calendar.Noop{}, currencyEUR, e.location)
 		_, blocked := reopen.ReopenAppointment(t.Context(), api.ReopenAppointmentRequestObject{AppointmentId: appointmentID})
 		require.ErrorIs(t, blocked, apperr.ErrConflict)
@@ -1294,7 +1190,7 @@ func TestDeleteInvoice(t *testing.T) {
 		_, reopenErr := reopen.ReopenAppointment(t.Context(), api.ReopenAppointmentRequestObject{AppointmentId: appointmentID})
 		require.NoError(t, reopenErr)
 		e.exec(t, "UPDATE appointments SET status = 'done', done_at = now(), done_by = @user_id WHERE id = @id", pgx.NamedArgs{"id": appointmentID, "user_id": e.userID})
-		again := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		again := e.mustGenerate(t, d.customerID)
 		require.Len(t, again.Rows, 1)
 		assert.Equal(t, appointmentID, again.Rows[0].AppointmentId)
 	})
@@ -1340,7 +1236,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		first := e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
 		second := e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
-		draft := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		draft := e.mustGenerate(t, d.customerID)
 		require.Len(t, draft.Rows, 2)
 		require.Equal(t, first, draft.Rows[0].AppointmentId)
 
@@ -1351,7 +1247,7 @@ func TestDeleteInvoiceRow(t *testing.T) {
 		assert.Equal(t, second, updated.Rows[0].AppointmentId)
 		assert.Equal(t, eur(perUnitPrice), updated.Subtotal)
 		assert.Equal(t, eur(perUnitPrice), updated.Total)
-		freed := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		freed := e.mustGenerate(t, d.customerID)
 		require.Len(t, freed.Rows, 1)
 		assert.Equal(t, first, freed.Rows[0].AppointmentId)
 	})
@@ -1461,9 +1357,9 @@ func TestGetAndListInvoices(t *testing.T) {
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, noonNinthMarch, "2026-03-09 13:00", line(d)))
-		first := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		first := e.mustGenerate(t, d.customerID)
 		e.insert(t, e.newAppointment(service, noonTenthMarch, "2026-03-10 13:00", line(d)))
-		second := e.mustGenerate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+		second := e.mustGenerate(t, d.customerID)
 		_, err := e.send(t, first.Id)
 		require.NoError(t, err)
 		limit := pageLimit
@@ -1507,15 +1403,14 @@ func TestGenerateConcurrently(t *testing.T) {
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
 		e.insert(t, e.newAppointment(service, morningTenth, "2026-03-10 10:00", line(d)))
+		appointmentID := e.billableAppointments(t, d.customerID)[0].AppointmentId
 		start := make(chan struct{})
 		errs := make(chan error, concurrentRuns)
 		var wg sync.WaitGroup
 		for range concurrentRuns {
 			wg.Go(func() {
 				<-start
-				_, err := e.handlers.GenerateInvoice(context.WithoutCancel(t.Context()), api.GenerateInvoiceRequestObject{
-					Body: &api.InvoiceGenerateInput{CustomerId: d.customerID, PeriodFrom: day(t, wholeMarchFrom), PeriodTo: day(t, wholeMarchTo)},
-				})
+				_, err := e.generate(t, d.customerID, appointmentID)
 				errs <- err
 			})
 		}
@@ -1530,8 +1425,8 @@ func TestGenerateConcurrently(t *testing.T) {
 
 				continue
 			}
-			assert.ErrorIs(t, err, apperr.ErrInvalid)
-			assert.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(err))
+			assert.ErrorIs(t, err, apperr.ErrConflict)
+			assert.Equal(t, apperr.ReasonAppointmentNotBillable, apperr.ReasonOf(err))
 		}
 
 		assert.Equal(t, 1, succeeded)
@@ -1541,7 +1436,7 @@ func TestGenerateConcurrently(t *testing.T) {
 		assert.Equal(t, 1, rows)
 	})
 
-	t.Run("a generation waiting on another one that bills the same rows finds nothing to bill", func(t *testing.T) {
+	t.Run("a generation waiting on another one that bills the same rows is refused", func(t *testing.T) {
 		service := e.newService(t, pricingUnit, stepFifteen)
 		d := e.newCustomer(t)
 		e.setPrice(t, d, service, perUnitPrice, currencyEUR, longAgo)
@@ -1563,7 +1458,7 @@ func TestGenerateConcurrently(t *testing.T) {
 		require.NoError(t, err)
 		generated := make(chan error, 1)
 		go func() {
-			_, generateErr := e.generate(t, d.customerID, wholeMarchFrom, wholeMarchTo)
+			_, generateErr := e.generate(t, d.customerID, appointmentID)
 			generated <- generateErr
 		}()
 		require.Eventually(t, func() bool {
@@ -1576,8 +1471,8 @@ func TestGenerateConcurrently(t *testing.T) {
 		require.NoError(t, tx.Commit(ctx))
 
 		got := <-generated
-		assert.ErrorIs(t, got, apperr.ErrInvalid)
-		assert.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(got))
+		assert.ErrorIs(t, got, apperr.ErrConflict)
+		assert.Equal(t, apperr.ReasonAppointmentNotBillable, apperr.ReasonOf(got))
 		assert.Equal(t, 1, e.countInvoices(t, d.customerID))
 	})
 }

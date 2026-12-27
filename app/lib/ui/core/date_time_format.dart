@@ -17,10 +17,26 @@ String formatDayHeading(String locale, DateTime day) =>
 String formatDay(String locale, DateTime day) =>
     DateFormat.yMd(locale).format(day);
 
+String formatShortDay(String locale, DateTime day, {required DateTime today}) =>
+    day.year == today.year
+    ? DateFormat.MMMd(locale).format(day)
+    : DateFormat.yMMMd(locale).format(day);
+
+String formatMonthHeading(
+  String locale,
+  DateTime month, {
+  required DateTime today,
+}) {
+  final format = month.year == today.year
+      ? DateFormat.MMMM(locale)
+      : DateFormat.yMMMM(locale);
+  return toBeginningOfSentenceCase(format.format(month), locale);
+}
+
 String formatDateRange(String locale, DateTime first, DateTime last) =>
     '${formatDay(locale, first)}$rangeSeparator${formatDay(locale, last)}';
 
-String formatShortDay(String locale, DateTime day) =>
+String formatMonthDay(String locale, DateTime day) =>
     DateFormat.MMMd(locale).format(day.toLocal());
 
 String formatShortDayHeading(String locale, DateTime day) =>

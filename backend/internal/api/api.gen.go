@@ -186,6 +186,7 @@ const (
 	ProblemCodeAlreadyExists                 ProblemCode = "already_exists"
 	ProblemCodeAppointmentAlreadyScheduled   ProblemCode = "appointment_already_scheduled"
 	ProblemCodeAppointmentInvoiced           ProblemCode = "appointment_invoiced"
+	ProblemCodeAppointmentNotBillable        ProblemCode = "appointment_not_billable"
 	ProblemCodeAppointmentNotScheduled       ProblemCode = "appointment_not_scheduled"
 	ProblemCodeAppointmentNotStarted         ProblemCode = "appointment_not_started"
 	ProblemCodeCurrencyMismatch              ProblemCode = "currency_mismatch"
@@ -197,14 +198,13 @@ const (
 	ProblemCodeDuplicateStopOrder            ProblemCode = "duplicate_stop_order"
 	ProblemCodeInternal                      ProblemCode = "internal"
 	ProblemCodeInvalid                       ProblemCode = "invalid"
-	ProblemCodeInvalidPeriod                 ProblemCode = "invalid_period"
 	ProblemCodeInvalidUpload                 ProblemCode = "invalid_upload"
 	ProblemCodeInvoiceNotDraft               ProblemCode = "invoice_not_draft"
 	ProblemCodeInvoiceNotSent                ProblemCode = "invoice_not_sent"
+	ProblemCodeInvoiceTotalChanged           ProblemCode = "invoice_total_changed"
 	ProblemCodeLastInvoiceRow                ProblemCode = "last_invoice_row"
 	ProblemCodeNoDefaultAddress              ProblemCode = "no_default_address"
 	ProblemCodeNotFound                      ProblemCode = "not_found"
-	ProblemCodeNothingToBill                 ProblemCode = "nothing_to_bill"
 	ProblemCodePayloadTooLarge               ProblemCode = "payload_too_large"
 	ProblemCodePhotoChanging                 ProblemCode = "photo_changing"
 	ProblemCodeStillReferenced               ProblemCode = "still_referenced"
@@ -225,6 +225,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeAppointmentAlreadyScheduled:
 		return true
 	case ProblemCodeAppointmentInvoiced:
+		return true
+	case ProblemCodeAppointmentNotBillable:
 		return true
 	case ProblemCodeAppointmentNotScheduled:
 		return true
@@ -248,21 +250,19 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeInvalid:
 		return true
-	case ProblemCodeInvalidPeriod:
-		return true
 	case ProblemCodeInvalidUpload:
 		return true
 	case ProblemCodeInvoiceNotDraft:
 		return true
 	case ProblemCodeInvoiceNotSent:
 		return true
+	case ProblemCodeInvoiceTotalChanged:
+		return true
 	case ProblemCodeLastInvoiceRow:
 		return true
 	case ProblemCodeNoDefaultAddress:
 		return true
 	case ProblemCodeNotFound:
-		return true
-	case ProblemCodeNothingToBill:
 		return true
 	case ProblemCodePayloadTooLarge:
 		return true
@@ -468,6 +468,42 @@ type AppointmentPreviewInput struct {
 // AppointmentStatus defines model for AppointmentStatus.
 type AppointmentStatus string
 
+// BillableAppointment amount is the sum of the rows the invoice would have for this appointment, discounts included.
+type BillableAppointment struct {
+	Amount        Money              `json:"amount"`
+	AppointmentId openapi_types.UUID `json:"appointment_id"`
+
+	// DogNames Names of the dogs to bill in stop order.
+	DogNames    []string           `json:"dog_names"`
+	EndAt       time.Time          `json:"end_at"`
+	ServiceDate openapi_types.Date `json:"service_date"`
+	ServiceName string             `json:"service_name"`
+	StartAt     time.Time          `json:"start_at"`
+}
+
+// BillableAppointmentList defines model for BillableAppointmentList.
+type BillableAppointmentList struct {
+	Items []BillableAppointment `json:"items"`
+}
+
+// BillableCustomer total is the amount the invoice would have with every billable appointment selected. It is null when some of them are in a currency other than the server's default one.
+type BillableCustomer struct {
+	AppointmentCount int                `json:"appointment_count"`
+	CustomerId       openapi_types.UUID `json:"customer_id"`
+	CustomerName     string             `json:"customer_name"`
+
+	// DogNames Names of the dogs with something to bill, in alphabetical order.
+	DogNames         []string           `json:"dog_names"`
+	FirstServiceDate openapi_types.Date `json:"first_service_date"`
+	LastServiceDate  openapi_types.Date `json:"last_service_date"`
+	Total            *Money             `json:"total"`
+}
+
+// BillableCustomerList defines model for BillableCustomerList.
+type BillableCustomerList struct {
+	Items []BillableCustomer `json:"items"`
+}
+
 // CalendarSyncStatus defines model for CalendarSyncStatus.
 type CalendarSyncStatus string
 
@@ -606,6 +642,19 @@ type DogPriceList struct {
 	Total int        `json:"total"`
 }
 
+// DogSearchList defines model for DogSearchList.
+type DogSearchList struct {
+	Items []DogSearchResult `json:"items"`
+	Total int               `json:"total"`
+}
+
+// DogSearchResult defines model for DogSearchResult.
+type DogSearchResult struct {
+	// CustomerName Name of the customer owning the dog.
+	CustomerName string `json:"customer_name"`
+	Dog          Dog    `json:"dog"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Field   string `json:"field"`
@@ -629,11 +678,13 @@ type Invoice struct {
 	Total          Money              `json:"total"`
 }
 
-// InvoiceGenerateInput An appointment belongs to the period by its start date in the business time zone; period_from and period_to are both included. Only done appointments not yet billed are taken.
+// InvoiceGenerateInput defines model for InvoiceGenerateInput.
 type InvoiceGenerateInput struct {
-	CustomerId openapi_types.UUID `json:"customer_id"`
-	PeriodFrom openapi_types.Date `json:"period_from"`
-	PeriodTo   openapi_types.Date `json:"period_to"`
+	AppointmentIds []openapi_types.UUID `json:"appointment_ids"`
+	CustomerId     openapi_types.UUID   `json:"customer_id"`
+
+	// ExpectedTotal Sum of the amounts shown for the selected appointments.
+	ExpectedTotal Money `json:"expected_total"`
 }
 
 // InvoiceList defines model for InvoiceList.
@@ -703,7 +754,7 @@ type PriceSource string
 
 // Problem RFC 9457 problem details.
 type Problem struct {
-	// Code Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. invalid_period: The period ends before it starts. nothing_to_bill: The customer has no billable appointment in the period. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. photo_changing: The photo was replaced repeatedly while it was read, so it could not be returned; the request can be retried. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
+	// Code Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. invoice_total_changed: The selected appointments do not add up to the expected total anymore, so the invoice was not created. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. appointment_not_billable: A selected appointment is not done, is already billed or has no dog of the customer, so it cannot go on the invoice. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. photo_changing: The photo was replaced repeatedly while it was read, so it could not be returned; the request can be retried. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
 	Code   *ProblemCode `json:"code,omitempty"`
 	Detail *string      `json:"detail,omitempty"`
 	Status int          `json:"status"`
@@ -711,7 +762,7 @@ type Problem struct {
 	Type   string       `json:"type"`
 }
 
-// ProblemCode Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. invalid_period: The period ends before it starts. nothing_to_bill: The customer has no billable appointment in the period. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. photo_changing: The photo was replaced repeatedly while it was read, so it could not be returned; the request can be retried. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
+// ProblemCode Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. invoice_total_changed: The selected appointments do not add up to the expected total anymore, so the invoice was not created. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. appointment_not_billable: A selected appointment is not done, is already billed or has no dog of the customer, so it cannot go on the invoice. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. photo_changing: The photo was replaced repeatedly while it was read, so it could not be returned; the request can be retried. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
 type ProblemCode string
 
 // PushSettings Public Firebase settings the app needs to receive push notifications. Absent when the server does not send them.
@@ -801,7 +852,7 @@ type UserRole string
 
 // ValidationProblem defines model for ValidationProblem.
 type ValidationProblem struct {
-	// Code Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. invalid_period: The period ends before it starts. nothing_to_bill: The customer has no billable appointment in the period. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. photo_changing: The photo was replaced repeatedly while it was read, so it could not be returned; the request can be retried. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
+	// Code Stable machine-readable reason of the failure. not_found: The resource does not exist. already_exists: A unique value is already taken by another record. still_referenced: The record cannot be deleted while other records reference it, or it references a record that no longer exists. invalid: A value is rejected by a rule not covered by a more specific code. currency_mismatch: An amount uses a currency different from the one required by the operation. discount_exceeds_amount: A discount is larger than the amount it applies to. discount_reason_without_discount: A discount reason is given but the invoice has no discount. invoice_not_draft: The invoice is no longer a draft, so it cannot be changed, sent or deleted. invoice_not_sent: The invoice is not in the sent status, so it cannot be marked as paid. last_invoice_row: The last row of an invoice cannot be removed. invoice_total_changed: The selected appointments do not add up to the expected total anymore, so the invoice was not created. appointment_not_scheduled: The appointment is not scheduled anymore, so it cannot be updated, cancelled, marked done or marked as no-show. appointment_not_started: The appointment has not started yet, so it cannot be marked done or as no-show. appointment_already_scheduled: The appointment is already scheduled, so there is nothing to reopen. appointment_invoiced: The appointment is on an invoice, so it cannot be reopened. appointment_not_billable: A selected appointment is not done, is already billed or has no dog of the customer, so it cannot go on the invoice. duplicate_dog: The same dog appears twice in the appointment. duplicate_stop_order: Two dogs of the appointment share the same stop order. address_ambiguous: Both an existing address and a new address are given for the same dog. address_not_of_customer: The address belongs to another customer. no_default_address: The customer has no default address and none is given. default_address_in_use: The default address cannot be deleted while the customer has other addresses. default_address_required: The default address cannot be unset; set another address as default instead. invalid_upload: The upload is malformed or has no file. payload_too_large: The request body or uploaded file exceeds the size limit. unsupported_media_type: The content type of the uploaded file is not supported. storage_unavailable: The object storage failed. photo_changing: The photo was replaced repeatedly while it was read, so it could not be returned; the request can be retried. validation_failed: The request is malformed or a parameter is invalid. internal: An unexpected server failure.
 	Code   *ProblemCode  `json:"code,omitempty"`
 	Detail *string       `json:"detail,omitempty"`
 	Errors *[]FieldError `json:"errors,omitempty"`
@@ -842,6 +893,9 @@ type DeviceId = openapi_types.UUID
 
 // DogId defines model for DogId.
 type DogId = openapi_types.UUID
+
+// DogSearchQuery defines model for DogSearchQuery.
+type DogSearchQuery = string
 
 // InvoiceCustomerId defines model for InvoiceCustomerId.
 type InvoiceCustomerId = openapi_types.UUID
@@ -946,6 +1000,18 @@ type ListCustomerDogsParams struct {
 
 	// Offset Number of items to skip.
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListDogsParams defines parameters for ListDogs.
+type ListDogsParams struct {
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Number of items to skip.
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Q Dog name or customer name search.
+	Q *DogSearchQuery `form:"q,omitempty" json:"q,omitempty"`
 }
 
 // GetDogPhotoParams defines parameters for GetDogPhoto.
@@ -1174,6 +1240,9 @@ type ServerInterface interface {
 	// ReopenAppointment Reopen a done, cancelled or no-show appointment
 	// (POST /appointments/{appointment_id}/reopen)
 	ReopenAppointment(w http.ResponseWriter, r *http.Request, appointmentId AppointmentId)
+	// ListBillableCustomers List the customers with something to bill
+	// (GET /billable-customers)
+	ListBillableCustomers(w http.ResponseWriter, r *http.Request)
 	// ListCustomers List customers
 	// (GET /customers)
 	ListCustomers(w http.ResponseWriter, r *http.Request, params ListCustomersParams)
@@ -1201,6 +1270,9 @@ type ServerInterface interface {
 	// UpdateCustomerAddress Update an address of a customer
 	// (PUT /customers/{customer_id}/addresses/{address_id})
 	UpdateCustomerAddress(w http.ResponseWriter, r *http.Request, customerId CustomerId, addressId AddressId)
+	// ListBillableAppointments List the appointments of a customer that can be billed
+	// (GET /customers/{customer_id}/billable-appointments)
+	ListBillableAppointments(w http.ResponseWriter, r *http.Request, customerId CustomerId)
 	// ListCustomerDogs List the dogs of a customer
 	// (GET /customers/{customer_id}/dogs)
 	ListCustomerDogs(w http.ResponseWriter, r *http.Request, customerId CustomerId, params ListCustomerDogsParams)
@@ -1213,6 +1285,9 @@ type ServerInterface interface {
 	// DeleteDevice Remove a device of the authenticated user
 	// (DELETE /devices/{device_id})
 	DeleteDevice(w http.ResponseWriter, r *http.Request, deviceId DeviceId)
+	// ListDogs List the dogs of all customers
+	// (GET /dogs)
+	ListDogs(w http.ResponseWriter, r *http.Request, params ListDogsParams)
 	// DeleteDog Delete a dog
 	// (DELETE /dogs/{dog_id})
 	DeleteDog(w http.ResponseWriter, r *http.Request, dogId DogId)
@@ -1591,6 +1666,20 @@ func (siw *ServerInterfaceWrapper) ReopenAppointment(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListBillableCustomers operation middleware
+func (siw *ServerInterfaceWrapper) ListBillableCustomers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBillableCustomers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCustomers operation middleware
 func (siw *ServerInterfaceWrapper) ListCustomers(w http.ResponseWriter, r *http.Request) {
 
@@ -1893,6 +1982,32 @@ func (siw *ServerInterfaceWrapper) UpdateCustomerAddress(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListBillableAppointments operation middleware
+func (siw *ServerInterfaceWrapper) ListBillableAppointments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "customer_id" -------------
+	var customerId CustomerId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "customer_id", r.PathValue("customer_id"), &customerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "customer_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBillableAppointments(w, r, customerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCustomerDogs operation middleware
 func (siw *ServerInterfaceWrapper) ListCustomerDogs(w http.ResponseWriter, r *http.Request) {
 
@@ -2005,6 +2120,65 @@ func (siw *ServerInterfaceWrapper) DeleteDevice(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteDevice(w, r, deviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDogs operation middleware
+func (siw *ServerInterfaceWrapper) ListDogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDogsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDogs(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2875,6 +3049,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/customers/{customer_id}/addresses/{address_id}", wrapper.UpdateCustomerAddress)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/customers/{customer_id}/dogs", wrapper.ListCustomerDogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/customers/{customer_id}/dogs", wrapper.CreateCustomerDog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dogs", wrapper.ListDogs)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/dogs/{dog_id}", wrapper.DeleteDog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dogs/{dog_id}", wrapper.GetDog)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/dogs/{dog_id}", wrapper.UpdateDog)
@@ -2899,6 +3074,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/appointments/{appointment_id}/no-show", wrapper.MarkAppointmentNoShow)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/invoices", wrapper.ListInvoices)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/invoices", wrapper.GenerateInvoice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/billable-customers", wrapper.ListBillableCustomers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/customers/{customer_id}/billable-appointments", wrapper.ListBillableAppointments)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/invoices/{invoice_id}", wrapper.DeleteInvoice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/invoices/{invoice_id}", wrapper.GetInvoice)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/invoices/{invoice_id}", wrapper.UpdateInvoice)
@@ -3894,6 +4071,75 @@ func (response ReopenAppointment422ApplicationProblemPlusJSONResponse) VisitReop
 	return err
 }
 
+type ListBillableCustomersRequestObject struct {
+}
+
+type ListBillableCustomersResponseObject interface {
+	VisitListBillableCustomersResponse(w http.ResponseWriter) error
+}
+
+type ListBillableCustomers200JSONResponse BillableCustomerList
+
+func (response ListBillableCustomers200JSONResponse) VisitListBillableCustomersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableCustomers400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableCustomers400ApplicationProblemPlusJSONResponse) VisitListBillableCustomersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableCustomers401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableCustomers401ApplicationProblemPlusJSONResponse) VisitListBillableCustomersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableCustomers403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableCustomers403ApplicationProblemPlusJSONResponse) VisitListBillableCustomersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCustomersRequestObject struct {
 	Params ListCustomersParams
 }
@@ -4822,6 +5068,92 @@ func (response UpdateCustomerAddress422ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListBillableAppointmentsRequestObject struct {
+	CustomerId CustomerId `json:"customer_id"`
+}
+
+type ListBillableAppointmentsResponseObject interface {
+	VisitListBillableAppointmentsResponse(w http.ResponseWriter) error
+}
+
+type ListBillableAppointments200JSONResponse BillableAppointmentList
+
+func (response ListBillableAppointments200JSONResponse) VisitListBillableAppointmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableAppointments400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableAppointments400ApplicationProblemPlusJSONResponse) VisitListBillableAppointmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableAppointments401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableAppointments401ApplicationProblemPlusJSONResponse) VisitListBillableAppointmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableAppointments403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableAppointments403ApplicationProblemPlusJSONResponse) VisitListBillableAppointmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBillableAppointments404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListBillableAppointments404ApplicationProblemPlusJSONResponse) VisitListBillableAppointmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCustomerDogsRequestObject struct {
 	CustomerId CustomerId `json:"customer_id"`
 	Params     ListCustomerDogsParams
@@ -5238,6 +5570,76 @@ func (response DeleteDevice422ApplicationProblemPlusJSONResponse) VisitDeleteDev
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDogsRequestObject struct {
+	Params ListDogsParams
+}
+
+type ListDogsResponseObject interface {
+	VisitListDogsResponse(w http.ResponseWriter) error
+}
+
+type ListDogs200JSONResponse DogSearchList
+
+func (response ListDogs200JSONResponse) VisitListDogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDogs400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListDogs400ApplicationProblemPlusJSONResponse) VisitListDogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDogs401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDogs401ApplicationProblemPlusJSONResponse) VisitListDogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDogs403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListDogs403ApplicationProblemPlusJSONResponse) VisitListDogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7765,6 +8167,9 @@ type StrictServerInterface interface {
 	// ReopenAppointment Reopen a done, cancelled or no-show appointment
 	// (POST /appointments/{appointment_id}/reopen)
 	ReopenAppointment(ctx context.Context, request ReopenAppointmentRequestObject) (ReopenAppointmentResponseObject, error)
+	// ListBillableCustomers List the customers with something to bill
+	// (GET /billable-customers)
+	ListBillableCustomers(ctx context.Context, request ListBillableCustomersRequestObject) (ListBillableCustomersResponseObject, error)
 	// ListCustomers List customers
 	// (GET /customers)
 	ListCustomers(ctx context.Context, request ListCustomersRequestObject) (ListCustomersResponseObject, error)
@@ -7792,6 +8197,9 @@ type StrictServerInterface interface {
 	// UpdateCustomerAddress Update an address of a customer
 	// (PUT /customers/{customer_id}/addresses/{address_id})
 	UpdateCustomerAddress(ctx context.Context, request UpdateCustomerAddressRequestObject) (UpdateCustomerAddressResponseObject, error)
+	// ListBillableAppointments List the appointments of a customer that can be billed
+	// (GET /customers/{customer_id}/billable-appointments)
+	ListBillableAppointments(ctx context.Context, request ListBillableAppointmentsRequestObject) (ListBillableAppointmentsResponseObject, error)
 	// ListCustomerDogs List the dogs of a customer
 	// (GET /customers/{customer_id}/dogs)
 	ListCustomerDogs(ctx context.Context, request ListCustomerDogsRequestObject) (ListCustomerDogsResponseObject, error)
@@ -7804,6 +8212,9 @@ type StrictServerInterface interface {
 	// DeleteDevice Remove a device of the authenticated user
 	// (DELETE /devices/{device_id})
 	DeleteDevice(ctx context.Context, request DeleteDeviceRequestObject) (DeleteDeviceResponseObject, error)
+	// ListDogs List the dogs of all customers
+	// (GET /dogs)
+	ListDogs(ctx context.Context, request ListDogsRequestObject) (ListDogsResponseObject, error)
 	// DeleteDog Delete a dog
 	// (DELETE /dogs/{dog_id})
 	DeleteDog(ctx context.Context, request DeleteDogRequestObject) (DeleteDogResponseObject, error)
@@ -8171,6 +8582,30 @@ func (sh *strictHandler) ReopenAppointment(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListBillableCustomers operation middleware
+func (sh *strictHandler) ListBillableCustomers(w http.ResponseWriter, r *http.Request) {
+	var request ListBillableCustomersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBillableCustomers(ctx, request.(ListBillableCustomersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBillableCustomers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBillableCustomersResponseObject); ok {
+		if err := validResponse.VisitListBillableCustomersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCustomers operation middleware
 func (sh *strictHandler) ListCustomers(w http.ResponseWriter, r *http.Request, params ListCustomersParams) {
 	var request ListCustomersRequestObject
@@ -8434,6 +8869,32 @@ func (sh *strictHandler) UpdateCustomerAddress(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// ListBillableAppointments operation middleware
+func (sh *strictHandler) ListBillableAppointments(w http.ResponseWriter, r *http.Request, customerId CustomerId) {
+	var request ListBillableAppointmentsRequestObject
+
+	request.CustomerId = customerId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBillableAppointments(ctx, request.(ListBillableAppointmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBillableAppointments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBillableAppointmentsResponseObject); ok {
+		if err := validResponse.VisitListBillableAppointmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCustomerDogs operation middleware
 func (sh *strictHandler) ListCustomerDogs(w http.ResponseWriter, r *http.Request, customerId CustomerId, params ListCustomerDogsParams) {
 	var request ListCustomerDogsRequestObject
@@ -8544,6 +9005,32 @@ func (sh *strictHandler) DeleteDevice(w http.ResponseWriter, r *http.Request, de
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteDeviceResponseObject); ok {
 		if err := validResponse.VisitDeleteDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDogs operation middleware
+func (sh *strictHandler) ListDogs(w http.ResponseWriter, r *http.Request, params ListDogsParams) {
+	var request ListDogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDogs(ctx, request.(ListDogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDogsResponseObject); ok {
+		if err := validResponse.VisitListDogsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9225,159 +9712,170 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"DwA=",
+	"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",
+	"craA+WaeQzCKb4aW3/8aAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -8,6 +8,11 @@ import 'paging.dart';
 
 abstract class DogRepository {
   Future<List<Dog>> listByCustomer(String customerId);
+  Future<DogSearchList> search({
+    String? query,
+    int offset = 0,
+    int limit = dogPageSize,
+  });
   Future<Dog> get(String id);
   Future<Dog> create(String customerId, DogInput input);
   Future<Dog> update(String id, DogInput input);
@@ -37,6 +42,29 @@ class ApiDogRepository implements DogRepository {
         limit: maxPageSize,
       );
       return result.items.map(_withResolvedPhoto).toList();
+    } on Object catch (error) {
+      throw ApiException.from(error);
+    }
+  }
+
+  @override
+  Future<DogSearchList> search({
+    String? query,
+    int offset = 0,
+    int limit = dogPageSize,
+  }) async {
+    try {
+      final result = await _client.listDogs(
+        limit: limit,
+        offset: offset,
+        q: query,
+      );
+      return result.copyWith(
+        items: [
+          for (final item in result.items)
+            item.copyWith(dog: _withResolvedPhoto(item.dog)),
+        ],
+      );
     } on Object catch (error) {
       throw ApiException.from(error);
     }

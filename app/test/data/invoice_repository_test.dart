@@ -4,6 +4,7 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/data/invoice_repository.dart';
 import 'package:che_gatto_guardi/data/paging.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'recording_adapter.dart';
@@ -12,6 +13,7 @@ const _currency = 'EUR';
 const _invoiceId = 'i1';
 const _rowId = 'r1';
 const _customerId = 'c1';
+const _appointmentId = 'a1';
 const _firstPageSize = 2;
 const _total = 3;
 const _lyingTotal = 500;
@@ -20,6 +22,8 @@ const _amountMinor = 700;
 const _rowDiscountMinor = 300;
 const _noMoney = 0;
 const _reason = 'loyal customer';
+
+const _expectedTotal = Money(amountMinor: _amountMinor, currency: _currency);
 
 Map<String, Object?> _money(int amountMinor) => {
   'amount_minor': amountMinor,
@@ -147,14 +151,14 @@ void main() {
       expect(invoice.rows.single.qty.value, '1.25');
     });
 
-    test('generate posts the customer and the period dates', () async {
+    test('generate posts the customer and the appointments', () async {
       final adapter = _invoiceAdapter();
 
       await _repository(adapter).generate(
         const InvoiceGenerateInput(
           customerId: _customerId,
-          periodFrom: '2026-11-01',
-          periodTo: '2026-11-30',
+          appointmentIds: [_appointmentId],
+          expectedTotal: _expectedTotal,
         ),
       );
 
@@ -163,8 +167,8 @@ void main() {
       expect(request.path, '/invoices');
       expect(_requestBody(adapter), {
         'customer_id': _customerId,
-        'period_from': '2026-11-01',
-        'period_to': '2026-11-30',
+        'appointment_ids': [_appointmentId],
+        'expected_total': _money(_amountMinor),
       });
     });
 
@@ -297,14 +301,14 @@ void main() {
       );
     });
 
-    test('an invalid generation keeps the problem code', () async {
+    test('a refused generation keeps the problem code', () async {
       final adapter = RecordingAdapter(
-        status: 422,
+        status: 409,
         body: jsonEncode({
           'type': 'about:blank',
-          'title': 'Unprocessable Entity',
-          'status': 422,
-          'code': 'nothing_to_bill',
+          'title': 'Conflict',
+          'status': 409,
+          'code': 'appointment_not_billable',
         }),
       );
 
@@ -312,14 +316,91 @@ void main() {
         _repository(adapter).generate(
           const InvoiceGenerateInput(
             customerId: _customerId,
-            periodFrom: '2026-11-01',
-            periodTo: '2026-11-30',
+            appointmentIds: [_appointmentId],
+            expectedTotal: _expectedTotal,
           ),
         ),
         throwsA(
           isA<ApiException>()
-              .having((error) => error.failure, 'failure', ApiFailure.invalid)
-              .having((error) => error.code, 'code', ProblemCode.nothingToBill),
+              .having((error) => error.failure, 'failure', ApiFailure.conflict)
+              .having(
+                (error) => error.code,
+                'code',
+                ProblemCode.appointmentNotBillable,
+              ),
+        ),
+      );
+    });
+  });
+
+  group('billable', () {
+    test('lists the customers with something to bill', () async {
+      final adapter = RecordingAdapter(
+        body: jsonEncode({
+          'items': [
+            {
+              'customer_id': _customerId,
+              'customer_name': 'Mario Rossi',
+              'dog_names': ['Rex'],
+              'appointment_count': 1,
+              'first_service_date': '2026-11-10',
+              'last_service_date': '2026-11-10',
+              'total': null,
+            },
+          ],
+        }),
+      );
+
+      final customers = await _repository(adapter).billableCustomers();
+
+      expect(customers.single.customerId, _customerId);
+      expect(customers.single.total, isNull);
+      expect(adapter.requests.single.path, '/billable-customers');
+    });
+
+    test('lists the appointments of a customer', () async {
+      final adapter = RecordingAdapter(
+        body: jsonEncode({
+          'items': [
+            {
+              'appointment_id': _appointmentId,
+              'start_at': '2026-11-10T09:00:00Z',
+              'end_at': '2026-11-10T10:00:00Z',
+              'service_date': '2026-11-10',
+              'service_name': 'Walk',
+              'dog_names': ['Rex'],
+              'amount': _money(_amountMinor),
+            },
+          ],
+        }),
+      );
+
+      final appointments = await _repository(adapter)
+          .billableAppointments(_customerId);
+
+      expect(appointments.single.amount.amountMinor, _amountMinor);
+      expect(
+        adapter.requests.single.path,
+        '/customers/$_customerId/billable-appointments',
+      );
+    });
+
+    test('a network failure is reported as such', () async {
+      final adapter = RecordingAdapter(
+        error: DioException.connectionError(
+          requestOptions: RequestOptions(),
+          reason: 'offline',
+        ),
+      );
+
+      await expectLater(
+        _repository(adapter).billableCustomers(),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.failure,
+            'failure',
+            ApiFailure.network,
+          ),
         ),
       );
     });

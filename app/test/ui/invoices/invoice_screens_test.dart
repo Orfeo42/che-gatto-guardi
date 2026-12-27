@@ -3,14 +3,12 @@ import 'dart:async';
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/app.dart';
-import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/core/money.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_discount.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_period.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:che_gatto_guardi/ui/services/pricing_info_icon.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fake_repositories.dart';
@@ -25,9 +23,6 @@ const _amountDiscountMinor = 150;
 const _rowDiscountInput = '3';
 const _rowDiscountMinor = 300;
 const _reason = 'loyal customer';
-const _earlyDay = '2';
-const _lateDay = '28';
-const _okLabel = 'OK';
 const _novemberFrom = '2026-11-01';
 const _novemberTo = '2026-11-30';
 const _octoberFrom = '2026-10-01';
@@ -43,9 +38,6 @@ class _Texts {
     required this.all,
     required this.empty,
     required this.newInvoice,
-    required this.chooseCustomer,
-    required this.generate,
-    required this.nothingToBill,
     required this.discountExceeds,
     required this.send,
     required this.pay,
@@ -66,9 +58,6 @@ class _Texts {
     required this.fixedPrice,
     required this.servicePrice,
     required this.quantity,
-    required this.rangeFrom,
-    required this.rangeTo,
-    required this.rangeInverted,
     required this.notDraft,
     required this.kindAmount,
     required this.emptyAmount,
@@ -76,7 +65,6 @@ class _Texts {
     required this.percentValue,
     required this.amountValue,
     required this.kindNone,
-    required this.periodRange,
   });
 
   final String locale;
@@ -87,9 +75,6 @@ class _Texts {
   final String all;
   final String empty;
   final String newInvoice;
-  final String chooseCustomer;
-  final String generate;
-  final String nothingToBill;
   final String discountExceeds;
   final String send;
   final String pay;
@@ -110,9 +95,6 @@ class _Texts {
   final String fixedPrice;
   final String servicePrice;
   final String quantity;
-  final String rangeFrom;
-  final String rangeTo;
-  final String rangeInverted;
   final String notDraft;
   final String kindAmount;
   final String emptyAmount;
@@ -120,7 +102,6 @@ class _Texts {
   final String percentValue;
   final String amountValue;
   final String kindNone;
-  final String periodRange;
 }
 
 const _english = _Texts(
@@ -131,10 +112,7 @@ const _english = _Texts(
   paid: 'Paid',
   all: 'All',
   empty: 'No invoices',
-  newInvoice: 'Generate invoice',
-  chooseCustomer: 'Choose a customer',
-  generate: 'Generate',
-  nothingToBill: 'No completed appointment to bill in the period',
+  newInvoice: 'New invoice',
   discountExceeds: 'The discount is larger than the amount it applies to',
   send: 'Mark as sent',
   pay: 'Mark as paid',
@@ -155,9 +133,6 @@ const _english = _Texts(
   fixedPrice: 'Fixed price',
   servicePrice: 'Service price',
   quantity: '1.25 h ×',
-  rangeFrom: 'From',
-  rangeTo: 'To',
-  rangeInverted: 'The end date is before the start date',
   notDraft: 'Only a draft can be changed: reload the invoice',
   kindAmount: 'Amount',
   emptyAmount: '0.00',
@@ -165,7 +140,6 @@ const _english = _Texts(
   percentValue: '10.00',
   amountValue: '1.50',
   kindNone: 'No discount',
-  periodRange: 'Custom range',
 );
 
 const _italian = _Texts(
@@ -176,10 +150,7 @@ const _italian = _Texts(
   paid: 'Pagata',
   all: 'Tutte',
   empty: 'Nessuna fattura',
-  newInvoice: 'Genera fattura',
-  chooseCustomer: 'Scegli un cliente',
-  generate: 'Genera',
-  nothingToBill: 'Nessun appuntamento completato da fatturare nel periodo',
+  newInvoice: 'Nuova fattura',
   discountExceeds: "Lo sconto supera l'importo a cui si applica",
   send: 'Segna come inviata',
   pay: 'Segna come pagata',
@@ -200,9 +171,6 @@ const _italian = _Texts(
   fixedPrice: 'Prezzo fisso',
   servicePrice: 'Prezzo del servizio',
   quantity: '1,25 h ×',
-  rangeFrom: 'Dal',
-  rangeTo: 'Al',
-  rangeInverted: 'La data di fine è prima della data di inizio',
   notDraft: 'Solo una bozza può essere modificata: ricarica la fattura',
   kindAmount: 'Importo',
   emptyAmount: '0,00',
@@ -210,7 +178,6 @@ const _italian = _Texts(
   percentValue: '10,00',
   amountValue: '1,50',
   kindNone: 'Nessuno sconto',
-  periodRange: 'Intervallo',
 );
 
 class _Variant {
@@ -368,58 +335,6 @@ void main() {
         await _tap(tester, _inDialog(find.text(customerTwo.name)));
 
         expect(fakes.invoices.listCalls.last.customerId, secondCustomerId);
-      });
-
-      testWidgets('generating picks a customer and opens the new invoice', (
-        tester,
-      ) async {
-        final fakes = await _pumpApp(tester, variant);
-        await _tap(tester, find.byType(FloatingActionButton));
-
-        final generateButton = find.widgetWithText(
-          FilledButton,
-          texts.generate,
-        );
-        expect(_enabled(tester, generateButton), isFalse);
-        expect(
-          find.text(
-            DateFormat.yMMMM(locale).format(addMonths(DateTime.now(), -1)),
-          ),
-          findsOneWidget,
-        );
-
-        await _tap(tester, find.text(texts.chooseCustomer));
-        await _tap(tester, _inDialog(find.text(customerOne.name)));
-        expect(_enabled(tester, generateButton), isTrue);
-        await _tap(tester, generateButton);
-
-        final previousMonth = addMonths(DateTime.now(), -1);
-        expect(fakes.invoices.generated.single.customerId, customerId);
-        expect(
-          fakes.invoices.generated.single.periodFrom,
-          formatApiDate(previousMonth),
-        );
-        expect(
-          fakes.invoices.generated.single.periodTo,
-          formatApiDate(monthEnd(previousMonth)),
-        );
-        expect(find.text(texts.rows), findsOneWidget);
-      });
-
-      testWidgets('a nothing to bill answer is shown in the dialog', (
-        tester,
-      ) async {
-        final fakes = await _pumpApp(tester, variant);
-        fakes.invoices.failure = ApiFailure.invalid;
-        fakes.invoices.failureCode = ProblemCode.nothingToBill;
-        await _tap(tester, find.byType(FloatingActionButton));
-        await _tap(tester, find.text(texts.chooseCustomer));
-        await _tap(tester, _inDialog(find.text(customerOne.name)));
-
-        await _tap(tester, find.widgetWithText(FilledButton, texts.generate));
-
-        expect(find.text(texts.nothingToBill), findsOneWidget);
-        expect(find.text(texts.rows), findsNothing);
       });
 
       testWidgets('a row priced by the service default says so', (
@@ -791,30 +706,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(fakes.invoices.sentIds, hasLength(1));
-      });
-
-      testWidgets('an end date before the start date is explained', (
-        tester,
-      ) async {
-        await _pumpApp(tester, variant);
-        await _tap(tester, find.byType(FloatingActionButton));
-        await _tap(tester, find.text(texts.chooseCustomer));
-        await _tap(tester, _inDialog(find.text(customerOne.name)));
-        await _tap(tester, find.text(texts.periodRange));
-        expect(find.text(texts.rangeInverted), findsNothing);
-
-        await _tap(tester, find.textContaining(texts.rangeFrom));
-        await _tap(tester, find.text(_lateDay).last);
-        await _tap(tester, find.text(_okLabel));
-        await _tap(tester, find.textContaining(texts.rangeTo));
-        await _tap(tester, find.text(_earlyDay).last);
-        await _tap(tester, find.text(_okLabel));
-
-        expect(find.text(texts.rangeInverted), findsOneWidget);
-        expect(
-          _enabled(tester, find.widgetWithText(FilledButton, texts.generate)),
-          isFalse,
-        );
       });
 
       testWidgets('a conflict reloads the invoice and keeps the message', (

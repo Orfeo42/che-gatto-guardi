@@ -16,6 +16,7 @@ import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
+import '../core/reload_on_return.dart';
 import 'agenda_filters.dart';
 import 'agenda_list_view.dart';
 import 'agenda_month_view.dart';
@@ -36,6 +37,7 @@ class AgendaScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.changes,
+    required this.pageObserver,
     this.now = DateTime.now,
   });
 
@@ -46,12 +48,14 @@ class AgendaScreen extends StatefulWidget {
 
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
+  final PageObserver pageObserver;
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
 }
 
-class _AgendaScreenState extends State<AgendaScreen> {
+class _AgendaScreenState extends State<AgendaScreen>
+    with ReloadOnReturn<AgendaScreen> {
   late final AgendaViewModel _viewModel = AgendaViewModel(
     widget.appointments,
     widget.services,
@@ -79,15 +83,13 @@ class _AgendaScreenState extends State<AgendaScreen> {
     super.dispose();
   }
 
-  Future<void> _open(String path) async {
-    await context.push(path);
-    if (!mounted) {
-      return;
-    }
-    await _reload();
-  }
+  void _open(String path) => unawaited(context.push<void>(path));
 
-  Future<void> _reload() async {
+  @override
+  PageObserver get pageObserver => widget.pageObserver;
+
+  @override
+  Future<void> reloadOnReturn() async {
     await _viewModel.refresh();
     _report(_viewModel.reloadFailure);
   }
@@ -276,7 +278,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
           icon: Icons.refresh,
           text: l10n.agendaPendingUnavailable,
           subtitle: l10n.retry,
-          onTap: () => unawaited(_reload()),
+          onTap: () => unawaited(reloadOnReturn()),
         ),
       ];
     }
@@ -310,7 +312,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
               icon: const Icon(Icons.calendar_today),
               label: Text(
                 _viewModel.listStartsToday
-                    ? l10n.agendaFromToday(formatShortDay(locale, from))
+                    ? l10n.agendaFromToday(formatMonthDay(locale, from))
                     : l10n.agendaFromDate(formatDay(locale, from)),
               ),
             ),
@@ -353,7 +355,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
   }
 
   void _openAppointment(Appointment appointment) =>
-      unawaited(_open(appointmentPath(appointment.id)));
+      _open(appointmentPath(appointment.id));
 
   Widget _buildDays(BuildContext context, AppLocalizations l10n) {
     final days = _viewModel.days;

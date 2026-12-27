@@ -139,9 +139,9 @@ func TestFromDBReasons(t *testing.T) {
 	})
 
 	t.Run("already reasoned error keeps its reason", func(t *testing.T) {
-		in := apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid)
+		in := apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid)
 
-		assert.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(apperr.FromDB(in)))
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(apperr.FromDB(in)))
 	})
 }
 
@@ -161,14 +161,14 @@ func TestWith(t *testing.T) {
 	})
 
 	t.Run("reason survives wrapping", func(t *testing.T) {
-		got := fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid)))
+		got := fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid)))
 
-		assert.Equal(t, apperr.ReasonNothingToBill, apperr.ReasonOf(got))
+		assert.Equal(t, apperr.ReasonCurrencyMismatch, apperr.ReasonOf(got))
 		require.ErrorIs(t, got, apperr.ErrInvalid)
 	})
 
 	t.Run("outermost reason wins", func(t *testing.T) {
-		got := apperr.With(apperr.ReasonInvalid, apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid))
+		got := apperr.With(apperr.ReasonInvalid, apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
 
 		assert.Equal(t, apperr.ReasonInvalid, apperr.ReasonOf(got))
 	})

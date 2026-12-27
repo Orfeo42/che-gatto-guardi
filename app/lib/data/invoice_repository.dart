@@ -6,6 +6,8 @@ import 'paging.dart';
 abstract class InvoiceRepository {
   Future<List<Invoice>> list({String? customerId, InvoiceStatus? status});
   Future<Invoice> get(String id);
+  Future<List<BillableCustomer>> billableCustomers();
+  Future<List<BillableAppointment>> billableAppointments(String customerId);
   Future<Invoice> generate(InvoiceGenerateInput input);
   Future<Invoice> update(String id, InvoiceUpdateInput input);
   Future<Invoice> send(String id);
@@ -47,6 +49,29 @@ class ApiInvoiceRepository implements InvoiceRepository {
   Future<Invoice> get(String id) async {
     try {
       return await _client.getInvoice(invoiceId: id);
+    } on Object catch (error) {
+      throw ApiException.from(error);
+    }
+  }
+
+  @override
+  Future<List<BillableCustomer>> billableCustomers() async {
+    try {
+      return (await _client.listBillableCustomers()).items;
+    } on Object catch (error) {
+      throw ApiException.from(error);
+    }
+  }
+
+  @override
+  Future<List<BillableAppointment>> billableAppointments(
+    String customerId,
+  ) async {
+    try {
+      final list = await _client.listBillableAppointments(
+        customerId: customerId,
+      );
+      return list.items;
     } on Object catch (error) {
       throw ApiException.from(error);
     }

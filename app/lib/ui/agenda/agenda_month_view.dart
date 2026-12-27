@@ -279,7 +279,7 @@ class _MonthEntry extends StatelessWidget {
         for (final time in [appointment.startAt, appointment.endAt]) ...[
           Text(formatTime(locale, time), style: textTheme.titleSmall),
           if (showsDates)
-            Text(formatShortDay(locale, time), style: textTheme.bodySmall),
+            Text(formatMonthDay(locale, time), style: textTheme.bodySmall),
         ],
       ],
     );

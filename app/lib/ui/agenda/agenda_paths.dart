@@ -4,6 +4,7 @@ final String agendaPath = Destination.agenda.path;
 final String newAppointmentPath = '$agendaPath/$newSegment';
 const String newSegment = 'new';
 const String editSegment = 'edit';
+const String dogPickerSegment = 'dogs';
 const String appointmentIdParameter = 'appointmentId';
 const String dateParameter = 'date';
 
@@ -18,3 +19,9 @@ DateTime? initialDateOf(Uri uri) =>
 String appointmentPath(String id) => '$agendaPath/$id';
 
 String appointmentEditPath(String id) => '$agendaPath/$id/$editSegment';
+
+String appointmentEditorPath(String? id) =>
+    id == null ? newAppointmentPath : appointmentEditPath(id);
+
+String dogPickerPath(String? appointmentId) =>
+    '${appointmentEditorPath(appointmentId)}/$dogPickerSegment';

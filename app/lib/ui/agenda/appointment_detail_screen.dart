@@ -18,6 +18,7 @@ import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/page_body.dart';
 import '../core/price_source_label.dart';
+import '../core/reload_on_return.dart';
 import 'agenda_paths.dart';
 import 'appointment_detail_view_model.dart';
 import 'appointment_status_label.dart';
@@ -30,6 +31,7 @@ class AppointmentDetailScreen extends StatefulWidget {
     required this.services,
     required this.users,
     required this.changes,
+    required this.pageObserver,
   });
 
   final String appointmentId;
@@ -39,13 +41,15 @@ class AppointmentDetailScreen extends StatefulWidget {
 
   /// Appointments changed outside the app, by a notification button.
   final Stream<String> changes;
+  final PageObserver pageObserver;
 
   @override
   State<AppointmentDetailScreen> createState() =>
       _AppointmentDetailScreenState();
 }
 
-class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
+class _AppointmentDetailScreenState extends State<AppointmentDetailScreen>
+    with ReloadOnReturn<AppointmentDetailScreen> {
   late final AppointmentDetailViewModel _viewModel = AppointmentDetailViewModel(
     widget.appointmentId,
     widget.appointments,
@@ -81,11 +85,14 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     }
   }
 
-  Future<void> _edit() async {
-    await context.push(appointmentEditPath(widget.appointmentId));
-    if (!mounted) {
-      return;
-    }
+  void _edit() =>
+      unawaited(context.push<void>(appointmentEditPath(widget.appointmentId)));
+
+  @override
+  PageObserver get pageObserver => widget.pageObserver;
+
+  @override
+  Future<void> reloadOnReturn() async {
     await _viewModel.refresh();
     final failure = _viewModel.reloadFailure;
     if (mounted && failure != null) {

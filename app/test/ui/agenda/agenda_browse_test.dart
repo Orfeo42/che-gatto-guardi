@@ -6,6 +6,7 @@ import 'package:che_gatto_guardi/ui/app.dart';
 import 'package:che_gatto_guardi/ui/core/app_theme.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/core/layout.dart';
+import 'package:che_gatto_guardi/ui/core/reload_on_return.dart';
 import 'package:che_gatto_guardi/ui/shell/shell_view_model.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,6 +110,7 @@ Future<FakeRepositories> _pumpAgenda(
         users: fakes.users,
         changes: const Stream<String>.empty(),
         now: clock ?? () => now,
+        pageObserver: PageObserver(),
       ),
     ),
   );

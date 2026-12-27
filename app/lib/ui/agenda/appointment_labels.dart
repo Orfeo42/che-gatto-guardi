@@ -32,7 +32,7 @@ String formatAppointmentPeriod(String locale, Appointment appointment) {
   if (!spansDays(appointment)) {
     return formatTimeRange(locale, startAt, endAt);
   }
-  return '${formatShortDay(locale, startAt)} ${formatTime(locale, startAt)}'
+  return '${formatMonthDay(locale, startAt)} ${formatTime(locale, startAt)}'
       '$rangeSeparator'
-      '${formatShortDay(locale, endAt)} ${formatTime(locale, endAt)}';
+      '${formatMonthDay(locale, endAt)} ${formatTime(locale, endAt)}';
 }

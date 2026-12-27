@@ -168,33 +168,40 @@ func (q *Queries) GetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error)
 
 const listBillableRows = `-- name: ListBillableRows :many
 SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at,
-  appointment_dogs.dog_id, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes,
+  appointment_dogs.customer_id, customers.name AS customer_name, appointment_dogs.dog_id, dogs.name AS dog_name,
+  dense_rank() OVER (ORDER BY dogs.name, dogs.id) AS dog_name_rank,
+  appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes,
   appointment_dogs.discount, appointment_dogs.currency, services.name AS service_name
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
+JOIN customers ON customers.id = appointment_dogs.customer_id
+JOIN dogs ON dogs.id = appointment_dogs.dog_id
 JOIN services ON services.id = appointments.service_id
 WHERE appointments.status = 'done'
-  AND appointment_dogs.customer_id = $1
-  AND appointments.start_at >= $2
-  AND appointments.start_at < $3
+  AND ($1::uuid IS NULL OR appointment_dogs.customer_id = $1::uuid)
+  AND ($2::boolean OR appointments.id = ANY($3::uuid[]))
   AND NOT EXISTS (
     SELECT 1 FROM invoice_rows
     WHERE invoice_rows.appointment_id = appointment_dogs.appointment_id AND invoice_rows.dog_id = appointment_dogs.dog_id
   )
-ORDER BY appointments.start_at, appointments.id, appointment_dogs.stop_order
+ORDER BY customers.name, customers.id, appointments.start_at, appointments.id, appointment_dogs.stop_order
 `
 
 type ListBillableRowsParams struct {
-	CustomerID uuid.UUID
-	FromAt     pgtype.Timestamptz
-	ToAt       pgtype.Timestamptz
+	CustomerID       uuid.NullUUID
+	EveryAppointment bool
+	AppointmentIds   []uuid.UUID
 }
 
 type ListBillableRowsRow struct {
 	AppointmentID      uuid.UUID
 	StartAt            pgtype.Timestamptz
 	EndAt              pgtype.Timestamptz
+	CustomerID         uuid.UUID
+	CustomerName       string
 	DogID              uuid.UUID
+	DogName            string
+	DogNameRank        int64
 	Price              int64
 	PriceSource        PriceSource
 	Pricing            ServicePricing
@@ -205,7 +212,7 @@ type ListBillableRowsRow struct {
 }
 
 func (q *Queries) ListBillableRows(ctx context.Context, arg ListBillableRowsParams) ([]ListBillableRowsRow, error) {
-	rows, err := q.db.Query(ctx, listBillableRows, arg.CustomerID, arg.FromAt, arg.ToAt)
+	rows, err := q.db.Query(ctx, listBillableRows, arg.CustomerID, arg.EveryAppointment, arg.AppointmentIds)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +224,11 @@ func (q *Queries) ListBillableRows(ctx context.Context, arg ListBillableRowsPara
 			&i.AppointmentID,
 			&i.StartAt,
 			&i.EndAt,
+			&i.CustomerID,
+			&i.CustomerName,
 			&i.DogID,
+			&i.DogName,
+			&i.DogNameRank,
 			&i.Price,
 			&i.PriceSource,
 			&i.Pricing,
@@ -351,25 +362,15 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]I
 	return items, nil
 }
 
-const lockBillableAppointments = `-- name: LockBillableAppointments :many
-SELECT appointments.id
-FROM appointments
-WHERE appointments.status = 'done'
-  AND appointments.start_at >= $1
-  AND appointments.start_at < $2
-  AND appointments.id IN (SELECT appointment_dogs.appointment_id FROM appointment_dogs WHERE appointment_dogs.customer_id = $3)
-ORDER BY appointments.id
+const lockAppointmentsForBilling = `-- name: LockAppointmentsForBilling :many
+SELECT id FROM appointments
+WHERE id = ANY($1::uuid[])
+ORDER BY id
 FOR UPDATE
 `
 
-type LockBillableAppointmentsParams struct {
-	FromAt     pgtype.Timestamptz
-	ToAt       pgtype.Timestamptz
-	CustomerID uuid.UUID
-}
-
-func (q *Queries) LockBillableAppointments(ctx context.Context, arg LockBillableAppointmentsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, lockBillableAppointments, arg.FromAt, arg.ToAt, arg.CustomerID)
+func (q *Queries) LockAppointmentsForBilling(ctx context.Context, appointmentIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockAppointmentsForBilling, appointmentIds)
 	if err != nil {
 		return nil, err
 	}
@@ -468,6 +469,22 @@ func (q *Queries) SendDraftInvoice(ctx context.Context, id uuid.UUID) (Invoice, 
 		&i.PaidAt,
 	)
 	return i, err
+}
+
+const updateInvoicePeriod = `-- name: UpdateInvoicePeriod :exec
+UPDATE invoices SET period_from = $1, period_to = $2
+WHERE id = $3
+`
+
+type UpdateInvoicePeriodParams struct {
+	PeriodFrom pgtype.Date
+	PeriodTo   pgtype.Date
+	ID         uuid.UUID
+}
+
+func (q *Queries) UpdateInvoicePeriod(ctx context.Context, arg UpdateInvoicePeriodParams) error {
+	_, err := q.db.Exec(ctx, updateInvoicePeriod, arg.PeriodFrom, arg.PeriodTo, arg.ID)
+	return err
 }
 
 const updateInvoiceRowDiscount = `-- name: UpdateInvoiceRowDiscount :exec

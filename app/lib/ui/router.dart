@@ -6,13 +6,18 @@ import 'agenda/agenda_paths.dart';
 import 'agenda/agenda_screen.dart';
 import 'agenda/appointment_detail_screen.dart';
 import 'agenda/appointment_editor_screen.dart';
+import 'agenda/dog_picker_link.dart';
+import 'agenda/dog_picker_screen.dart';
+import 'core/reload_on_return.dart';
 import 'customers/customer_detail_screen.dart';
 import 'customers/customer_list_screen.dart';
 import 'destination.dart';
 import 'dogs/dog_detail_screen.dart';
+import 'invoices/billable_appointments_screen.dart';
 import 'invoices/invoice_detail_screen.dart';
 import 'invoices/invoice_list_screen.dart';
 import 'invoices/invoice_paths.dart';
+import 'invoices/new_invoice_screen.dart';
 import 'notifications/notifications_view_model.dart';
 import 'services/service_list_screen.dart';
 import 'shell/shell_screen.dart';
@@ -27,6 +32,19 @@ GoRouter buildRouter({
   required Repositories repositories,
   required Stream<String> appointmentChanges,
 }) {
+  final dogPicker = DogPickerLink();
+  final agendaPages = PageObserver();
+  GoRoute dogPickerRoute() => GoRoute(
+    path: dogPickerSegment,
+    redirect: (context, state) => dogPicker.editor == null
+        ? appointmentEditorPath(state.pathParameters[appointmentIdParameter])
+        : null,
+    builder: (context, state) => DogPickerScreen(
+      dogs: repositories.dogs,
+      addresses: repositories.addresses,
+      link: dogPicker,
+    ),
+  );
   return GoRouter(
     initialLocation: Destination.agenda.path,
     routes: [
@@ -39,6 +57,7 @@ GoRouter buildRouter({
         branches: [
           for (final destination in Destination.values)
             StatefulShellBranch(
+              observers: [if (destination == Destination.agenda) agendaPages],
               routes: [
                 GoRoute(
                   path: destination.path,
@@ -48,6 +67,7 @@ GoRouter buildRouter({
                       services: repositories.services,
                       users: repositories.users,
                       changes: appointmentChanges,
+                      pageObserver: agendaPages,
                     ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
@@ -72,10 +92,10 @@ GoRouter buildRouter({
                           services: repositories.services,
                           users: repositories.users,
                           addresses: repositories.addresses,
-                          customers: repositories.customers,
-                          dogs: repositories.dogs,
+                          dogPicker: dogPicker,
                           currency: shellViewModel.currency,
                         ),
+                        routes: [dogPickerRoute()],
                       ),
                       GoRoute(
                         path: ':$appointmentIdParameter',
@@ -89,6 +109,7 @@ GoRouter buildRouter({
                             services: repositories.services,
                             users: repositories.users,
                             changes: appointmentChanges,
+                            pageObserver: agendaPages,
                           );
                         },
                         routes: [
@@ -104,16 +125,36 @@ GoRouter buildRouter({
                                 services: repositories.services,
                                 users: repositories.users,
                                 addresses: repositories.addresses,
-                                customers: repositories.customers,
-                                dogs: repositories.dogs,
+                                dogPicker: dogPicker,
                                 currency: shellViewModel.currency,
+                              );
+                            },
+                            routes: [dogPickerRoute()],
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (destination == Destination.invoices) ...[
+                      GoRoute(
+                        path: newSegment,
+                        builder: (context, state) =>
+                            NewInvoiceScreen(invoices: repositories.invoices),
+                        routes: [
+                          GoRoute(
+                            path: ':$customerIdParameter',
+                            builder: (context, state) {
+                              final customerId =
+                                  state.pathParameters[customerIdParameter]!;
+                              return BillableAppointmentsScreen(
+                                key: ValueKey(customerId),
+                                customerId: customerId,
+                                invoices: repositories.invoices,
+                                customers: repositories.customers,
                               );
                             },
                           ),
                         ],
                       ),
-                    ],
-                    if (destination == Destination.invoices)
                       GoRoute(
                         path: ':$invoiceIdParameter',
                         builder: (context, state) {
@@ -128,6 +169,7 @@ GoRouter buildRouter({
                           );
                         },
                       ),
+                    ],
                     if (destination == Destination.customers)
                       GoRoute(
                         path: ':$customerIdParameter',

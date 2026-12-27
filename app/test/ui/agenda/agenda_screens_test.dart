@@ -75,7 +75,8 @@ class _Texts {
     required this.dogs,
     required this.add,
     required this.newAddress,
-    required this.customersSearch,
+    required this.dogsSearch,
+    required this.confirmDogs,
     required this.alreadyAdded,
     required this.startDate,
     required this.endDate,
@@ -134,7 +135,8 @@ class _Texts {
   final String dogs;
   final String add;
   final String newAddress;
-  final String customersSearch;
+  final String dogsSearch;
+  final List<String> confirmDogs;
   final String alreadyAdded;
   final String startDate;
   final String endDate;
@@ -194,7 +196,8 @@ const _english = _Texts(
   dogs: 'Dogs',
   add: 'Add',
   newAddress: 'New address',
-  customersSearch: 'Search customers',
+  dogsSearch: 'Search dogs or customers',
+  confirmDogs: ['Add 1 dog', 'Add 2 dogs'],
   alreadyAdded: 'Already added',
   startDate: 'Start date',
   endDate: 'End date',
@@ -258,7 +261,8 @@ const _italian = _Texts(
   dogs: 'Cani',
   add: 'Aggiungi',
   newAddress: 'Nuovo indirizzo',
-  customersSearch: 'Cerca clienti',
+  dogsSearch: 'Cerca un cane o un cliente',
+  confirmDogs: ['Aggiungi 1 cane', 'Aggiungi 2 cani'],
   alreadyAdded: 'Già aggiunto',
   startDate: 'Data inizio',
   endDate: 'Data fine',
@@ -360,6 +364,17 @@ double _opacityOf(WidgetTester tester, String text) => tester
       find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first,
     )
     .opacity;
+
+Future<void> _pickDogs(
+  WidgetTester tester,
+  _Texts texts,
+  List<String> names,
+) async {
+  for (final name in names) {
+    await _tap(tester, find.widgetWithText(ListTile, name));
+  }
+  await _tap(tester, find.text(texts.confirmDogs[names.length - 1]));
+}
 
 Future<FakeRepositories> _openEditor(
   WidgetTester tester,
@@ -775,8 +790,7 @@ void main() {
         final fakes = await _pumpApp(tester, variant);
         await _tap(tester, find.byType(FloatingActionButton));
         await _tap(tester, find.text(texts.add));
-        await _tap(tester, find.text('Mario Rossi'));
-        await _tap(tester, find.text('Rex'));
+        await _pickDogs(tester, texts, ['Rex']);
         final price = _amountField(texts.priceLabel);
 
         expect(find.text(texts.chooseService), findsOneWidget);
@@ -900,8 +914,7 @@ void main() {
         fakes.appointments.previewGates.add(gate);
 
         await _tap(tester, find.text(texts.add));
-        await _tap(tester, find.text('Mario Rossi'));
-        await _tap(tester, find.text('Luna'));
+        await _pickDogs(tester, texts, ['Luna']);
 
         expect(find.text(texts.totalLoading), findsOneWidget);
 
@@ -949,8 +962,7 @@ void main() {
         );
 
         await _tap(tester, find.text(texts.add));
-        await _tap(tester, find.text('Mario Rossi'));
-        await _tap(tester, find.text('Luna'));
+        await _pickDogs(tester, texts, ['Luna']);
         final added = _amountField(texts.priceLabel).last;
 
         expect(find.text(texts.lookupHelper), findsOneWidget);
@@ -1159,20 +1171,46 @@ void main() {
         await _tap(tester, find.byType(FloatingActionButton));
 
         await _tap(tester, find.text(texts.add));
-        expect(find.text(texts.customersSearch), findsOneWidget);
-        await _tap(tester, find.text('Mario Rossi'));
-        await _tap(tester, find.text('Rex'));
+        expect(find.text(texts.dogsSearch), findsOneWidget);
+        await _pickDogs(tester, texts, ['Rex']);
 
         expect(find.text(_dogLabel), findsOneWidget);
         expect(find.textContaining('Via Roma 1'), findsOneWidget);
 
         await _tap(tester, find.text(texts.add));
-        await _tap(tester, find.text('Mario Rossi'));
         expect(find.text(texts.alreadyAdded), findsOneWidget);
-        await _tap(tester, find.text('Luna'));
+        await _pickDogs(tester, texts, ['Luna']);
 
         expect(find.text(_secondDogLabel), findsOneWidget);
         expect(find.text(_dogLabel), findsOneWidget);
+      });
+
+      testWidgets('several dogs are added with one confirmation', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.add));
+
+        await _pickDogs(tester, texts, ['Rex', 'Luna']);
+
+        expect(find.text(_dogLabel), findsOneWidget);
+        expect(find.text(_secondDogLabel), findsOneWidget);
+      });
+
+      testWidgets('leaving the picker with the system back adds no dog', (
+        tester,
+      ) async {
+        await _pumpApp(tester, variant);
+        await _tap(tester, find.byType(FloatingActionButton));
+        await _tap(tester, find.text(texts.add));
+        await _tap(tester, find.text('Rex'));
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.text(texts.newTitle), findsOneWidget);
+        expect(find.text(_dogLabel), findsNothing);
       });
 
       testWidgets('the address selector offers the new address entry', (
@@ -1181,8 +1219,7 @@ void main() {
         await _pumpApp(tester, variant);
         await _tap(tester, find.byType(FloatingActionButton));
         await _tap(tester, find.text(texts.add));
-        await _tap(tester, find.text('Mario Rossi'));
-        await _tap(tester, find.text('Rex'));
+        await _pickDogs(tester, texts, ['Rex']);
 
         await _tap(tester, find.textContaining('Via Roma 1'));
 

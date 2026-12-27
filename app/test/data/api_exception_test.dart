@@ -25,11 +25,11 @@ void main() {
 
   test('the problem code of a response is parsed', () {
     final exception = ApiException.from(
-      _response(422, {'code': 'nothing_to_bill'}),
+      _response(409, {'code': 'appointment_not_billable'}),
     );
 
-    expect(exception.failure, ApiFailure.invalid);
-    expect(exception.code, ProblemCode.nothingToBill);
+    expect(exception.failure, ApiFailure.conflict);
+    expect(exception.code, ProblemCode.appointmentNotBillable);
   });
 
   test('every problem code is parsed', () {
