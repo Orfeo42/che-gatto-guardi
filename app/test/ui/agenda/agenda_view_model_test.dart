@@ -410,6 +410,42 @@ void main() {
       expect(appointments.listCalls.last.to, isNull);
     });
 
+    test('a start moved past the end clears the end', () async {
+      await model.setListTo(_thursday);
+      expect(_ids(model), ['running', 'finished']);
+      expect(model.activeFilterCount, 1);
+
+      await model.setListFrom(_friday);
+
+      expect(model.listTo, isNull);
+      expect(appointments.listCalls.last.to, isNull);
+      expect(_ids(model), ['upcoming']);
+      expect(model.activeFilterCount, 0);
+    });
+
+    test('a start on the end day keeps the end', () async {
+      await model.setListTo(_thursday);
+
+      await model.setListFrom(_thursday);
+
+      expect(model.listTo, _thursday);
+      expect(appointments.listCalls.last.to, _friday);
+      expect(_ids(model), ['finished']);
+      expect(model.activeFilterCount, 1);
+    });
+
+    test('going back to today clears an end before today', () async {
+      await model.setListFrom(_previousMonday);
+      await model.setListTo(_tuesday);
+      expect(model.activeFilterCount, 1);
+
+      await model.setListFrom(null);
+
+      expect(model.listTo, isNull);
+      expect(_ids(model), ['running', 'finished', 'upcoming']);
+      expect(model.activeFilterCount, 0);
+    });
+
     test('clearing the filters restores the whole list', () async {
       await model.setStatusFilter(AgendaStatusFilter.done);
       await model.setListTo(_thursday);
@@ -463,6 +499,46 @@ void main() {
       expect(repository.listCalls.last.from, _thursday);
       expect(_ids(model), ['later']);
       expect(model.pendingCount, 1);
+    });
+
+    final reloads = <String, Future<void> Function(AgendaViewModel)>{
+      'the check for a new day': (model) => model.refreshIfDayChanged(),
+      'a refresh': (model) => model.refresh(),
+    };
+    for (final MapEntry(key: reload, value: run) in reloads.entries) {
+      test('a day past the end clears it on $reload', () async {
+        await model.setListTo(_wednesday);
+        expect(_ids(model), ['today']);
+        expect(model.activeFilterCount, 1);
+        now = _thursday;
+
+        await run(model);
+
+        expect(model.listTo, isNull);
+        expect(repository.listCalls.last.to, isNull);
+        expect(_ids(model), ['later']);
+        expect(model.activeFilterCount, 0);
+      });
+    }
+
+    test('a new day that is the end day keeps the end', () async {
+      await model.setListTo(_thursday);
+      now = _thursday;
+
+      await model.refreshIfDayChanged();
+
+      expect(model.listTo, _thursday);
+      expect(model.activeFilterCount, 1);
+    });
+
+    test('a new day keeps the end of a chosen start', () async {
+      await model.setListFrom(_monday);
+      await model.setListTo(_wednesday);
+      now = _thursday;
+
+      await model.refreshIfDayChanged();
+
+      expect(model.listTo, _wednesday);
     });
 
     test('the same day does not reload', () async {

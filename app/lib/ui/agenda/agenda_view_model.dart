@@ -292,6 +292,9 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     _reloadFailure = null;
     final loadingOn = today;
     final listStart = listFrom;
+    if (_listTo?.isBefore(listStart) ?? false) {
+      _listTo = null;
+    }
     try {
       if (!_lookupsLoaded) {
         final services = await _services.list();

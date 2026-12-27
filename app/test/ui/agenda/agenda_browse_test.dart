@@ -479,6 +479,68 @@ void main() {
       expect(find.text('Da oggi, 23 dic'), findsOneWidget);
     });
 
+    testWidgets('a start past the end drops the end and its count', (
+      tester,
+    ) async {
+      await _pumpAgenda(
+        tester,
+        now: _wednesday,
+        appointments: [buildAppointment(startAt: DateTime(2026, 12, 29, 9))],
+      );
+      await _tap(tester, find.text('Elenco'));
+      await _tap(tester, find.text('Filtri'));
+      await _tap(tester, find.text('Fino al'));
+      await _tap(tester, find.text('24'));
+      await _tap(tester, find.text('OK'));
+      await _tap(tester, find.text('Chiudi'));
+      expect(find.text('Nessun appuntamento'), findsOneWidget);
+      expect(find.text('Filtri (1)'), findsOneWidget);
+
+      await _tap(tester, find.text('Da oggi, 23 dic'));
+      await _tap(tester, find.text('28'));
+      await _tap(tester, find.text('OK'));
+
+      expect(find.textContaining('· Walk'), findsOneWidget);
+      expect(find.text('Filtri'), findsOneWidget);
+    });
+
+    testWidgets('the end cannot be picked before the start', (tester) async {
+      await _pumpAgenda(tester, now: _wednesday);
+      await _tap(tester, find.text('Elenco'));
+      await _tap(tester, find.text('Da oggi, 23 dic'));
+      await _tap(tester, find.text('28'));
+      await _tap(tester, find.text('OK'));
+      await _tap(tester, find.text('Filtri'));
+
+      await _tap(tester, find.text('Fino al'));
+
+      final picker = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(picker.firstDate, DateTime(2026, 12, 28));
+      expect(picker.initialDate, DateTime(2026, 12, 28));
+    });
+
+    testWidgets('the end picker opens after the day passed the end', (
+      tester,
+    ) async {
+      var now = _wednesday;
+      await _pumpAgenda(tester, now: _wednesday, clock: () => now);
+      await _tap(tester, find.text('Elenco'));
+      await _tap(tester, find.text('Filtri'));
+      await _tap(tester, find.text('Fino al'));
+      await _tap(tester, find.text('OK'));
+      now = DateTime(2026, 12, 24, _noonHour);
+
+      await _tap(tester, find.text('Fino al: 23/12/2026'));
+
+      final picker = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(picker.initialDate, dayStart(now));
+      expect(picker.firstDate, dayStart(now));
+    });
+
     testWidgets('a multi-day appointment shows its dates', (tester) async {
       await _pumpAgenda(
         tester,

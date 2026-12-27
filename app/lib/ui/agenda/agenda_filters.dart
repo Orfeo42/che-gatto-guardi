@@ -107,6 +107,7 @@ class _FiltersDialog extends StatelessWidget {
     final picked = await pickDate(
       context,
       viewModel.listTo ?? viewModel.listFrom,
+      first: viewModel.listFrom,
     );
     if (picked != null) {
       await viewModel.setListTo(picked);
