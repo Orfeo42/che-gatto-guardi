@@ -174,8 +174,6 @@
   "agendaAllUsers": "Tutti gli assegnatari",
   "agendaStatus": "Stato",
   "agendaFilterAll": "Tutti",
-  "agendaRangeFrom": "Dal",
-  "agendaRangeTo": "Al",
   "agendaRangeClear": "Rimuovi date",
   "statusScheduled": "Programmato",
   "statusDone": "Completato",

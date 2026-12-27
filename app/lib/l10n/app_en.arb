@@ -143,8 +143,6 @@
   "agendaAllUsers": "All assignees",
   "agendaStatus": "Status",
   "agendaFilterAll": "All",
-  "agendaRangeFrom": "From",
-  "agendaRangeTo": "To",
   "agendaRangeClear": "Clear dates",
   "statusScheduled": "Scheduled",
   "statusDone": "Done",
