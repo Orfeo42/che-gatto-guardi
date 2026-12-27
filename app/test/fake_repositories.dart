@@ -74,6 +74,11 @@ const dogWithoutPhoto = Dog(
   notes: null,
   photoUrl: null,
 );
+const dogOneResult = DogSearchResult(dog: dogOne, customerName: 'Mario Rossi');
+const dogWithoutPhotoResult = DogSearchResult(
+  dog: dogWithoutPhoto,
+  customerName: 'Mario Rossi',
+);
 const defaultBillingStepMinutes = 15;
 const previewPriceMinor = 500;
 const previewQty = '2';
@@ -181,6 +186,9 @@ class FakeCustomerRepository implements CustomerRepository {
 
 class FakeAddressRepository implements AddressRepository {
   List<CustomerAddress> addresses = [defaultAddress, otherAddress];
+  Map<String, List<CustomerAddress>> addressesByCustomer = {};
+  final listed = <String>[];
+  Completer<void>? listGate;
   ApiFailure? failure;
   ProblemCode? failureCode;
   final created = <CustomerAddressInput>[];
@@ -195,8 +203,10 @@ class FakeAddressRepository implements AddressRepository {
 
   @override
   Future<List<CustomerAddress>> list(String customerId) async {
+    listed.add(customerId);
+    await listGate?.future;
     _check();
-    return addresses;
+    return addressesByCustomer[customerId] ?? addresses;
   }
 
   @override
@@ -238,6 +248,9 @@ class FakeDogRepository implements DogRepository {
   final deleted = <String>[];
   final uploads = <String>[];
   int photoDeletions = 0;
+  List<DogSearchResult> searchResults = [dogOneResult, dogWithoutPhotoResult];
+  final searches = <({String? query, int offset})>[];
+  final searchGates = <Completer<void>>[];
 
   void _check() {
     if (failure != null) {
@@ -249,6 +262,27 @@ class FakeDogRepository implements DogRepository {
   Future<List<Dog>> listByCustomer(String customerId) async {
     _check();
     return dogs;
+  }
+
+  @override
+  Future<DogSearchList> search({
+    String? query,
+    int offset = 0,
+    int limit = dogPageSize,
+  }) async {
+    searches.add((query: query, offset: offset));
+    final results = searchResults;
+    final answer = failure;
+    if (searchGates.isNotEmpty) {
+      await searchGates.removeAt(0).future;
+    }
+    if (answer != null) {
+      throw ApiException(answer);
+    }
+    return DogSearchList(
+      items: results.skip(offset).take(limit).toList(),
+      total: results.length,
+    );
   }
 
   @override
@@ -444,6 +478,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
   final created = <AppointmentInput>[];
   final updated = <AppointmentInput>[];
   final updatedIds = <String>[];
+  final fetchedIds = <String>[];
   final cancelled = <String>[];
   final doneIds = <String>[];
 
@@ -518,7 +553,10 @@ class FakeAppointmentRepository implements AppointmentRepository {
   }
 
   @override
-  Future<Appointment> get(String id) async => _find(id);
+  Future<Appointment> get(String id) async {
+    fetchedIds.add(id);
+    return _find(id);
+  }
 
   @override
   Future<Appointment> create(AppointmentInput input) async {

@@ -13,6 +13,7 @@ import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/safe_change_notifier.dart';
+import 'dog_picker_view_model.dart';
 
 enum EditorError {
   startRequired,
@@ -115,6 +116,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
   Duration? get start => _start;
   Duration? get end => _end;
   List<EditorDog> get dogs => List.unmodifiable(_dogs);
+  Set<String> get dogIds => {for (final dog in _dogs) dog.dogId};
   EditorError? get error => _error;
   bool get saving => _saving;
 
@@ -315,8 +317,8 @@ class AppointmentEditorViewModel extends ChangeNotifier
       _serviceList = services;
       _userList = users;
       _dogs
-        ..clear()
-        ..addAll(dogs);
+        ..removeWhere((added) => dogs.any((dog) => dog.dogId == added.dogId))
+        ..insertAll(0, dogs);
       if (existing == null) {
         _userId = users.any((user) => user.id == me!.id) ? me!.id : null;
       } else {
@@ -385,29 +387,30 @@ class AppointmentEditorViewModel extends ChangeNotifier
     notifyListeners();
   }
 
-  Future<void> addDog(Customer customer, Dog dog) async {
-    if (_dogs.any((existing) => existing.dogId == dog.id)) {
-      return;
+  void addDogs(List<PickedDog> picks) {
+    for (final pick in picks) {
+      if (!dogIds.contains(pick.result.dog.id)) {
+        _dogs.add(_newDog(pick));
+      }
     }
-    final addresses = await _addresses.list(customer.id);
-    if (_dogs.any((existing) => existing.dogId == dog.id)) {
-      return;
-    }
-    final defaultAddress = addresses.where((address) => address.isDefault);
-    _dogs.add(
-      EditorDog(
-        dogId: dog.id,
-        dogName: dog.name,
-        customerId: customer.id,
-        customerName: customer.name,
-        addresses: addresses,
-        addressId: (defaultAddress.firstOrNull ?? addresses.firstOrNull)?.id,
-        savedPricing: _savedDogs[dog.id]?.pricing,
-        savedSource: _savedDogs[dog.id]?.priceSource,
-      ),
-    );
     _refreshPreview();
     notifyListeners();
+  }
+
+  EditorDog _newDog(PickedDog pick) {
+    final dog = pick.result.dog;
+    final addresses = pick.addresses;
+    final defaultAddress = addresses.where((address) => address.isDefault);
+    return EditorDog(
+      dogId: dog.id,
+      dogName: dog.name,
+      customerId: dog.customerId,
+      customerName: pick.result.customerName,
+      addresses: addresses,
+      addressId: (defaultAddress.firstOrNull ?? addresses.firstOrNull)?.id,
+      savedPricing: _savedDogs[dog.id]?.pricing,
+      savedSource: _savedDogs[dog.id]?.priceSource,
+    );
   }
 
   void removeDog(int index) {
