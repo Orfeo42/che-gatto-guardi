@@ -17,7 +17,6 @@ import (
 
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/api"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/apperr"
-	"github.com/Orfeo42/che-gatto-guardi/backend/internal/billing"
 	"github.com/Orfeo42/che-gatto-guardi/backend/internal/db"
 )
 
@@ -84,11 +83,6 @@ func (h *Handlers) ListInvoices(ctx context.Context, request api.ListInvoicesReq
 
 func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvoiceRequestObject) (api.GenerateInvoiceResponseObject, error) {
 	body := request.Body
-	if body.PeriodTo.Before(body.PeriodFrom.Time) {
-		return nil, fmt.Errorf("period ends before it starts: %w", apperr.With(apperr.ReasonInvalidPeriod, apperr.ErrInvalid))
-	}
-	fromAt := time.Date(body.PeriodFrom.Year(), body.PeriodFrom.Month(), body.PeriodFrom.Day(), 0, 0, 0, 0, h.location)
-	toAt := time.Date(body.PeriodTo.Year(), body.PeriodTo.Month(), body.PeriodTo.Day()+1, 0, 0, 0, 0, h.location)
 
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -101,59 +95,25 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 		return nil, fmt.Errorf("get customer: %w", apperr.FromDB(err))
 	}
 
-	if _, err = queries.LockBillableAppointments(ctx, db.LockBillableAppointmentsParams{
-		CustomerID: body.CustomerId,
-		FromAt:     pgtype.Timestamptz{Time: fromAt, Valid: true},
-		ToAt:       pgtype.Timestamptz{Time: toAt, Valid: true},
-	}); err != nil {
-		return nil, fmt.Errorf("lock billable appointments: %w", apperr.FromDB(err))
-	}
-
-	billable, err := queries.ListBillableRows(ctx, db.ListBillableRowsParams{
-		CustomerID: body.CustomerId,
-		FromAt:     pgtype.Timestamptz{Time: fromAt, Valid: true},
-		ToAt:       pgtype.Timestamptz{Time: toAt, Valid: true},
-	})
+	billable, err := h.lockSelectedRows(ctx, queries, body.CustomerId, body.AppointmentIds)
 	if err != nil {
-		return nil, fmt.Errorf("list billable rows: %w", apperr.FromDB(err))
+		return nil, err
 	}
-	if len(billable) == 0 {
-		return nil, fmt.Errorf("nothing to bill: %w", apperr.With(apperr.ReasonNothingToBill, apperr.ErrInvalid))
+	if err = h.requireInvoiceCurrency(billable, body.ExpectedTotal); err != nil {
+		return nil, err
 	}
-
-	rows := make([]db.CreateInvoiceRowParams, 0, len(billable))
-	var subtotal int64
-	for _, item := range billable {
-		if item.Currency != h.currency {
-			return nil, fmt.Errorf("appointment dog currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
-		}
-		line := billing.BilledLine(item.Pricing, item.StartAt.Time, item.EndAt.Time, item.BillingStepMinutes, item.Price, h.location)
-		if item.Discount > line.Gross {
-			return nil, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
-		}
-		amount := line.Gross - item.Discount
-		subtotal += amount
-
-		rows = append(rows, db.CreateInvoiceRowParams{
-			CustomerID:    body.CustomerId,
-			AppointmentID: item.AppointmentID,
-			DogID:         item.DogID,
-			ServiceDate:   db.LocalDate(item.StartAt.Time, h.location),
-			ServiceName:   item.ServiceName,
-			Pricing:       item.Pricing,
-			Qty:           pgtype.Numeric{Int: big.NewInt(line.QtyHundredths), Exp: quantityExponent, Valid: true},
-			UnitPrice:     item.Price,
-			PriceSource:   item.PriceSource,
-			Discount:      item.Discount,
-			Amount:        amount,
-			Currency:      h.currency,
-		})
+	rows, subtotal, err := h.toInvoiceRows(billable)
+	if err != nil {
+		return nil, err
+	}
+	if subtotal != body.ExpectedTotal.AmountMinor {
+		return nil, fmt.Errorf("the total differs from the expected one: %w", apperr.With(apperr.ReasonInvoiceTotalChanged, apperr.ErrConflict))
 	}
 
 	invoice, err := queries.CreateInvoice(ctx, db.CreateInvoiceParams{
 		CustomerID: body.CustomerId,
-		PeriodFrom: pgtype.Date{Time: body.PeriodFrom.Time, Valid: true},
-		PeriodTo:   pgtype.Date{Time: body.PeriodTo.Time, Valid: true},
+		PeriodFrom: billable[0].serviceDate,
+		PeriodTo:   billable[len(billable)-1].serviceDate,
 		Subtotal:   subtotal,
 		Total:      subtotal,
 		Currency:   h.currency,
@@ -177,6 +137,67 @@ func (h *Handlers) GenerateInvoice(ctx context.Context, request api.GenerateInvo
 	}
 
 	return api.GenerateInvoice201JSONResponse(response), nil
+}
+
+func (h *Handlers) lockSelectedRows(ctx context.Context, queries *db.Queries, customerID uuid.UUID, appointmentIDs []uuid.UUID) ([]billableRow, error) {
+	if _, err := queries.LockAppointmentsForBilling(ctx, appointmentIDs); err != nil {
+		return nil, fmt.Errorf("lock appointments: %w", apperr.FromDB(err))
+	}
+
+	rows, err := h.listBillableRows(ctx, queries, db.ListBillableRowsParams{
+		CustomerID:     db.NullUUIDFromPtr(&customerID),
+		AppointmentIds: appointmentIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	found := make(map[uuid.UUID]bool, len(rows))
+	for _, row := range rows {
+		found[row.AppointmentID] = true
+	}
+	if len(rows) == 0 || slices.ContainsFunc(appointmentIDs, func(id uuid.UUID) bool { return !found[id] }) {
+		return nil, fmt.Errorf("a selected appointment is not billable: %w", apperr.With(apperr.ReasonAppointmentNotBillable, apperr.ErrConflict))
+	}
+
+	return rows, nil
+}
+
+func (h *Handlers) requireInvoiceCurrency(billable []billableRow, expected api.Money) error {
+	foreignRow := slices.ContainsFunc(billable, func(row billableRow) bool { return row.Currency != h.currency })
+	if foreignRow || expected.Currency != h.currency {
+		return fmt.Errorf("a currency differs from the invoice currency: %w", apperr.With(apperr.ReasonCurrencyMismatch, apperr.ErrInvalid))
+	}
+
+	return nil
+}
+
+func (h *Handlers) toInvoiceRows(billable []billableRow) ([]db.CreateInvoiceRowParams, int64, error) {
+	rows := make([]db.CreateInvoiceRowParams, 0, len(billable))
+	var subtotal int64
+	for _, item := range billable {
+		if item.amount < 0 {
+			return nil, 0, fmt.Errorf("row discount exceeds the row amount: %w", apperr.With(apperr.ReasonDiscountExceedsAmount, apperr.ErrInvalid))
+		}
+		subtotal += item.amount
+
+		rows = append(rows, db.CreateInvoiceRowParams{
+			CustomerID:    item.CustomerID,
+			AppointmentID: item.AppointmentID,
+			DogID:         item.DogID,
+			ServiceDate:   item.serviceDate,
+			ServiceName:   item.ServiceName,
+			Pricing:       item.Pricing,
+			Qty:           pgtype.Numeric{Int: big.NewInt(item.qtyHundredths), Exp: quantityExponent, Valid: true},
+			UnitPrice:     item.Price,
+			PriceSource:   item.PriceSource,
+			Discount:      item.Discount,
+			Amount:        item.amount,
+			Currency:      h.currency,
+		})
+	}
+
+	return rows, subtotal, nil
 }
 
 func (h *Handlers) GetInvoice(ctx context.Context, request api.GetInvoiceRequestObject) (api.GetInvoiceResponseObject, error) {
@@ -368,11 +389,10 @@ func (h *Handlers) DeleteInvoiceRow(ctx context.Context, request api.DeleteInvoi
 		return nil, fmt.Errorf("the last row cannot be removed: %w", apperr.With(apperr.ReasonLastInvoiceRow, apperr.ErrConflict))
 	}
 
+	remaining := slices.Delete(rows, index, index+1)
 	var subtotal int64
-	for position, row := range rows {
-		if position != index {
-			subtotal += row.Amount
-		}
+	for _, row := range remaining {
+		subtotal += row.Amount
 	}
 	discount, err := discountAmount(invoice.DiscountKind, invoice.DiscountValue.Int64, subtotal)
 	if err != nil {
@@ -381,6 +401,13 @@ func (h *Handlers) DeleteInvoiceRow(ctx context.Context, request api.DeleteInvoi
 
 	if err = queries.DeleteInvoiceRow(ctx, db.DeleteInvoiceRowParams{ID: request.RowId, InvoiceID: invoice.ID}); err != nil {
 		return nil, fmt.Errorf("delete invoice row: %w", apperr.FromDB(err))
+	}
+	if err = queries.UpdateInvoicePeriod(ctx, db.UpdateInvoicePeriodParams{
+		ID:         invoice.ID,
+		PeriodFrom: remaining[0].ServiceDate,
+		PeriodTo:   remaining[len(remaining)-1].ServiceDate,
+	}); err != nil {
+		return nil, fmt.Errorf("update invoice period: %w", apperr.FromDB(err))
 	}
 	updated, err := queries.UpdateInvoiceTotals(ctx, db.UpdateInvoiceTotalsParams{
 		ID:             invoice.ID,

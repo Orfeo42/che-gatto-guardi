@@ -738,8 +738,57 @@ class InvoiceListCall {
   final InvoiceStatus? status;
 }
 
+BillableCustomer buildBillableCustomer({
+  String id = customerId,
+  String name = 'Mario Rossi',
+  List<String> dogNames = const ['Luna', 'Rex'],
+  int appointmentCount = 2,
+  String firstServiceDate = '2026-11-12',
+  String lastServiceDate = '2026-12-05',
+  int? totalMinor = firstRowAmountMinor + secondRowAmountMinor,
+}) {
+  return BillableCustomer(
+    customerId: id,
+    customerName: name,
+    dogNames: dogNames,
+    appointmentCount: appointmentCount,
+    firstServiceDate: firstServiceDate,
+    lastServiceDate: lastServiceDate,
+    total: totalMinor == null
+        ? null
+        : BillableCustomerTotal(
+            amountMinor: totalMinor,
+            currency: invoiceCurrency,
+          ),
+  );
+}
+
+BillableAppointment buildBillableAppointment({
+  String id = 'appointment-1',
+  String serviceDate = '2026-11-12',
+  String serviceName = 'Walk',
+  List<String> dogNames = const ['Rex'],
+  int amountMinor = firstRowAmountMinor,
+  String currency = invoiceCurrency,
+}) {
+  return BillableAppointment(
+    appointmentId: id,
+    startAt: DateTime.parse('${serviceDate}T09:00:00Z'),
+    endAt: DateTime.parse('${serviceDate}T10:00:00Z'),
+    serviceDate: serviceDate,
+    serviceName: serviceName,
+    dogNames: dogNames,
+    amount: Money(amountMinor: amountMinor, currency: currency),
+  );
+}
+
 class FakeInvoiceRepository implements InvoiceRepository {
   List<Invoice> invoices = [];
+  List<BillableCustomer> customersToBill = [];
+  List<BillableAppointment> appointmentsToBill = [];
+  final billableRequests = <String>[];
+  int customerRequests = 0;
+  Completer<void>? generateGate;
   Invoice? generateResult;
   ApiFailure? failure;
   ApiFailure? listFailure;
@@ -804,16 +853,29 @@ class FakeInvoiceRepository implements InvoiceRepository {
   Future<Invoice> get(String id) async => _find(id);
 
   @override
-  Future<Invoice> generate(InvoiceGenerateInput input) async {
+  Future<List<BillableCustomer>> billableCustomers() async {
+    customerRequests++;
     _check();
+    return customersToBill;
+  }
+
+  @override
+  Future<List<BillableAppointment>> billableAppointments(
+    String customerId,
+  ) async {
+    billableRequests.add(customerId);
+    _check();
+    return appointmentsToBill;
+  }
+
+  @override
+  Future<Invoice> generate(InvoiceGenerateInput input) async {
     generated.add(input);
+    await generateGate?.future;
+    _check();
+    _checkWrite();
     final invoice =
-        generateResult ??
-        buildInvoice(
-          invoiceCustomerId: input.customerId,
-          periodFrom: input.periodFrom,
-          periodTo: input.periodTo,
-        );
+        generateResult ?? buildInvoice(invoiceCustomerId: input.customerId);
     invoices = [...invoices, invoice];
     return invoice;
   }

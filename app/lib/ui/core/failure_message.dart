@@ -23,8 +23,6 @@ extension ProblemCodeMessage on ProblemCode {
     ProblemCode.alreadyExists => l10n.problemAlreadyExists,
     ProblemCode.stillReferenced => l10n.problemStillReferenced,
     ProblemCode.invalid => l10n.problemInvalid,
-    ProblemCode.invalidPeriod => l10n.problemInvalidPeriod,
-    ProblemCode.nothingToBill => l10n.problemNothingToBill,
     ProblemCode.currencyMismatch => l10n.problemCurrencyMismatch,
     ProblemCode.discountExceedsAmount => l10n.problemDiscountExceedsAmount,
     ProblemCode.discountReasonWithoutDiscount =>
@@ -32,11 +30,13 @@ extension ProblemCodeMessage on ProblemCode {
     ProblemCode.invoiceNotDraft => l10n.problemInvoiceNotDraft,
     ProblemCode.invoiceNotSent => l10n.problemInvoiceNotSent,
     ProblemCode.lastInvoiceRow => l10n.problemLastInvoiceRow,
+    ProblemCode.invoiceTotalChanged => l10n.problemInvoiceTotalChanged,
     ProblemCode.appointmentNotScheduled => l10n.problemAppointmentNotScheduled,
     ProblemCode.appointmentNotStarted => l10n.problemAppointmentNotStarted,
     ProblemCode.appointmentAlreadyScheduled =>
       l10n.problemAppointmentAlreadyScheduled,
     ProblemCode.appointmentInvoiced => l10n.problemAppointmentInvoiced,
+    ProblemCode.appointmentNotBillable => l10n.problemAppointmentNotBillable,
     ProblemCode.duplicateDog => l10n.problemDuplicateDog,
     ProblemCode.duplicateStopOrder => l10n.problemDuplicateStopOrder,
     ProblemCode.addressAmbiguous => l10n.problemAddressAmbiguous,

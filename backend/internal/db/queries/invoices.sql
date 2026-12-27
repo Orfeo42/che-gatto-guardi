@@ -1,29 +1,28 @@
--- name: LockBillableAppointments :many
-SELECT appointments.id
-FROM appointments
-WHERE appointments.status = 'done'
-  AND appointments.start_at >= @from_at
-  AND appointments.start_at < @to_at
-  AND appointments.id IN (SELECT appointment_dogs.appointment_id FROM appointment_dogs WHERE appointment_dogs.customer_id = @customer_id)
-ORDER BY appointments.id
+-- name: LockAppointmentsForBilling :many
+SELECT id FROM appointments
+WHERE id = ANY(@appointment_ids::uuid[])
+ORDER BY id
 FOR UPDATE;
 
 -- name: ListBillableRows :many
 SELECT appointments.id AS appointment_id, appointments.start_at, appointments.end_at,
-  appointment_dogs.dog_id, appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes,
+  appointment_dogs.customer_id, customers.name AS customer_name, appointment_dogs.dog_id, dogs.name AS dog_name,
+  dense_rank() OVER (ORDER BY dogs.name, dogs.id) AS dog_name_rank,
+  appointment_dogs.price, appointment_dogs.price_source, appointment_dogs.pricing, appointment_dogs.billing_step_minutes,
   appointment_dogs.discount, appointment_dogs.currency, services.name AS service_name
 FROM appointments
 JOIN appointment_dogs ON appointment_dogs.appointment_id = appointments.id
+JOIN customers ON customers.id = appointment_dogs.customer_id
+JOIN dogs ON dogs.id = appointment_dogs.dog_id
 JOIN services ON services.id = appointments.service_id
 WHERE appointments.status = 'done'
-  AND appointment_dogs.customer_id = @customer_id
-  AND appointments.start_at >= @from_at
-  AND appointments.start_at < @to_at
+  AND (sqlc.narg(customer_id)::uuid IS NULL OR appointment_dogs.customer_id = sqlc.narg(customer_id)::uuid)
+  AND (@every_appointment::boolean OR appointments.id = ANY(@appointment_ids::uuid[]))
   AND NOT EXISTS (
     SELECT 1 FROM invoice_rows
     WHERE invoice_rows.appointment_id = appointment_dogs.appointment_id AND invoice_rows.dog_id = appointment_dogs.dog_id
   )
-ORDER BY appointments.start_at, appointments.id, appointment_dogs.stop_order;
+ORDER BY customers.name, customers.id, appointments.start_at, appointments.id, appointment_dogs.stop_order;
 
 -- name: CreateInvoice :one
 INSERT INTO invoices (customer_id, period_from, period_to, subtotal, total, currency)
@@ -53,6 +52,10 @@ WHERE id = @id AND invoice_id = @invoice_id;
 
 -- name: DeleteInvoiceRow :exec
 DELETE FROM invoice_rows WHERE id = @id AND invoice_id = @invoice_id;
+
+-- name: UpdateInvoicePeriod :exec
+UPDATE invoices SET period_from = @period_from, period_to = @period_to
+WHERE id = @id;
 
 -- name: UpdateInvoiceTotals :one
 UPDATE invoices
