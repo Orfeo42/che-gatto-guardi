@@ -259,7 +259,8 @@ void main() {
   testWidgets('the login returns to the new invoice with its selection', (
     tester,
   ) async {
-    final browser = FakeSessionBrowser()..fragment = '#/invoices';
+    final browser = FakeSessionBrowser()
+      ..fragment = '#/invoices/new/$customerId';
     final session = SessionEndInterceptor(
       browser,
       Dio()..httpClientAdapter = RecordingAdapter(status: 401),

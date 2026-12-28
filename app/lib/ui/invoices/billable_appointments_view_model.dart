@@ -8,7 +8,6 @@ import '../../data/session_edits.dart';
 import '../core/calendar.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
-import 'invoice_paths.dart';
 
 typedef BillableMonth = ({
   DateTime month,
@@ -27,11 +26,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
         when ids.every((id) => id is String)) {
       _excludedIds.addAll(ids.cast<String>());
     }
-    _edits?.register(
-      _editsName,
-      _selection,
-      address: billableCustomerPath(_customerId),
-    );
+    _edits?.register(_editsName, _selection);
   }
 
   final String _customerId;

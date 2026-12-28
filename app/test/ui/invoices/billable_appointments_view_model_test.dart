@@ -269,9 +269,7 @@ void main() {
       edits = SessionEdits(browser);
     });
 
-    /// Loads the page again, at the address the login returns to.
     void reload() {
-      browser.fragment = '#/invoices/new/$customerId';
       edits = SessionEdits(browser)..takeStored();
     }
 
@@ -300,6 +298,33 @@ void main() {
       expect(browser.storage, isEmpty);
       after.dispose();
     });
+
+    for (final appointmentFirst in [true, false]) {
+      final order = appointmentFirst ? 'after' : 'before';
+      test('the selection made $order an open appointment is kept', () async {
+        Map<String, Object?> draft() => {'start': 540};
+        void openAppointment() =>
+            edits.register('appointment:new', draft, address: '/agenda/new');
+        if (appointmentFirst) {
+          openAppointment();
+        }
+        final before = await open();
+        before.setSelected(_firstId, selected: false);
+        if (!appointmentFirst) {
+          openAppointment();
+        }
+
+        expect(edits.save(), '/agenda/new');
+        before.dispose();
+        browser.fragment = '#/agenda/new';
+        reload();
+        final after = await open();
+
+        expect(edits.take('appointment:new'), draft());
+        expect(after.isSelected(_firstId), isFalse);
+        after.dispose();
+      });
+    }
 
     test('nothing is stored with every appointment ticked', () async {
       final viewModel = await open();
@@ -347,7 +372,6 @@ void main() {
         () => {
           'excluded': [_firstId, 1],
         },
-        address: '/invoices/new/$customerId',
       );
       edits.save();
       reload();

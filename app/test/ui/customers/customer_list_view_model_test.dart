@@ -159,6 +159,18 @@ void main() {
     expect(viewModel.customers, [customerOne, customerTwo]);
   });
 
+  test('a refresh clears the failure of the one before', () async {
+    await viewModel.load();
+    repository.failure = ApiFailure.network;
+    await viewModel.refresh();
+    expect(viewModel.loadMoreFailure, ApiFailure.network);
+
+    repository.failure = null;
+    await viewModel.refresh();
+
+    expect(viewModel.loadMoreFailure, isNull);
+  });
+
   test('dispose while a fetch is pending does not throw', () async {
     final pending = viewModel.load();
     viewModel.dispose();
