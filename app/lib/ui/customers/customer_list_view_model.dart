@@ -68,7 +68,12 @@ class CustomerListViewModel extends ChangeNotifier with SafeChangeNotifier {
       if (generation != _generation) {
         return;
       }
-      _loadMoreFailure = error.failure;
+      if (_status == LoadStatus.loaded) {
+        _loadMoreFailure = error.failure;
+      } else {
+        _failure = error.failure;
+        _status = LoadStatus.error;
+      }
     }
     notifyListeners();
   }

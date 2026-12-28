@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/data/paging.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/l10n/app_localizations.dart';
 import 'package:che_gatto_guardi/ui/agenda/appointment_editor_view_model.dart';
 import 'package:che_gatto_guardi/ui/agenda/dog_picker_link.dart';
@@ -56,6 +57,7 @@ Future<AppointmentEditorViewModel> _pumpPicker(
     repository,
     currency: 'EUR',
     locale: _locale.languageCode,
+    edits: SessionEdits(null),
   );
   addTearDown(editor.dispose);
   editor.addDogs([

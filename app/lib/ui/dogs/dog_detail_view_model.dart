@@ -92,9 +92,7 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> delete() async {
-    await _dogs.delete(dogId);
-  }
+  Future<void> delete() => _dogs.delete(dogId);
 
   Future<void> putPhoto(Uint8List bytes, String fileName) async {
     if (bytes.length > maxPhotoBytes) {

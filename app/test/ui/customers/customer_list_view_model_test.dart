@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/data/paging.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
@@ -157,6 +159,23 @@ void main() {
 
     expect(viewModel.status, LoadStatus.loaded);
     expect(viewModel.customers, [customerOne, customerTwo]);
+  });
+
+  test('refresh failure during the first load ends in an error', () async {
+    final gate = Completer<void>();
+    repository.listGate = gate;
+    final first = viewModel.load();
+    repository
+      ..listGate = null
+      ..failure = ApiFailure.network;
+
+    await viewModel.refresh();
+    repository.failure = null;
+    gate.complete();
+    await first;
+
+    expect(viewModel.status, LoadStatus.error);
+    expect(viewModel.failure, ApiFailure.network);
   });
 
   test('a refresh clears the failure of the one before', () async {

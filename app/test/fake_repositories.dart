@@ -128,6 +128,7 @@ class FakeCustomerRepository implements CustomerRepository {
   final created = <CustomerInput>[];
   final updated = <CustomerInput>[];
   final deleted = <String>[];
+  Completer<void>? listGate;
 
   void _check() {
     if (failure != null) {
@@ -144,6 +145,9 @@ class FakeCustomerRepository implements CustomerRepository {
     queries.add(query);
     offsets.add(offset);
     limits.add(limit);
+    if (listGate case final gate?) {
+      await gate.future;
+    }
     _check();
     return CustomerList(items: customers, total: total);
   }

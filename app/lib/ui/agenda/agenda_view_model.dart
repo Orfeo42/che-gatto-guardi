@@ -29,16 +29,16 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     this._services,
     this._users, {
     DateTime Function() now = DateTime.now,
-    this._edits,
+    required this._edits,
   }) : _now = now,
        _date = dayStart(now()),
        _loadedOn = dayStart(now()),
        _loadedFrom = dayStart(now()) {
-    _restore(_edits?.take(_editsName));
-    _edits?.register(_editsName, _view);
+    _restore(_edits.take(_editsName));
+    _edits.register(_editsName, _view);
   }
 
-  final SessionEdits? _edits;
+  final SessionEdits _edits;
 
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
@@ -218,7 +218,7 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   @override
   void dispose() {
-    _edits?.unregister(_editsName, _view);
+    _edits.unregister(_editsName, _view);
     super.dispose();
   }
 

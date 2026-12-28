@@ -21,13 +21,13 @@ class BillableAppointmentsViewModel extends ChangeNotifier
     this._customerId,
     this._invoices,
     this._customers, {
-    this._edits,
+    required this._edits,
   }) {
-    if (_edits?.take(_editsName) case {'excluded': final List<Object?> ids}
+    if (_edits.take(_editsName) case {'excluded': final List<Object?> ids}
         when ids.every((id) => id is String)) {
       _excludedIds.addAll(ids.cast<String>());
     }
-    _edits?.register(
+    _edits.register(
       _editsName,
       _selection,
       address: billableCustomerPath(_customerId),
@@ -38,7 +38,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
   final String _customerId;
   final InvoiceRepository _invoices;
   final CustomerRepository _customers;
-  final SessionEdits? _edits;
+  final SessionEdits _edits;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -128,7 +128,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
 
   @override
   void dispose() {
-    _edits?.unregister(_editsName, _selection);
+    _edits.unregister(_editsName, _selection);
     super.dispose();
   }
 

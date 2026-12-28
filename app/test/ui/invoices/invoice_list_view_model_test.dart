@@ -16,7 +16,11 @@ void main() {
   setUp(() {
     invoices = FakeInvoiceRepository();
     customers = FakeCustomerRepository();
-    viewModel = InvoiceListViewModel(invoices, customers);
+    viewModel = InvoiceListViewModel(
+      invoices,
+      customers,
+      edits: SessionEdits(null),
+    );
   });
 
   test(
@@ -85,7 +89,10 @@ void main() {
     await viewModel.setCustomerFilter(customerTwo);
 
     expect(invoices.listCalls.last.customerId, secondCustomerId);
-    expect(viewModel.customerFilter, customerTwo);
+    expect(viewModel.customerFilter, (
+      id: customerTwo.id,
+      name: customerTwo.name,
+    ));
     expect([for (final invoice in viewModel.invoices) invoice.id], ['second']);
 
     await viewModel.setCustomerFilter(null);
@@ -155,11 +162,12 @@ void main() {
     await before.setCustomerFilter(customerOne);
     edits.save();
     before.dispose();
+    expect(browser.storage.values.single, isNot(contains(customerOne.phone)));
 
     final after = open(SessionEdits(browser)..takeStored());
 
     expect(after.statusFilter, InvoiceStatus.sent);
-    expect(after.customerFilter, customerOne);
+    expect(after.customerFilter, (id: customerOne.id, name: customerOne.name));
     expect(browser.storage, isEmpty);
     after.dispose();
   });

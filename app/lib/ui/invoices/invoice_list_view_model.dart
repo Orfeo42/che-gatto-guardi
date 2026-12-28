@@ -11,12 +11,16 @@ import '../core/safe_change_notifier.dart';
 const _editsName = 'invoices';
 
 class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
-  InvoiceListViewModel(this._invoices, this._customers, {this._edits}) {
-    _restore(_edits?.take(_editsName));
-    _edits?.register(_editsName, _filters);
+  InvoiceListViewModel(
+    this._invoices,
+    this._customers, {
+    required this._edits,
+  }) {
+    _restore(_edits.take(_editsName));
+    _edits.register(_editsName, _filters);
   }
 
-  final SessionEdits? _edits;
+  final SessionEdits _edits;
 
   final InvoiceRepository _invoices;
   final CustomerRepository _customers;
@@ -25,7 +29,7 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   ApiFailure _failure = ApiFailure.server;
   ApiFailure? _reloadFailure;
   InvoiceStatus? _statusFilter;
-  Customer? _customerFilter;
+  ({String id, String name})? _customerFilter;
   List<Invoice> _invoiceList = const [];
   final _customerNames = <String, String>{};
   int _generation = 0;
@@ -34,7 +38,7 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   ApiFailure get failure => _failure;
   ApiFailure? get reloadFailure => _reloadFailure;
   InvoiceStatus? get statusFilter => _statusFilter;
-  Customer? get customerFilter => _customerFilter;
+  ({String id, String name})? get customerFilter => _customerFilter;
   List<Invoice> get invoices => _invoiceList;
 
   String customerName(String customerId) =>
@@ -47,7 +51,10 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
     }
     return {
       'status': _statusFilter?.name,
-      'customer': _customerFilter?.toJson(),
+      'customer': switch (_customerFilter) {
+        null => null,
+        final customer => {'id': customer.id, 'name': customer.name},
+      },
     };
   }
 
@@ -59,27 +66,15 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
       _statusFilter = InvoiceStatus.values
           .where((status) => status.name == statusName)
           .firstOrNull;
-      if (customer case {
-        'id': final String id,
-        'name': final String name,
-        'phone': final String? phone,
-        'email': final String? email,
-        'notes': final String? notes,
-      }) {
-        _customerFilter = Customer(
-          id: id,
-          name: name,
-          phone: phone,
-          email: email,
-          notes: notes,
-        );
+      if (customer case {'id': final String id, 'name': final String name}) {
+        _customerFilter = (id: id, name: name);
       }
     }
   }
 
   @override
   void dispose() {
-    _edits?.unregister(_editsName, _filters);
+    _edits.unregister(_editsName, _filters);
     super.dispose();
   }
 
@@ -97,7 +92,9 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   }
 
   Future<void> setCustomerFilter(Customer? customer) {
-    _customerFilter = customer;
+    _customerFilter = customer == null
+        ? null
+        : (id: customer.id, name: customer.name);
     return load();
   }
 

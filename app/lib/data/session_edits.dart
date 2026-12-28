@@ -50,9 +50,7 @@ class SessionEdits {
     String? returnTo;
     for (final MapEntry(key: name, value: screen) in _screens.entries) {
       final values = screen.values();
-      if (values == null) {
-        entries.remove(name);
-      } else {
+      if (values != null) {
         entries[name] = (values: values, address: screen.address);
         if (screen.returnTo) {
           returnTo ??= screen.address;

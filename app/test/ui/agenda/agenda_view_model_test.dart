@@ -161,6 +161,7 @@ void main() {
       services,
       users,
       now: () => _wednesday,
+      edits: SessionEdits(null),
     );
   });
 
@@ -312,7 +313,13 @@ void main() {
 
     setUp(() async {
       appointments.appointments = [upcoming, finished, running, ended, oldest];
-      model = AgendaViewModel(appointments, services, users, now: () => _noon);
+      model = AgendaViewModel(
+        appointments,
+        services,
+        users,
+        now: () => _noon,
+        edits: SessionEdits(null),
+      );
       await model.setMode(AgendaMode.list);
     });
 
@@ -480,7 +487,13 @@ void main() {
           buildAppointment(id: 'today', startAt: _noon),
           buildAppointment(id: 'later', startAt: _friday),
         ];
-      model = AgendaViewModel(repository, services, users, now: () => now);
+      model = AgendaViewModel(
+        repository,
+        services,
+        users,
+        now: () => now,
+        edits: SessionEdits(null),
+      );
       await model.setMode(AgendaMode.list);
     });
 
@@ -595,7 +608,13 @@ void main() {
 
   test('the list and the past ones are requested together', () async {
     final gated = _GatedPendingRepository();
-    final model = AgendaViewModel(gated, services, users, now: () => _noon);
+    final model = AgendaViewModel(
+      gated,
+      services,
+      users,
+      now: () => _noon,
+      edits: SessionEdits(null),
+    );
 
     final loading = model.setMode(AgendaMode.list);
     await Future<void>.delayed(Duration.zero);
@@ -609,7 +628,13 @@ void main() {
 
   test('a late failure does not overwrite a newer answer', () async {
     final late = _LateFailureRepository();
-    final model = AgendaViewModel(late, services, users, now: () => _wednesday);
+    final model = AgendaViewModel(
+      late,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: SessionEdits(null),
+    );
 
     final first = model.load();
     await Future<void>.delayed(Duration.zero);
@@ -645,8 +670,13 @@ void main() {
   group('month mode', () {
     late AgendaViewModel model;
 
-    AgendaViewModel buildModel(DateTime now) =>
-        AgendaViewModel(appointments, services, users, now: () => now);
+    AgendaViewModel buildModel(DateTime now) => AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => now,
+      edits: SessionEdits(null),
+    );
 
     setUp(() {
       model = buildModel(_wednesday);
@@ -795,6 +825,7 @@ void main() {
         services,
         users,
         now: () => _wednesday,
+        edits: SessionEdits(null),
       );
 
       final first = slow.setMode(AgendaMode.month);
@@ -870,6 +901,7 @@ void main() {
         services,
         users,
         now: () => _wednesday,
+        edits: SessionEdits(null),
       );
 
       final first = model.load();

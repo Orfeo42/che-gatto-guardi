@@ -106,6 +106,7 @@ void main() {
     currency: testCurrency,
     locale: 'en',
     today: _day,
+    edits: SessionEdits(null),
   );
 
   AppointmentEditorViewModel editing(String id) => AppointmentEditorViewModel(
@@ -117,6 +118,7 @@ void main() {
     currency: testCurrency,
     locale: 'en',
     today: _day,
+    edits: SessionEdits(null),
   );
 
   setUp(() {
@@ -255,6 +257,27 @@ void main() {
       await viewModel.load();
       expect(viewModel.start, _startTime);
       viewModel.dispose();
+    });
+
+    test('a service and a user deleted meanwhile are left out', () async {
+      final before = await open();
+      before
+        ..setStart(_startTime)
+        ..setService(serviceId)
+        ..setUser(otherUser.id);
+      edits.save();
+      before.dispose();
+      reload();
+      services.services = [boardingService];
+      users.users = [localUser];
+
+      final after = await open();
+
+      expect(after.status, LoadStatus.loaded);
+      expect(after.serviceId, isNull);
+      expect(after.userId, isNull);
+      expect(after.start, _startTime);
+      after.dispose();
     });
 
     test('a dog of a deleted customer is left out of the draft', () async {
@@ -764,6 +787,7 @@ void main() {
         currency: testCurrency,
         locale: 'it',
         today: _day,
+        edits: SessionEdits(null),
       );
 
       await viewModel.load();

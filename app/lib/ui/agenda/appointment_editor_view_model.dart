@@ -75,13 +75,11 @@ class AppointmentEditorViewModel extends ChangeNotifier
     required this.currency,
     required this.locale,
     DateTime? today,
-    this._edits,
+    required this._edits,
   }) : _date = dayStart(today ?? DateTime.now()),
        _endDate = dayStart(today ?? DateTime.now()) {
-    // Taken at once, so that a failed load does not leave them in the storage,
-    // where the next end of the session would delete them.
-    _pending = _edits?.take(_editsName);
-    _edits?.register(
+    _pending = _edits.take(_editsName);
+    _edits.register(
       _editsName,
       _unsaved,
       address: appointmentId == null
@@ -97,7 +95,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
   final ServiceRepository _services;
   final UserRepository _users;
   final AddressRepository _addresses;
-  final SessionEdits? _edits;
+  final SessionEdits _edits;
 
   /// The values as loaded, to tell whether something is unsaved.
   String? _loadedValues;
@@ -282,7 +280,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
 
   @override
   void dispose() {
-    _edits?.unregister(_editsName, _unsaved);
+    _edits.unregister(_editsName, _unsaved);
     _previewTimer?.cancel();
     super.dispose();
   }

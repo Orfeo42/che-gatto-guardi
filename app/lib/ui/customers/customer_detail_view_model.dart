@@ -67,9 +67,7 @@ class CustomerDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     await _fetch();
   }
 
-  Future<void> deleteCustomer() async {
-    await _customers.delete(customerId);
-  }
+  Future<void> deleteCustomer() => _customers.delete(customerId);
 
   Future<void> saveAddress(
     CustomerAddress? existing,

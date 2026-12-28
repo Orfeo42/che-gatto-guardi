@@ -35,7 +35,12 @@ void main() {
     invoices = FakeInvoiceRepository();
     customers = FakeCustomerRepository();
     invoices.appointmentsToBill = [_november, _december];
-    viewModel = BillableAppointmentsViewModel(customerId, invoices, customers);
+    viewModel = BillableAppointmentsViewModel(
+      customerId,
+      invoices,
+      customers,
+      edits: SessionEdits(null),
+    );
   });
 
   Future<void> refuse() async {
