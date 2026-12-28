@@ -30,8 +30,11 @@ import 'ui/shell/shell_view_model.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  sessionEnd.restoreLocation();
   GoogleFonts.config.allowRuntimeFetching = false;
-  final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
+  // Without a time limit, which a photo upload could exceed.
+  final dio = Dio(BaseOptions(baseUrl: apiBaseUrl))
+    ..interceptors.add(sessionEnd);
   final users = ApiUserRepository(UsersClient(dio));
   final settings = ApiSettingsRepository(SettingsClient(dio));
   final push = await createPushPlatform();
@@ -54,6 +57,7 @@ Future<void> main() async {
   );
   final shellViewModel = ShellViewModel(users, settings);
   final repositories = Repositories(
+    edits: sessionEnd.edits,
     customers: ApiCustomerRepository(CustomersClient(dio)),
     addresses: ApiAddressRepository(AddressesClient(dio)),
     dogs: ApiDogRepository(DogsClient(dio), Uri.base.resolve(apiBaseUrl)),

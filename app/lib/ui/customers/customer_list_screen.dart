@@ -11,19 +11,26 @@ import '../core/layout.dart';
 import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
+import '../core/reload_on_return.dart';
 import 'customer_form_dialog.dart';
 import 'customer_list_view_model.dart';
 
 class CustomerListScreen extends StatefulWidget {
-  const CustomerListScreen({super.key, required this.repository});
+  const CustomerListScreen({
+    super.key,
+    required this.repository,
+    required this.pageObserver,
+  });
 
   final CustomerRepository repository;
+  final PageObserver pageObserver;
 
   @override
   State<CustomerListScreen> createState() => _CustomerListScreenState();
 }
 
-class _CustomerListScreenState extends State<CustomerListScreen> {
+class _CustomerListScreenState extends State<CustomerListScreen>
+    with ReloadOnReturn<CustomerListScreen> {
   late final CustomerListViewModel _viewModel = CustomerListViewModel(
     widget.repository,
   );
@@ -34,6 +41,12 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     super.initState();
     unawaited(_viewModel.load());
   }
+
+  @override
+  PageObserver get pageObserver => widget.pageObserver;
+
+  @override
+  Future<void> reloadOnReturn() => _showLoadFailure(_viewModel.refresh());
 
   @override
   void dispose() {
@@ -50,12 +63,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     );
   }
 
-  Future<void> _open(String customerId) async {
-    await context.push('/customers/$customerId');
-    if (mounted) {
-      await _showLoadFailure(_viewModel.refresh());
-    }
-  }
+  void _open(String customerId) =>
+      unawaited(context.push<void>('/customers/$customerId'));
 
   Future<void> _loadMore() => _showLoadFailure(_viewModel.loadMore());
 
@@ -74,7 +83,9 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     }
     try {
       final customer = await _viewModel.create(input);
-      await _open(customer.id);
+      if (mounted) {
+        _open(customer.id);
+      }
     } on ApiException catch (error) {
       if (mounted) {
         showFailure(context, error.failure, code: error.code);

@@ -4,11 +4,23 @@ import 'package:flutter/foundation.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
+import '../../data/session_edits.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
 
+const _editsName = 'invoices';
+
 class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
-  InvoiceListViewModel(this._invoices, this._customers);
+  InvoiceListViewModel(
+    this._invoices,
+    this._customers, {
+    required this._edits,
+  }) {
+    _restore(_edits.take(_editsName));
+    _edits.register(_editsName, _filters);
+  }
+
+  final SessionEdits _edits;
 
   final InvoiceRepository _invoices;
   final CustomerRepository _customers;
@@ -17,7 +29,7 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   ApiFailure _failure = ApiFailure.server;
   ApiFailure? _reloadFailure;
   InvoiceStatus? _statusFilter;
-  Customer? _customerFilter;
+  ({String id, String name})? _customerFilter;
   List<Invoice> _invoiceList = const [];
   final _customerNames = <String, String>{};
   int _generation = 0;
@@ -26,11 +38,45 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   ApiFailure get failure => _failure;
   ApiFailure? get reloadFailure => _reloadFailure;
   InvoiceStatus? get statusFilter => _statusFilter;
-  Customer? get customerFilter => _customerFilter;
+  ({String id, String name})? get customerFilter => _customerFilter;
   List<Invoice> get invoices => _invoiceList;
 
   String customerName(String customerId) =>
       _customerNames[customerId] ?? customerId;
+
+  /// The filters to come back to after a login, null for none.
+  Map<String, Object?>? _filters() {
+    if (_statusFilter == null && _customerFilter == null) {
+      return null;
+    }
+    return {
+      'status': _statusFilter?.name,
+      'customer': switch (_customerFilter) {
+        null => null,
+        final customer => {'id': customer.id, 'name': customer.name},
+      },
+    };
+  }
+
+  void _restore(Map<String, Object?>? filters) {
+    if (filters case {
+      'status': final String? statusName,
+      'customer': final Map<String, Object?>? customer,
+    }) {
+      _statusFilter = InvoiceStatus.values
+          .where((status) => status.name == statusName)
+          .firstOrNull;
+      if (customer case {'id': final String id, 'name': final String name}) {
+        _customerFilter = (id: id, name: name);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _edits.unregister(_editsName, _filters);
+    super.dispose();
+  }
 
   Future<void> load() async {
     _status = LoadStatus.loading;
@@ -46,7 +92,9 @@ class InvoiceListViewModel extends ChangeNotifier with SafeChangeNotifier {
   }
 
   Future<void> setCustomerFilter(Customer? customer) {
-    _customerFilter = customer;
+    _customerFilter = customer == null
+        ? null
+        : (id: customer.id, name: customer.name);
     return load();
   }
 

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
+import '../../data/session_edits.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/date_time_format.dart';
 import '../core/failure_message.dart';
@@ -25,11 +26,13 @@ class BillableAppointmentsScreen extends StatefulWidget {
     required this.customerId,
     required this.invoices,
     required this.customers,
+    required this.edits,
   });
 
   final String customerId;
   final InvoiceRepository invoices;
   final CustomerRepository customers;
+  final SessionEdits edits;
 
   @override
   State<BillableAppointmentsScreen> createState() =>
@@ -43,6 +46,7 @@ class _BillableAppointmentsScreenState extends State<BillableAppointmentsScreen>
         widget.customerId,
         widget.invoices,
         widget.customers,
+        edits: widget.edits,
       );
   bool _createdWhileHidden = false;
 

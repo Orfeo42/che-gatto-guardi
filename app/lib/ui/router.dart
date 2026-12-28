@@ -32,8 +32,11 @@ GoRouter buildRouter({
   required Repositories repositories,
   required Stream<String> appointmentChanges,
 }) {
+  // Every pushed screen has its own path, so a reload can return to it.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
   final dogPicker = DogPickerLink();
   final agendaPages = PageObserver();
+  final customerPages = PageObserver();
   GoRoute dogPickerRoute() => GoRoute(
     path: dogPickerSegment,
     redirect: (context, state) => dogPicker.editor == null
@@ -57,7 +60,10 @@ GoRouter buildRouter({
         branches: [
           for (final destination in Destination.values)
             StatefulShellBranch(
-              observers: [if (destination == Destination.agenda) agendaPages],
+              observers: [
+                if (destination == Destination.agenda) agendaPages,
+                if (destination == Destination.customers) customerPages,
+              ],
               routes: [
                 GoRoute(
                   path: destination.path,
@@ -67,10 +73,12 @@ GoRouter buildRouter({
                       services: repositories.services,
                       users: repositories.users,
                       changes: appointmentChanges,
+                      edits: repositories.edits,
                       pageObserver: agendaPages,
                     ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
+                      pageObserver: customerPages,
                     ),
                     Destination.services => ServiceListScreen(
                       repository: repositories.services,
@@ -79,6 +87,7 @@ GoRouter buildRouter({
                     Destination.invoices => InvoiceListScreen(
                       invoices: repositories.invoices,
                       customers: repositories.customers,
+                      edits: repositories.edits,
                     ),
                   },
                   routes: [
@@ -94,6 +103,7 @@ GoRouter buildRouter({
                           addresses: repositories.addresses,
                           dogPicker: dogPicker,
                           currency: shellViewModel.currency,
+                          edits: repositories.edits,
                         ),
                         routes: [dogPickerRoute()],
                       ),
@@ -127,6 +137,7 @@ GoRouter buildRouter({
                                 addresses: repositories.addresses,
                                 dogPicker: dogPicker,
                                 currency: shellViewModel.currency,
+                                edits: repositories.edits,
                               );
                             },
                             routes: [dogPickerRoute()],
@@ -150,6 +161,7 @@ GoRouter buildRouter({
                                 customerId: customerId,
                                 invoices: repositories.invoices,
                                 customers: repositories.customers,
+                                edits: repositories.edits,
                               );
                             },
                           ),
@@ -182,6 +194,7 @@ GoRouter buildRouter({
                             customers: repositories.customers,
                             addresses: repositories.addresses,
                             dogs: repositories.dogs,
+                            pageObserver: customerPages,
                           );
                         },
                         routes: [

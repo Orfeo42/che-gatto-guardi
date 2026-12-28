@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
+import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
 import '../core/calendar.dart';
 import '../core/load_status.dart';
@@ -12,6 +13,8 @@ import '../core/safe_change_notifier.dart';
 enum AgendaMode { day, week, month, list }
 
 enum AgendaStatusFilter { all, scheduled, done, cancelled, noShow }
+
+const _editsName = 'agenda';
 
 class AgendaDay {
   const AgendaDay(this.day, this.appointments);
@@ -26,10 +29,16 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     this._services,
     this._users, {
     DateTime Function() now = DateTime.now,
+    required this._edits,
   }) : _now = now,
        _date = dayStart(now()),
        _loadedOn = dayStart(now()),
-       _loadedFrom = dayStart(now());
+       _loadedFrom = dayStart(now()) {
+    _restore(_edits.take(_editsName));
+    _edits.register(_editsName, _view);
+  }
+
+  final SessionEdits _edits;
 
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
@@ -42,6 +51,10 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
   AgendaMode _mode = AgendaMode.day;
   AgendaStatusFilter _statusFilter = AgendaStatusFilter.all;
   DateTime _date;
+
+  /// Whether [_date] was the current day when it was chosen. A view left open
+  /// overnight then comes back on the new day.
+  bool _onToday = true;
   DateTime _loadedOn;
   DateTime _loadedFrom;
   DateTime? _listFrom;
@@ -148,6 +161,67 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
     return days;
   }
 
+  /// The view to come back to after a login, null for the initial one.
+  Map<String, Object?>? _view() {
+    if (_mode == AgendaMode.day &&
+        _statusFilter == AgendaStatusFilter.all &&
+        _onToday &&
+        _listFrom == null &&
+        _listTo == null &&
+        _userId == null) {
+      return null;
+    }
+    return {
+      'mode': _mode.name,
+      'status': _statusFilter.name,
+      'date': _onToday ? null : _date.toIso8601String(),
+      'listFrom': _listFrom?.toIso8601String(),
+      'listTo': _listTo?.toIso8601String(),
+      'userId': _userId,
+      'pending': _showingPending,
+    };
+  }
+
+  void _restore(Map<String, Object?>? view) {
+    if (view case {
+      'mode': final String modeName,
+      'status': final String statusName,
+      'date': final String? dateText,
+      'listFrom': final String? fromText,
+      'listTo': final String? toText,
+      'userId': final String? userId,
+      'pending': final bool pending,
+    }) {
+      final mode = AgendaMode.values.asNameMap()[modeName];
+      final statusFilter = AgendaStatusFilter.values.asNameMap()[statusName];
+      final date = DateTime.tryParse(dateText ?? '');
+      final from = DateTime.tryParse(fromText ?? '');
+      final to = DateTime.tryParse(toText ?? '');
+      if (mode == null ||
+          statusFilter == null ||
+          (dateText != null && date == null) ||
+          (fromText != null && from == null) ||
+          (toText != null && to == null)) {
+        return;
+      }
+      _mode = mode;
+      _statusFilter = statusFilter;
+      if (date != null) {
+        _setDate(date);
+      }
+      _listFrom = from;
+      _listTo = to;
+      _userId = userId;
+      _showingPending = pending;
+    }
+  }
+
+  @override
+  void dispose() {
+    _edits.unregister(_editsName, _view);
+    super.dispose();
+  }
+
   Future<void> load() async {
     _status = LoadStatus.loading;
     notifyListeners();
@@ -174,12 +248,17 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   Future<void> next() => _move(1);
 
+  void _setDate(DateTime date) {
+    _date = date;
+    _onToday = date == today;
+  }
+
   Future<void> _move(int steps) {
-    _date = switch (_mode) {
+    _setDate(switch (_mode) {
       AgendaMode.week => addDays(_date, steps * daysPerWeek),
       AgendaMode.month => _dayInMonth(addMonths(_date, steps)),
       AgendaMode.day || AgendaMode.list => addDays(_date, steps),
-    };
+    });
     return load();
   }
 
@@ -187,12 +266,12 @@ class AgendaViewModel extends ChangeNotifier with SafeChangeNotifier {
       monthStart(today) == month ? today : month;
 
   Future<void> goToToday() {
-    _date = today;
+    _setDate(today);
     return load();
   }
 
   void selectDay(DateTime day) {
-    _date = dayStart(day);
+    _setDate(dayStart(day));
     notifyListeners();
   }
 

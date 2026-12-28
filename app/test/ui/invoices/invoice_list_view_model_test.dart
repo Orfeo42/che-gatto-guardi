@@ -1,10 +1,12 @@
 import 'package:cgg_api/generated/exports.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:che_gatto_guardi/ui/invoices/invoice_list_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 
 void main() {
   late FakeInvoiceRepository invoices;
@@ -14,7 +16,11 @@ void main() {
   setUp(() {
     invoices = FakeInvoiceRepository();
     customers = FakeCustomerRepository();
-    viewModel = InvoiceListViewModel(invoices, customers);
+    viewModel = InvoiceListViewModel(
+      invoices,
+      customers,
+      edits: SessionEdits(null),
+    );
   });
 
   test(
@@ -83,7 +89,10 @@ void main() {
     await viewModel.setCustomerFilter(customerTwo);
 
     expect(invoices.listCalls.last.customerId, secondCustomerId);
-    expect(viewModel.customerFilter, customerTwo);
+    expect(viewModel.customerFilter, (
+      id: customerTwo.id,
+      name: customerTwo.name,
+    ));
     expect([for (final invoice in viewModel.invoices) invoice.id], ['second']);
 
     await viewModel.setCustomerFilter(null);
@@ -136,5 +145,30 @@ void main() {
 
     expect(viewModel.statusFilter, InvoiceStatus.sent);
     expect([for (final invoice in viewModel.invoices) invoice.id], ['sent']);
+  });
+
+  test('the filters come back after a login', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    InvoiceListViewModel open([SessionEdits? loaded]) => InvoiceListViewModel(
+      FakeInvoiceRepository(),
+      FakeCustomerRepository(),
+      edits: loaded ?? edits,
+    );
+    final before = open();
+    edits.save();
+    expect(browser.storage, isEmpty);
+    await before.setStatusFilter(InvoiceStatus.sent);
+    await before.setCustomerFilter(customerOne);
+    edits.save();
+    before.dispose();
+    expect(browser.storage.values.single, isNot(contains(customerOne.phone)));
+
+    final after = open(SessionEdits(browser)..takeStored());
+
+    expect(after.statusFilter, InvoiceStatus.sent);
+    expect(after.customerFilter, (id: customerOne.id, name: customerOne.name));
+    expect(browser.storage, isEmpty);
+    after.dispose();
   });
 }

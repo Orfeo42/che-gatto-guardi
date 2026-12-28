@@ -54,6 +54,7 @@ class CustomerListViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   Future<void> refresh() async {
     final generation = ++_generation;
+    _loadMoreFailure = null;
     final limit = _customers.length.clamp(customerPageSize, maxPageSize);
     try {
       final result = await _repository.list(query: _query, limit: limit);
@@ -67,7 +68,12 @@ class CustomerListViewModel extends ChangeNotifier with SafeChangeNotifier {
       if (generation != _generation) {
         return;
       }
-      _loadMoreFailure = error.failure;
+      if (_status == LoadStatus.loaded) {
+        _loadMoreFailure = error.failure;
+      } else {
+        _failure = error.failure;
+        _status = LoadStatus.error;
+      }
     }
     notifyListeners();
   }

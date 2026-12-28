@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/ui/agenda/appointment_editor_view_model.dart';
 import 'package:che_gatto_guardi/ui/agenda/dog_picker_view_model.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
@@ -10,6 +11,7 @@ import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 import '../../fake_settings_repository.dart';
 import '../../fake_user_repository.dart';
 
@@ -78,6 +80,17 @@ const _newAddress = AppointmentDogInputNewAddress(
   zip: '00100',
 );
 
+/// Fails only for the second customer.
+class _GoneCustomerAddresses extends FakeAddressRepository {
+  @override
+  Future<List<CustomerAddress>> list(String customerId) async {
+    if (customerId == _secondCustomerId) {
+      throw ApiException(failure!);
+    }
+    return addresses;
+  }
+}
+
 void main() {
   late FakeAppointmentRepository appointments;
   late FakeServiceRepository services;
@@ -93,6 +106,7 @@ void main() {
     currency: testCurrency,
     locale: 'en',
     today: _day,
+    edits: SessionEdits(null),
   );
 
   AppointmentEditorViewModel editing(String id) => AppointmentEditorViewModel(
@@ -104,6 +118,7 @@ void main() {
     currency: testCurrency,
     locale: 'en',
     today: _day,
+    edits: SessionEdits(null),
   );
 
   setUp(() {
@@ -123,6 +138,252 @@ void main() {
     viewModel.addDogs([_pickedOne]);
     return viewModel;
   }
+
+  group('across a login', () {
+    late FakeSessionBrowser browser;
+    late SessionEdits edits;
+
+    setUp(() {
+      browser = FakeSessionBrowser();
+      edits = SessionEdits(browser);
+    });
+
+    /// Loads the page again, at the address the login returns to.
+    void reload([String? id]) {
+      browser.fragment = id == null ? '#/agenda/new' : '#/agenda/$id/edit';
+      edits = SessionEdits(browser)..takeStored();
+    }
+
+    AppointmentEditorViewModel build([String? id]) =>
+        AppointmentEditorViewModel(
+          id,
+          appointments,
+          services,
+          users,
+          addresses,
+          currency: testCurrency,
+          locale: 'en',
+          today: _day,
+          edits: edits,
+        );
+
+    Future<AppointmentEditorViewModel> open([String? id]) async {
+      final viewModel = build(id);
+      await viewModel.load();
+      return viewModel;
+    }
+
+    test('everything entered in a new appointment comes back', () async {
+      final before = await open();
+      before
+        ..setDate(_afterSpringForward)
+        ..setEndDate(_afterSpringForward)
+        ..setStart(_startTime)
+        ..setEnd(_endTime)
+        ..setService(serviceId)
+        ..setUser(otherUser.id);
+      before.addDogs([_pickedOne, _pickedSecond]);
+      before
+        ..moveDog(1, 0)
+        ..setNewAddress(0, _newAddress)
+        ..selectAddress(1, otherAddress.id)
+        ..setPriceOverrideText(1, _priceText)
+        ..setDiscountText(1, _discountText);
+      edits.save();
+      final input = before.buildInput();
+      before.dispose();
+      reload();
+
+      final after = await open();
+
+      expect(after.buildInput(), input);
+      expect(browser.storage, isEmpty);
+      // Still unsaved, so a second end of the session stores them again.
+      edits.save();
+      expect(browser.storage, hasLength(1));
+      after.dispose();
+    });
+
+    test('an unchanged or saved appointment stores nothing', () async {
+      final viewModel = await open();
+      edits.save();
+      expect(browser.storage, isEmpty);
+
+      viewModel
+        ..setStart(_startTime)
+        ..setEnd(_endTime)
+        ..setService(serviceId);
+      viewModel.addDogs([_pickedOne]);
+      expect(await viewModel.submit(), isTrue);
+      edits.save();
+
+      expect(browser.storage, isEmpty);
+      viewModel.dispose();
+    });
+
+    test('the edits of an existing appointment come back', () async {
+      appointments.appointments = [
+        buildAppointment(startAt: _day.add(_startTime)),
+      ];
+      final id = appointments.appointments.single.id;
+      final before = await open(id);
+      edits.save();
+      expect(browser.storage, isEmpty);
+      before.setDiscountText(0, _discountText);
+      edits.save();
+      before.dispose();
+      reload(id);
+
+      final after = await open(id);
+
+      expect(after.dogs.single.discountText, _discountText);
+      after.dispose();
+    });
+
+    test('a failed first load does not lose them to a second end', () async {
+      final before = await open();
+      before.setStart(_startTime);
+      edits.save();
+      before.dispose();
+      reload();
+
+      services.listFailure = ApiFailure.network;
+      final viewModel = await open();
+      expect(viewModel.status, LoadStatus.error);
+      edits.save();
+
+      expect(browser.storage.values.single, contains('"start"'));
+      services.listFailure = null;
+      await viewModel.load();
+      expect(viewModel.start, _startTime);
+      viewModel.dispose();
+    });
+
+    test('a service and a user deleted meanwhile are left out', () async {
+      final before = await open();
+      before
+        ..setStart(_startTime)
+        ..setService(serviceId)
+        ..setUser(otherUser.id);
+      edits.save();
+      before.dispose();
+      reload();
+      services.services = [boardingService];
+      users.users = [localUser];
+
+      final after = await open();
+
+      expect(after.status, LoadStatus.loaded);
+      expect(after.serviceId, isNull);
+      expect(after.userId, isNull);
+      expect(after.start, _startTime);
+      after.dispose();
+    });
+
+    test('a dog of a deleted customer is left out of the draft', () async {
+      final before = await open();
+      before.setStart(_startTime);
+      before.addDogs([_pickedOne, _pickedSecond]);
+      edits.save();
+      before.dispose();
+      reload();
+
+      final gone = _GoneCustomerAddresses()..failure = ApiFailure.network;
+      addresses = gone;
+      final after = await open();
+      expect(after.status, LoadStatus.error);
+      gone.failure = ApiFailure.notFound;
+      await after.load();
+
+      expect(after.status, LoadStatus.loaded);
+      expect(after.start, _startTime);
+      expect(after.dogs.map((dog) => dog.dogId), [dogOne.id]);
+      after.dispose();
+    });
+
+    test('a dog added while the appointment loads is unsaved', () async {
+      appointments.appointments = [
+        buildAppointment(startAt: _day.add(_startTime)),
+      ];
+      final id = appointments.appointments.single.id;
+      final gate = Completer<void>();
+      addresses.listGate = gate;
+      final viewModel = build(id);
+      final loading = viewModel.load();
+      await pumpEventQueue();
+
+      viewModel.addDogs([_pickedSecond]);
+      gate.complete();
+      await loading;
+      edits.save();
+
+      expect(browser.storage.values.single, contains(_secondDogId));
+      viewModel.dispose();
+    });
+
+    test('a dog added while the draft comes back is kept', () async {
+      final before = await open();
+      before
+        ..setStart(_startTime)
+        ..addDogs([_pickedOne]);
+      edits.save();
+      before.dispose();
+      reload();
+      final gate = Completer<void>();
+      addresses.listGate = gate;
+      final after = build();
+      final loading = after.load();
+      await pumpEventQueue();
+
+      after.addDogs([_pickedSecond, _pickedOne]);
+      gate.complete();
+      await loading;
+
+      expect(after.start, _startTime);
+      expect(after.dogs.map((dog) => dog.dogId), [dogOne.id, _secondDogId]);
+      after.dispose();
+    });
+
+    test('a dog removed from the draft does not come back', () async {
+      appointments.appointments = [
+        buildAppointment(startAt: _day.add(_startTime)),
+      ];
+      final id = appointments.appointments.single.id;
+      final before = await open(id);
+      before
+        ..addDogs([_pickedSecond])
+        ..removeDog(0);
+      edits.save();
+      before.dispose();
+      reload(id);
+
+      final after = await open(id);
+
+      expect(after.dogs.map((dog) => dog.dogId), [_secondDogId]);
+      after.dispose();
+    });
+
+    test('stored values of another shape are dropped', () async {
+      final before = await open();
+      before.setStart(_startTime);
+      edits.save();
+      before.dispose();
+      final key = browser.storage.keys.single;
+      browser.storage[key] = browser.storage[key]!.replaceFirst(
+        '"dogs":[]',
+        '"dogs":[{"dogId":1}]',
+      );
+
+      reload();
+
+      final after = await open();
+
+      expect(after.status, LoadStatus.loaded);
+      expect(after.start, isNull);
+      expect(browser.storage, isEmpty);
+      after.dispose();
+    });
+  });
 
   group('create', () {
     test(
@@ -526,6 +787,7 @@ void main() {
         currency: testCurrency,
         locale: 'it',
         today: _day,
+        edits: SessionEdits(null),
       );
 
       await viewModel.load();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:flutter/foundation.dart';
@@ -7,12 +8,14 @@ import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
 import '../../data/service_repository.dart';
+import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
 import '../core/calendar.dart';
 import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/money.dart';
 import '../core/safe_change_notifier.dart';
+import 'agenda_paths.dart';
 import 'dog_picker_view_model.dart';
 
 enum EditorError {
@@ -72,8 +75,18 @@ class AppointmentEditorViewModel extends ChangeNotifier
     required this.currency,
     required this.locale,
     DateTime? today,
+    required this._edits,
   }) : _date = dayStart(today ?? DateTime.now()),
-       _endDate = dayStart(today ?? DateTime.now());
+       _endDate = dayStart(today ?? DateTime.now()) {
+    _pending = _edits.take(_editsName);
+    _edits.register(
+      _editsName,
+      _unsaved,
+      address: appointmentId == null
+          ? newAppointmentPath
+          : appointmentEditPath(appointmentId!),
+    );
+  }
 
   final String? appointmentId;
   final String currency;
@@ -82,6 +95,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
   final ServiceRepository _services;
   final UserRepository _users;
   final AddressRepository _addresses;
+  final SessionEdits _edits;
+
+  /// The values as loaded, to tell whether something is unsaved.
+  String? _loadedValues;
+
+  /// Values taken back after a login and not yet shown.
+  Map<String, Object?>? _pending;
+  bool _saved = false;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -129,6 +150,8 @@ class AppointmentEditorViewModel extends ChangeNotifier
     final endAt = this.endAt;
     return startAt != null && endAt != null && !endAt.isAfter(startAt);
   }
+
+  String get _editsName => 'appointment:${appointmentId ?? 'new'}';
 
   bool hasSavedPrice(String dogId) {
     final source = _savedDogs[dogId]?.priceSource;
@@ -257,6 +280,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
 
   @override
   void dispose() {
+    _edits.unregister(_editsName, _unsaved);
     _previewTimer?.cancel();
     super.dispose();
   }
@@ -333,6 +357,13 @@ class AppointmentEditorViewModel extends ChangeNotifier
         _endDate = dayStart(endAt);
         _end = Duration(hours: endAt.hour, minutes: endAt.minute);
       }
+      // Without the dogs added while loading, which are unsaved.
+      _loadedValues = jsonEncode(_values(dogs));
+      final pending = _pending;
+      if (pending != null) {
+        await _restore(pending);
+        _pending = null;
+      }
       _refreshPreview();
       _status = LoadStatus.loaded;
     } on ApiException catch (error) {
@@ -340,6 +371,146 @@ class AppointmentEditorViewModel extends ChangeNotifier
       _status = LoadStatus.error;
     }
     notifyListeners();
+  }
+
+  Map<String, Object?>? _unsaved() {
+    if (_saved) {
+      return null;
+    }
+    if (_status != LoadStatus.loaded) {
+      return _pending;
+    }
+    final values = _values(_dogs);
+    return jsonEncode(values) == _loadedValues ? null : values;
+  }
+
+  Map<String, Object?> _values(List<EditorDog> dogs) => {
+    'date': _date.toIso8601String(),
+    'endDate': _endDate.toIso8601String(),
+    'start': _start?.inMinutes,
+    'end': _end?.inMinutes,
+    'serviceId': _serviceId,
+    'userId': _userId,
+    'dogs': [
+      for (final dog in dogs)
+        {
+          'dogId': dog.dogId,
+          'dogName': dog.dogName,
+          'customerId': dog.customerId,
+          'customerName': dog.customerName,
+          'addressId': dog.addressId,
+          'newAddress': dog.newAddress == null
+              ? null
+              : {
+                  'label': dog.newAddress!.label,
+                  'street': dog.newAddress!.street,
+                  'city': dog.newAddress!.city,
+                  'zip': dog.newAddress!.zip,
+                  'notes': dog.newAddress!.notes,
+                },
+          'price': dog.priceOverrideText,
+          'priceEdited': dog.priceOverrideEdited,
+          'discount': dog.discountText,
+        },
+    ],
+  };
+
+  /// Shows [values] as if the user had entered them. Values of another shape
+  /// are dropped as a whole.
+  Future<void> _restore(Map<String, Object?> values) async {
+    if (values case {
+      'date': final String dateText,
+      'endDate': final String endDateText,
+      'start': final int? start,
+      'end': final int? end,
+      'serviceId': final String? serviceId,
+      'userId': final String? userId,
+      'dogs': final List<Object?> items,
+    }) {
+      final date = DateTime.tryParse(dateText);
+      final endDate = DateTime.tryParse(endDateText);
+      if (date == null || endDate == null) {
+        return;
+      }
+      final dogs = <EditorDog>[];
+      for (final item in items) {
+        if (item case {
+          'dogId': final String dogId,
+          'dogName': final String dogName,
+          'customerId': final String customerId,
+          'customerName': final String customerName,
+          'addressId': final String? addressId,
+          'newAddress': final Map<String, Object?>? newAddress,
+          'price': final String price,
+          'priceEdited': final bool priceEdited,
+          'discount': final String discount,
+        }) {
+          final loaded = _dogs.where((dog) => dog.dogId == dogId).firstOrNull;
+          final List<CustomerAddress> addresses;
+          try {
+            addresses = loaded?.addresses ?? await _addresses.list(customerId);
+          } on ApiException catch (error) {
+            if (error.failure != ApiFailure.notFound) {
+              rethrow;
+            }
+            // The customer was deleted meanwhile: the rest is still wanted.
+            continue;
+          }
+          final dog =
+              EditorDog(
+                  dogId: dogId,
+                  dogName: dogName,
+                  customerId: customerId,
+                  customerName: customerName,
+                  addresses: addresses,
+                  addressId: addresses.any((address) => address.id == addressId)
+                      ? addressId
+                      : null,
+                  loadedPriceText: loaded?.loadedPriceText ?? '',
+                  discountText: discount,
+                  savedPricing: _savedDogs[dogId]?.pricing,
+                  savedSource: _savedDogs[dogId]?.priceSource,
+                )
+                ..priceOverrideText = price
+                ..priceOverrideEdited = priceEdited;
+          if (newAddress case {
+            'label': final String label,
+            'street': final String street,
+            'city': final String city,
+            'zip': final String zip,
+            'notes': final String? notes,
+          }) {
+            dog.newAddress = AppointmentDogInputNewAddress(
+              label: label,
+              street: street,
+              city: city,
+              zip: zip,
+              notes: notes,
+            );
+          }
+          dogs.add(dog);
+        } else {
+          return;
+        }
+      }
+      _date = dayStart(date);
+      _endDate = dayStart(endDate);
+      _start = start == null ? null : Duration(minutes: start);
+      _end = end == null ? null : Duration(minutes: end);
+      // A service or user deleted meanwhile would break its dropdown.
+      _serviceId = _serviceList.any((service) => service.id == serviceId)
+          ? serviceId
+          : null;
+      _userId = _userList.any((user) => user.id == userId) ? userId : null;
+      // The dogs added while loading are kept, as in [load].
+      _dogs
+        ..removeWhere(
+          (shown) =>
+              _savedDogs.containsKey(shown.dogId) ||
+              dogs.any((dog) => dog.dogId == shown.dogId),
+        )
+        ..insertAll(0, dogs);
+    }
   }
 
   void setService(String? serviceId) {
@@ -533,6 +704,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
       } else {
         await _appointments.update(appointmentId!, input);
       }
+      _saved = true;
     } finally {
       _saving = false;
       notifyListeners();

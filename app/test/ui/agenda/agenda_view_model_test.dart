@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/ui/agenda/agenda_view_model.dart';
 import 'package:che_gatto_guardi/ui/core/calendar.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 import '../../fake_user_repository.dart';
 
 final _wednesday = DateTime(2026, 12, 23);
@@ -159,6 +161,7 @@ void main() {
       services,
       users,
       now: () => _wednesday,
+      edits: SessionEdits(null),
     );
   });
 
@@ -310,7 +313,13 @@ void main() {
 
     setUp(() async {
       appointments.appointments = [upcoming, finished, running, ended, oldest];
-      model = AgendaViewModel(appointments, services, users, now: () => _noon);
+      model = AgendaViewModel(
+        appointments,
+        services,
+        users,
+        now: () => _noon,
+        edits: SessionEdits(null),
+      );
       await model.setMode(AgendaMode.list);
     });
 
@@ -478,7 +487,13 @@ void main() {
           buildAppointment(id: 'today', startAt: _noon),
           buildAppointment(id: 'later', startAt: _friday),
         ];
-      model = AgendaViewModel(repository, services, users, now: () => now);
+      model = AgendaViewModel(
+        repository,
+        services,
+        users,
+        now: () => now,
+        edits: SessionEdits(null),
+      );
       await model.setMode(AgendaMode.list);
     });
 
@@ -593,7 +608,13 @@ void main() {
 
   test('the list and the past ones are requested together', () async {
     final gated = _GatedPendingRepository();
-    final model = AgendaViewModel(gated, services, users, now: () => _noon);
+    final model = AgendaViewModel(
+      gated,
+      services,
+      users,
+      now: () => _noon,
+      edits: SessionEdits(null),
+    );
 
     final loading = model.setMode(AgendaMode.list);
     await Future<void>.delayed(Duration.zero);
@@ -607,7 +628,13 @@ void main() {
 
   test('a late failure does not overwrite a newer answer', () async {
     final late = _LateFailureRepository();
-    final model = AgendaViewModel(late, services, users, now: () => _wednesday);
+    final model = AgendaViewModel(
+      late,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: SessionEdits(null),
+    );
 
     final first = model.load();
     await Future<void>.delayed(Duration.zero);
@@ -643,8 +670,13 @@ void main() {
   group('month mode', () {
     late AgendaViewModel model;
 
-    AgendaViewModel buildModel(DateTime now) =>
-        AgendaViewModel(appointments, services, users, now: () => now);
+    AgendaViewModel buildModel(DateTime now) => AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => now,
+      edits: SessionEdits(null),
+    );
 
     setUp(() {
       model = buildModel(_wednesday);
@@ -793,6 +825,7 @@ void main() {
         services,
         users,
         now: () => _wednesday,
+        edits: SessionEdits(null),
       );
 
       final first = slow.setMode(AgendaMode.month);
@@ -868,6 +901,7 @@ void main() {
         services,
         users,
         now: () => _wednesday,
+        edits: SessionEdits(null),
       );
 
       final first = model.load();
@@ -888,4 +922,163 @@ void main() {
     expect(viewModel.serviceName('missing'), 'missing');
     expect(viewModel.userName('missing'), 'missing');
   });
+
+  test('the appointments to mark come back after a login', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    AgendaViewModel open([SessionEdits? loaded]) => AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: loaded ?? edits,
+    );
+    final before = open();
+    await before.setMode(AgendaMode.list);
+    await before.showPending();
+    edits.save();
+    before.dispose();
+
+    final after = open(SessionEdits(browser)..takeStored());
+
+    expect(after.mode, AgendaMode.list);
+    expect(after.showingPending, isTrue);
+    after.dispose();
+  });
+
+  test('the view comes back after a login', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    AgendaViewModel open([SessionEdits? loaded]) => AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: loaded ?? edits,
+    );
+    final before = open();
+    edits.save();
+    expect(browser.storage, isEmpty);
+    await before.setMode(AgendaMode.list);
+    await before.setStatusFilter(AgendaStatusFilter.done);
+    await before.setListFrom(_rangeFrom);
+    await before.setListTo(_previousMonday);
+    await before.setUser(fakeUserId);
+    await before.next();
+    edits.save();
+    before.dispose();
+
+    final after = open(SessionEdits(browser)..takeStored());
+
+    expect(after.mode, AgendaMode.list);
+    expect(after.statusFilter, AgendaStatusFilter.done);
+    expect(after.date, _thursday);
+    expect(after.listFrom, _rangeFrom);
+    expect(after.listTo, _previousMonday);
+    expect(after.userId, fakeUserId);
+    expect(browser.storage, isEmpty);
+    after.dispose();
+  });
+
+  for (final mode in [AgendaMode.day, AgendaMode.week]) {
+    test(
+      'a filtered ${mode.name} on today comes back on the new day',
+      () async {
+        final browser = FakeSessionBrowser();
+        final edits = SessionEdits(browser);
+        final before = AgendaViewModel(
+          appointments,
+          services,
+          users,
+          now: () => _wednesday,
+          edits: edits,
+        );
+        await before.setMode(mode);
+        await before.setStatusFilter(AgendaStatusFilter.done);
+        edits.save();
+        before.dispose();
+
+        final after = AgendaViewModel(
+          appointments,
+          services,
+          users,
+          now: () => _thursday,
+          edits: SessionEdits(browser)..takeStored(),
+        );
+
+        expect(after.mode, mode);
+        expect(after.statusFilter, AgendaStatusFilter.done);
+        expect(after.date, _thursday);
+        after.dispose();
+      },
+    );
+  }
+
+  test('a date the user moved to comes back as that date', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    final before = AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: edits,
+    );
+    await before.next();
+    edits.save();
+    before.dispose();
+
+    final after = AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _nextMonday,
+      edits: SessionEdits(browser)..takeStored(),
+    );
+
+    expect(after.date, _thursday);
+    after.dispose();
+  });
+
+  final waysToToday = <String, Future<void> Function(AgendaViewModel)>{
+    'the today button': (model) => model.goToToday(),
+    'the arrows': (model) async {
+      await model.next();
+      await model.previous();
+    },
+    'the month': (model) async => model.selectDay(_thursday),
+  };
+  for (final MapEntry(key: way, value: go) in waysToToday.entries) {
+    test('a later day reached with $way comes back as today', () async {
+      final browser = FakeSessionBrowser();
+      final edits = SessionEdits(browser);
+      var now = _wednesday;
+      final before = AgendaViewModel(
+        appointments,
+        services,
+        users,
+        now: () => now,
+        edits: edits,
+      );
+      await before.setMode(AgendaMode.month);
+      now = _thursday;
+      await before.goToToday();
+      await go(before);
+      now = _friday;
+      edits.save();
+      before.dispose();
+
+      final after = AgendaViewModel(
+        appointments,
+        services,
+        users,
+        now: () => now,
+        edits: SessionEdits(browser)..takeStored(),
+      );
+
+      expect(after.mode, AgendaMode.month);
+      expect(after.date, _friday);
+      after.dispose();
+    });
+  }
 }

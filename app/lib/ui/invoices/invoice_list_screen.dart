@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
+import '../../data/session_edits.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
@@ -23,10 +24,12 @@ class InvoiceListScreen extends StatefulWidget {
     super.key,
     required this.invoices,
     required this.customers,
+    required this.edits,
   });
 
   final InvoiceRepository invoices;
   final CustomerRepository customers;
+  final SessionEdits edits;
 
   @override
   State<InvoiceListScreen> createState() => _InvoiceListScreenState();
@@ -36,6 +39,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   late final InvoiceListViewModel _viewModel = InvoiceListViewModel(
     widget.invoices,
     widget.customers,
+    edits: widget.edits,
   );
 
   bool _covered = false;
