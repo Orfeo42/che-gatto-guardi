@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
-import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
@@ -14,15 +13,13 @@ class CustomerDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     this.customerId,
     this._customers,
     this._addresses,
-    this._dogs, {
-    this._dataChanges,
-  });
+    this._dogs,
+  );
 
   final String customerId;
   final CustomerRepository _customers;
   final AddressRepository _addresses;
   final DogRepository _dogs;
-  final DataChanges? _dataChanges;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -67,13 +64,11 @@ class CustomerDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   Future<void> updateCustomer(CustomerInput input) async {
     await _customers.update(customerId, input);
-    _dataChanges?.announce(DataChange.customer);
     await _fetch();
   }
 
   Future<void> deleteCustomer() async {
     await _customers.delete(customerId);
-    _dataChanges?.announce(DataChange.customer);
   }
 
   Future<void> saveAddress(

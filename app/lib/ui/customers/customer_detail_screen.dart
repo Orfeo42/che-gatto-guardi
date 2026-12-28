@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
-import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/confirm_dialog.dart';
@@ -15,6 +14,7 @@ import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
+import '../core/reload_on_return.dart';
 import '../dogs/dog_form_dialog.dart';
 import '../dogs/dog_photo.dart';
 import 'address_form_dialog.dart';
@@ -30,42 +30,48 @@ class CustomerDetailScreen extends StatefulWidget {
     required this.customers,
     required this.addresses,
     required this.dogs,
-    required this.dataChanges,
+    required this.pageObserver,
   });
 
   final String customerId;
   final CustomerRepository customers;
   final AddressRepository addresses;
   final DogRepository dogs;
-  final DataChanges dataChanges;
+  final PageObserver pageObserver;
 
   @override
   State<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
 }
 
-class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
+class _CustomerDetailScreenState extends State<CustomerDetailScreen>
+    with ReloadOnReturn<CustomerDetailScreen> {
   late final CustomerDetailViewModel _viewModel = CustomerDetailViewModel(
     widget.customerId,
     widget.customers,
     widget.addresses,
     widget.dogs,
-    dataChanges: widget.dataChanges,
   );
-
-  late final StreamSubscription<DataChange> _writes;
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
-    _writes = widget.dataChanges.stream
-        .where((change) => change == DataChange.dog)
-        .listen((_) => unawaited(_viewModel.refresh()));
+  }
+
+  @override
+  PageObserver get pageObserver => widget.pageObserver;
+
+  @override
+  Future<void> reloadOnReturn() async {
+    await _viewModel.refresh();
+    final reloadFailure = _viewModel.reloadFailure;
+    if (mounted && reloadFailure != null) {
+      showFailure(context, reloadFailure);
+    }
   }
 
   @override
   void dispose() {
-    unawaited(_writes.cancel());
     _viewModel.dispose();
     super.dispose();
   }
@@ -141,25 +147,24 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   Future<void> _addDog() async {
     final input = await showDogForm(context);
-    if (input == null) {
+    if (input == null || !mounted) {
       return;
     }
-    await _run(() async {
+    try {
       final dog = await _viewModel.createDog(input);
-      await _openDog(dog.id);
-    });
-  }
-
-  Future<void> _openDog(String dogId) async {
-    await context.push('/customers/${widget.customerId}/dogs/$dogId');
-    if (mounted) {
-      await _viewModel.refresh();
-      final reloadFailure = _viewModel.reloadFailure;
-      if (mounted && reloadFailure != null) {
-        showFailure(context, reloadFailure);
+      if (mounted) {
+        _openDog(dog.id);
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        showFailure(context, error.failure, code: error.code);
       }
     }
   }
+
+  void _openDog(String dogId) => unawaited(
+    context.push<void>('/customers/${widget.customerId}/dogs/$dogId'),
+  );
 
   @override
   Widget build(BuildContext context) {

@@ -1,7 +1,6 @@
 import 'address_repository.dart';
 import 'appointment_repository.dart';
 import 'customer_repository.dart';
-import 'data_changes.dart';
 import 'dog_repository.dart';
 import 'invoice_repository.dart';
 import 'price_repository.dart';
@@ -13,7 +12,6 @@ import 'user_repository.dart';
 class Repositories {
   const Repositories({
     required this.edits,
-    required this.dataChanges,
     required this.customers,
     required this.addresses,
     required this.dogs,
@@ -37,7 +35,4 @@ class Repositories {
 
   /// Where screens keep unsaved values across a login.
   final SessionEdits edits;
-
-  /// Where the writes are announced.
-  final DataChanges dataChanges;
 }

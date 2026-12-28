@@ -2,7 +2,6 @@ import 'package:cgg_api/generated/exports.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../data/api_exception.dart';
-import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../../data/price_repository.dart';
 import '../../data/service_repository.dart';
@@ -16,16 +15,14 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     this._dogs,
     this._prices,
     this._services,
-    this._defaultCurrency, {
-    this._dataChanges,
-  });
+    this._defaultCurrency,
+  );
 
   final String dogId;
   final DogRepository _dogs;
   final PriceRepository _prices;
   final ServiceRepository _services;
   final String _defaultCurrency;
-  final DataChanges? _dataChanges;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -92,13 +89,11 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
   Future<void> update(DogInput input) async {
     _reloadFailure = null;
     _dog = await _dogs.update(dogId, input);
-    _dataChanges?.announce(DataChange.dog);
     notifyListeners();
   }
 
   Future<void> delete() async {
     await _dogs.delete(dogId);
-    _dataChanges?.announce(DataChange.dog);
   }
 
   Future<void> putPhoto(Uint8List bytes, String fileName) async {
@@ -107,13 +102,11 @@ class DogDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     }
     _reloadFailure = null;
     _dog = await _dogs.putPhoto(dogId, bytes, fileName);
-    _dataChanges?.announce(DataChange.dog);
     notifyListeners();
   }
 
   Future<void> deletePhoto() async {
     await _dogs.deletePhoto(dogId);
-    _dataChanges?.announce(DataChange.dog);
     await _fetch();
   }
 

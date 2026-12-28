@@ -10,7 +10,6 @@ import 'config.dart';
 import 'data/address_repository.dart';
 import 'data/appointment_repository.dart';
 import 'data/customer_repository.dart';
-import 'data/data_changes.dart';
 import 'data/device_repository.dart';
 import 'data/dog_repository.dart';
 import 'data/invoice_repository.dart';
@@ -59,7 +58,6 @@ Future<void> main() async {
   final shellViewModel = ShellViewModel(users, settings);
   final repositories = Repositories(
     edits: sessionEnd.edits,
-    dataChanges: DataChanges(),
     customers: ApiCustomerRepository(CustomersClient(dio)),
     addresses: ApiAddressRepository(AddressesClient(dio)),
     dogs: ApiDogRepository(DogsClient(dio), Uri.base.resolve(apiBaseUrl)),

@@ -947,4 +947,106 @@ void main() {
     expect(browser.storage, isEmpty);
     after.dispose();
   });
+
+  for (final mode in [AgendaMode.day, AgendaMode.week]) {
+    test(
+      'a filtered ${mode.name} on today comes back on the new day',
+      () async {
+        final browser = FakeSessionBrowser();
+        final edits = SessionEdits(browser);
+        final before = AgendaViewModel(
+          appointments,
+          services,
+          users,
+          now: () => _wednesday,
+          edits: edits,
+        );
+        await before.setMode(mode);
+        await before.setStatusFilter(AgendaStatusFilter.done);
+        edits.save();
+        before.dispose();
+
+        final after = AgendaViewModel(
+          appointments,
+          services,
+          users,
+          now: () => _thursday,
+          edits: SessionEdits(browser)..takeStored(),
+        );
+
+        expect(after.mode, mode);
+        expect(after.statusFilter, AgendaStatusFilter.done);
+        expect(after.date, _thursday);
+        after.dispose();
+      },
+    );
+  }
+
+  test('a date the user moved to comes back as that date', () async {
+    final browser = FakeSessionBrowser();
+    final edits = SessionEdits(browser);
+    final before = AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _wednesday,
+      edits: edits,
+    );
+    await before.next();
+    edits.save();
+    before.dispose();
+
+    final after = AgendaViewModel(
+      appointments,
+      services,
+      users,
+      now: () => _nextMonday,
+      edits: SessionEdits(browser)..takeStored(),
+    );
+
+    expect(after.date, _thursday);
+    after.dispose();
+  });
+
+  final waysToToday = <String, Future<void> Function(AgendaViewModel)>{
+    'the today button': (model) => model.goToToday(),
+    'the arrows': (model) async {
+      await model.next();
+      await model.previous();
+    },
+    'the month': (model) async => model.selectDay(_thursday),
+  };
+  for (final MapEntry(key: way, value: go) in waysToToday.entries) {
+    test('a later day reached with $way comes back as today', () async {
+      final browser = FakeSessionBrowser();
+      final edits = SessionEdits(browser);
+      var now = _wednesday;
+      final before = AgendaViewModel(
+        appointments,
+        services,
+        users,
+        now: () => now,
+        edits: edits,
+      );
+      await before.setMode(AgendaMode.month);
+      now = _thursday;
+      await before.goToToday();
+      await go(before);
+      now = _friday;
+      edits.save();
+      before.dispose();
+
+      final after = AgendaViewModel(
+        appointments,
+        services,
+        users,
+        now: () => now,
+        edits: SessionEdits(browser)..takeStored(),
+      );
+
+      expect(after.mode, AgendaMode.month);
+      expect(after.date, _friday);
+      after.dispose();
+    });
+  }
 }

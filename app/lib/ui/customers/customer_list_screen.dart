@@ -5,13 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
-import '../../data/data_changes.dart';
 import '../../l10n/app_localizations.dart';
 import '../core/failure_message.dart';
 import '../core/layout.dart';
 import '../core/limits.dart';
 import '../core/load_status.dart';
 import '../core/page_body.dart';
+import '../core/reload_on_return.dart';
 import 'customer_form_dialog.dart';
 import 'customer_list_view_model.dart';
 
@@ -19,36 +19,37 @@ class CustomerListScreen extends StatefulWidget {
   const CustomerListScreen({
     super.key,
     required this.repository,
-    required this.dataChanges,
+    required this.pageObserver,
   });
 
   final CustomerRepository repository;
-  final DataChanges dataChanges;
+  final PageObserver pageObserver;
 
   @override
   State<CustomerListScreen> createState() => _CustomerListScreenState();
 }
 
-class _CustomerListScreenState extends State<CustomerListScreen> {
+class _CustomerListScreenState extends State<CustomerListScreen>
+    with ReloadOnReturn<CustomerListScreen> {
   late final CustomerListViewModel _viewModel = CustomerListViewModel(
     widget.repository,
   );
   Timer? _debounce;
 
-  late final StreamSubscription<DataChange> _writes;
-
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
-    _writes = widget.dataChanges.stream
-        .where((change) => change == DataChange.customer)
-        .listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
+  PageObserver get pageObserver => widget.pageObserver;
+
+  @override
+  Future<void> reloadOnReturn() => _showLoadFailure(_viewModel.refresh());
+
+  @override
   void dispose() {
-    unawaited(_writes.cancel());
     _debounce?.cancel();
     _viewModel.dispose();
     super.dispose();
@@ -62,12 +63,8 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     );
   }
 
-  Future<void> _open(String customerId) async {
-    await context.push('/customers/$customerId');
-    if (mounted) {
-      await _showLoadFailure(_viewModel.refresh());
-    }
-  }
+  void _open(String customerId) =>
+      unawaited(context.push<void>('/customers/$customerId'));
 
   Future<void> _loadMore() => _showLoadFailure(_viewModel.loadMore());
 
@@ -86,7 +83,9 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
     }
     try {
       final customer = await _viewModel.create(input);
-      await _open(customer.id);
+      if (mounted) {
+        _open(customer.id);
+      }
     } on ApiException catch (error) {
       if (mounted) {
         showFailure(context, error.failure, code: error.code);

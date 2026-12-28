@@ -118,10 +118,11 @@ void main() {
   ) async {
     final repositories = _repositories();
     await _pumpAt(tester, repositories, '/customers/$customerId');
-    final loads = repositories.customers.queries.length;
 
     await _tap(tester, find.byTooltip('Edit'));
     await _tap(tester, find.text('Save'));
+    final loads = repositories.customers.queries.length;
+    await _tap(tester, find.byTooltip('Back'));
 
     expect(repositories.customers.queries, hasLength(loads + 1));
   });
@@ -129,10 +130,50 @@ void main() {
   testWidgets('a dog edited after a reload loads the customer', (tester) async {
     final repositories = _repositories();
     await _pumpAt(tester, repositories, '/customers/$customerId/dogs/$dogId');
+
+    await _tap(tester, find.byTooltip('Edit'));
+    await _tap(tester, find.text('Save'));
+    final loads = repositories.dogs.listed.length;
+    await _tap(tester, find.byTooltip('Back'));
+
+    expect(repositories.dogs.listed, hasLength(loads + 1));
+  });
+
+  testWidgets('a failed load of the customer shows after a restored dog', (
+    tester,
+  ) async {
+    final repositories = _repositories();
+    await _pumpAt(tester, repositories, '/customers/$customerId/dogs/$dogId');
+
+    repositories.customers.failure = ApiFailure.network;
+    await _tap(tester, find.byTooltip('Back'));
+
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('a failed load of the list shows after a restored customer', (
+    tester,
+  ) async {
+    final repositories = _repositories();
+    await _pumpAt(tester, repositories, '/customers/$customerId');
+
+    repositories.customers.failure = ApiFailure.network;
+    await _tap(tester, find.byTooltip('Back'));
+
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('leaving a dog loads the customer once', (tester) async {
+    final repositories = _repositories();
+    await pumpApp(tester, size: _tall, repositories: repositories);
+    await _tap(tester, find.text('Customers'));
+    await _tap(tester, find.text(customerOne.name));
+    await _tap(tester, find.text(dogOne.name));
     final loads = repositories.dogs.listed.length;
 
     await _tap(tester, find.byTooltip('Edit'));
     await _tap(tester, find.text('Save'));
+    await _tap(tester, find.byTooltip('Back'));
 
     expect(repositories.dogs.listed, hasLength(loads + 1));
   });

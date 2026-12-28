@@ -269,7 +269,8 @@ void main() {
       edits = SessionEdits(browser);
     });
 
-    void reload() {
+    void reload([String fragment = '#/invoices/new/$customerId']) {
+      browser.fragment = fragment;
       edits = SessionEdits(browser)..takeStored();
     }
 
@@ -301,30 +302,40 @@ void main() {
 
     for (final appointmentFirst in [true, false]) {
       final order = appointmentFirst ? 'after' : 'before';
-      test('the selection made $order an open appointment is kept', () async {
-        Map<String, Object?> draft() => {'start': 540};
-        void openAppointment() =>
-            edits.register('appointment:new', draft, address: '/agenda/new');
-        if (appointmentFirst) {
-          openAppointment();
-        }
-        final before = await open();
-        before.setSelected(_firstId, selected: false);
-        if (!appointmentFirst) {
-          openAppointment();
-        }
+      test(
+        'the selection made $order an open appointment is dropped',
+        () async {
+          Map<String, Object?> draft() => {'start': 540};
+          void openAppointment() =>
+              edits.register('appointment:new', draft, address: '/agenda/new');
+          if (appointmentFirst) {
+            openAppointment();
+          }
+          final before = await open();
+          before.setSelected(_firstId, selected: false);
+          if (!appointmentFirst) {
+            openAppointment();
+          }
 
-        expect(edits.save(), '/agenda/new');
-        before.dispose();
-        browser.fragment = '#/agenda/new';
-        reload();
-        final after = await open();
+          expect(edits.save(), '/agenda/new');
+          before.dispose();
+          reload('#/agenda/new');
 
-        expect(edits.take('appointment:new'), draft());
-        expect(after.isSelected(_firstId), isFalse);
-        after.dispose();
-      });
+          expect(edits.take('appointment:new'), draft());
+          final after = await open();
+          expect(after.selectedCount, 2);
+          after.dispose();
+        },
+      );
     }
+
+    test('the login does not return to the selection', () async {
+      final viewModel = await open();
+      viewModel.setSelected(_firstId, selected: false);
+
+      expect(edits.save(), isNull);
+      viewModel.dispose();
+    });
 
     test('nothing is stored with every appointment ticked', () async {
       final viewModel = await open();
@@ -372,6 +383,7 @@ void main() {
         () => {
           'excluded': [_firstId, 1],
         },
+        address: '/invoices/new/$customerId',
       );
       edits.save();
       reload();

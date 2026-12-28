@@ -321,4 +321,20 @@ void main() {
       contains(sessionEnd),
     );
   });
+
+  test('a screen the login does not return to keeps its values', () {
+    final browser = FakeSessionBrowser();
+    final before = SessionEdits(browser)
+      ..register(
+        'form',
+        () => {'name': 'Rex'},
+        address: FakeSessionBrowser.location.substring(1),
+        returnTo: false,
+      );
+
+    expect(before.save(), isNull);
+
+    final edits = SessionEdits(browser)..takeStored();
+    expect(edits.take('form'), {'name': 'Rex'});
+  });
 }

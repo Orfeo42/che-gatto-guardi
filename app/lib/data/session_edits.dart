@@ -14,16 +14,22 @@ class SessionEdits {
   /// Null outside the web, where nothing is registered or stored.
   final SessionBrowser? _browser;
 
-  final _screens = <String, ({SessionValues values, String? address})>{};
+  final _screens =
+      <String, ({SessionValues values, String? address, bool returnTo})>{};
 
   /// What [takeStored] found and no screen has taken yet.
   final _stored = <String, ({Map<String, Object?> values, String? address})>{};
 
-  /// A screen with an [address] is an editor: the login returns to it, and no
-  /// other screen gets its values.
-  void register(String name, SessionValues values, {String? address}) {
+  /// The values of a screen with an [address] are dropped unless the page is at
+  /// it after the login. With [returnTo] the login returns there.
+  void register(
+    String name,
+    SessionValues values, {
+    String? address,
+    bool returnTo = true,
+  }) {
     if (_browser != null) {
-      _screens[name] = (values: values, address: address);
+      _screens[name] = (values: values, address: address, returnTo: returnTo);
     }
   }
 
@@ -33,8 +39,8 @@ class SessionEdits {
     }
   }
 
-  /// To be called only when the session has ended. Returns the address of an
-  /// editor with unsaved values.
+  /// To be called only when the session has ended. Returns the address the login
+  /// is to return to, of a screen with unsaved values.
   String? save() {
     final browser = _browser;
     if (browser == null) {
@@ -48,7 +54,9 @@ class SessionEdits {
         entries.remove(name);
       } else {
         entries[name] = (values: values, address: screen.address);
-        returnTo ??= screen.address;
+        if (screen.returnTo) {
+          returnTo ??= screen.address;
+        }
       }
     }
     if (entries.isNotEmpty) {
@@ -64,8 +72,8 @@ class SessionEdits {
   }
 
   /// Empties the storage into memory, so that nothing shows up in a later load.
-  /// The values of an editor are dropped unless the page is at its address. To
-  /// be called once, when the address has been restored.
+  /// Values with an address are dropped unless the page is at it. To be called
+  /// once, when the address has been restored.
   void takeStored() {
     final browser = _browser;
     final stored = browser?.read(_key);

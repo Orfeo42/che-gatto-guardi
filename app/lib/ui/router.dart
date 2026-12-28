@@ -36,6 +36,7 @@ GoRouter buildRouter({
   GoRouter.optionURLReflectsImperativeAPIs = true;
   final dogPicker = DogPickerLink();
   final agendaPages = PageObserver();
+  final customerPages = PageObserver();
   GoRoute dogPickerRoute() => GoRoute(
     path: dogPickerSegment,
     redirect: (context, state) => dogPicker.editor == null
@@ -59,7 +60,10 @@ GoRouter buildRouter({
         branches: [
           for (final destination in Destination.values)
             StatefulShellBranch(
-              observers: [if (destination == Destination.agenda) agendaPages],
+              observers: [
+                if (destination == Destination.agenda) agendaPages,
+                if (destination == Destination.customers) customerPages,
+              ],
               routes: [
                 GoRoute(
                   path: destination.path,
@@ -74,7 +78,7 @@ GoRouter buildRouter({
                     ),
                     Destination.customers => CustomerListScreen(
                       repository: repositories.customers,
-                      dataChanges: repositories.dataChanges,
+                      pageObserver: customerPages,
                     ),
                     Destination.services => ServiceListScreen(
                       repository: repositories.services,
@@ -190,7 +194,7 @@ GoRouter buildRouter({
                             customers: repositories.customers,
                             addresses: repositories.addresses,
                             dogs: repositories.dogs,
-                            dataChanges: repositories.dataChanges,
+                            pageObserver: customerPages,
                           );
                         },
                         routes: [
@@ -206,7 +210,6 @@ GoRouter buildRouter({
                                 prices: repositories.prices,
                                 services: repositories.services,
                                 currency: shellViewModel.currency,
-                                dataChanges: repositories.dataChanges,
                               );
                             },
                           ),
