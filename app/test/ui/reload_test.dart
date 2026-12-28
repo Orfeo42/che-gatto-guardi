@@ -81,6 +81,7 @@ void main() {
     await _tap(tester, find.text('Save'));
 
     expect(repositories.appointments.created, hasLength(1));
+    // Once for the save and once for the return, as without a reload.
     expect(repositories.appointments.listCalls, hasLength(loads + 2));
   });
 
@@ -219,6 +220,44 @@ void main() {
     expect(find.text('New appointment'), findsOneWidget);
     expect(find.text(otherUser.name), findsOneWidget);
     expect(browser.storage, isNot(contains('session-end.edits')));
+  });
+
+  testWidgets('the login returns to the editor under the dog picker', (
+    tester,
+  ) async {
+    final browser = FakeSessionBrowser()..fragment = '#/agenda/new/dogs';
+    final session = SessionEndInterceptor(
+      browser,
+      Dio()..httpClientAdapter = RecordingAdapter(status: 401),
+    );
+    final repositories = _repositories()..edits = session.edits;
+    await pumpApp(tester, size: _tall, repositories: repositories);
+    await _tap(tester, find.byTooltip('New appointment'));
+    await _tap(
+      tester,
+      find.widgetWithText(DropdownButtonFormField<String>, 'Assignee'),
+    );
+    await _tap(tester, find.text(otherUser.name).last);
+    await _tap(tester, find.text('Add'));
+    expect(find.text('Add a dog'), findsOneWidget);
+
+    (Dio()
+          ..httpClientAdapter = RecordingAdapter(status: 401)
+          ..interceptors.add(session))
+        .get<void>('http://localhost/api/v1/dogs')
+        .ignore();
+    await tester.pumpAndSettle();
+    expect(browser.reloads, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    browser.fragment = '';
+    final restarted = SessionEndInterceptor(browser, Dio())..restoreLocation();
+    repositories.edits = restarted.edits;
+    await _pumpAt(tester, repositories, browser.fragment.substring(1));
+
+    expect(browser.fragment, '#/agenda/new');
+    expect(find.text('New appointment'), findsOneWidget);
+    expect(find.text(otherUser.name), findsOneWidget);
   });
 
   testWidgets('a pushed screen left without saving loads the list again', (

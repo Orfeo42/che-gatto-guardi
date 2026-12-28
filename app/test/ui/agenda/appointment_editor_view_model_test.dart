@@ -152,18 +152,21 @@ void main() {
       edits = SessionEdits(browser)..takeStored();
     }
 
+    AppointmentEditorViewModel build([String? id]) =>
+        AppointmentEditorViewModel(
+          id,
+          appointments,
+          services,
+          users,
+          addresses,
+          currency: testCurrency,
+          locale: 'en',
+          today: _day,
+          edits: edits,
+        );
+
     Future<AppointmentEditorViewModel> open([String? id]) async {
-      final viewModel = AppointmentEditorViewModel(
-        id,
-        appointments,
-        services,
-        users,
-        addresses,
-        currency: testCurrency,
-        locale: 'en',
-        today: _day,
-        edits: edits,
-      );
+      final viewModel = build(id);
       await viewModel.load();
       return viewModel;
     }
@@ -272,6 +275,68 @@ void main() {
       expect(after.status, LoadStatus.loaded);
       expect(after.start, _startTime);
       expect(after.dogs.map((dog) => dog.dogId), [dogOne.id]);
+      after.dispose();
+    });
+
+    test('a dog added while the appointment loads is unsaved', () async {
+      appointments.appointments = [
+        buildAppointment(startAt: _day.add(_startTime)),
+      ];
+      final id = appointments.appointments.single.id;
+      final gate = Completer<void>();
+      addresses.listGate = gate;
+      final viewModel = build(id);
+      final loading = viewModel.load();
+      await pumpEventQueue();
+
+      viewModel.addDogs([_pickedSecond]);
+      gate.complete();
+      await loading;
+      edits.save();
+
+      expect(browser.storage.values.single, contains(_secondDogId));
+      viewModel.dispose();
+    });
+
+    test('a dog added while the draft comes back is kept', () async {
+      final before = await open();
+      before
+        ..setStart(_startTime)
+        ..addDogs([_pickedOne]);
+      edits.save();
+      before.dispose();
+      reload();
+      final gate = Completer<void>();
+      addresses.listGate = gate;
+      final after = build();
+      final loading = after.load();
+      await pumpEventQueue();
+
+      after.addDogs([_pickedSecond, _pickedOne]);
+      gate.complete();
+      await loading;
+
+      expect(after.start, _startTime);
+      expect(after.dogs.map((dog) => dog.dogId), [dogOne.id, _secondDogId]);
+      after.dispose();
+    });
+
+    test('a dog removed from the draft does not come back', () async {
+      appointments.appointments = [
+        buildAppointment(startAt: _day.add(_startTime)),
+      ];
+      final id = appointments.appointments.single.id;
+      final before = await open(id);
+      before
+        ..addDogs([_pickedSecond])
+        ..removeDog(0);
+      edits.save();
+      before.dispose();
+      reload(id);
+
+      final after = await open(id);
+
+      expect(after.dogs.map((dog) => dog.dogId), [_secondDogId]);
       after.dispose();
     });
 

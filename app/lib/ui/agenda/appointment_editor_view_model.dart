@@ -362,7 +362,8 @@ class AppointmentEditorViewModel extends ChangeNotifier
         _endDate = dayStart(endAt);
         _end = Duration(hours: endAt.hour, minutes: endAt.minute);
       }
-      _loadedValues = jsonEncode(_values());
+      // Without the dogs added while loading, which are unsaved.
+      _loadedValues = jsonEncode(_values(dogs));
       final pending = _pending;
       if (pending != null) {
         await _restore(pending);
@@ -384,11 +385,11 @@ class AppointmentEditorViewModel extends ChangeNotifier
     if (_status != LoadStatus.loaded) {
       return _pending;
     }
-    final values = _values();
+    final values = _values(_dogs);
     return jsonEncode(values) == _loadedValues ? null : values;
   }
 
-  Map<String, Object?> _values() => {
+  Map<String, Object?> _values(List<EditorDog> dogs) => {
     'date': _date.toIso8601String(),
     'endDate': _endDate.toIso8601String(),
     'start': _start?.inMinutes,
@@ -396,7 +397,7 @@ class AppointmentEditorViewModel extends ChangeNotifier
     'serviceId': _serviceId,
     'userId': _userId,
     'dogs': [
-      for (final dog in _dogs)
+      for (final dog in dogs)
         {
           'dogId': dog.dogId,
           'dogName': dog.dogName,
@@ -506,9 +507,14 @@ class AppointmentEditorViewModel extends ChangeNotifier
           ? serviceId
           : null;
       _userId = _userList.any((user) => user.id == userId) ? userId : null;
+      // The dogs added while loading are kept, as in [load].
       _dogs
-        ..clear()
-        ..addAll(dogs);
+        ..removeWhere(
+          (shown) =>
+              _savedDogs.containsKey(shown.dogId) ||
+              dogs.any((dog) => dog.dogId == shown.dogId),
+        )
+        ..insertAll(0, dogs);
     }
   }
 
