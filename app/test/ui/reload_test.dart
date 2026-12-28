@@ -81,8 +81,7 @@ void main() {
     await _tap(tester, find.text('Save'));
 
     expect(repositories.appointments.created, hasLength(1));
-    // Once for the save and once for the return, as without a reload.
-    expect(repositories.appointments.listCalls, hasLength(loads + 2));
+    expect(repositories.appointments.listCalls, hasLength(loads + 1));
   });
 
   testWidgets('an appointment edited after a reload loads underneath', (
@@ -93,6 +92,7 @@ void main() {
     final loads = repositories.appointments.listCalls.length;
 
     await _tap(tester, find.text('Save'));
+    await _tap(tester, find.byTooltip('Back'));
     expect(repositories.appointments.listCalls, hasLength(loads + 1));
   });
 
@@ -108,6 +108,7 @@ void main() {
     final loads = repositories.appointments.listCalls.length;
 
     await _tap(tester, find.text('Mark as done'));
+    await _tap(tester, find.byTooltip('Back'));
 
     expect(repositories.appointments.listCalls, hasLength(loads + 1));
   });
@@ -143,27 +144,22 @@ void main() {
 
     await _tap(tester, find.text('Mark as sent'));
     await _tap(tester, find.text('Mark as sent').last);
+    await _tap(tester, find.byTooltip('Back'));
 
     expect(repositories.invoices.sentIds, hasLength(1));
     expect(repositories.invoices.listCalls, hasLength(loads + 1));
   });
 
-  testWidgets('a failed reload after a save is repeated on return', (
-    tester,
-  ) async {
+  testWidgets('one save loads the appointment once', (tester) async {
     final repositories = _repositories();
     await pumpApp(tester, size: _tall, repositories: repositories);
     await _tap(tester, find.byType(ListTile).first);
     await _tap(tester, find.byTooltip('Edit'));
-    final loads = repositories.appointments.listCalls.length;
+    final loads = repositories.appointments.fetchedIds.length;
 
-    repositories.appointments.listFailure = ApiFailure.network;
     await _tap(tester, find.text('Save'));
-    expect(repositories.appointments.listCalls, hasLength(loads + 1));
-    repositories.appointments.listFailure = null;
-    await _tap(tester, find.byTooltip('Back'));
 
-    expect(repositories.appointments.listCalls, hasLength(loads + 2));
+    expect(repositories.appointments.fetchedIds, hasLength(loads + 1));
   });
 
   testWidgets('a failed reload after a save shows only on return', (
@@ -258,6 +254,51 @@ void main() {
     expect(browser.fragment, '#/agenda/new');
     expect(find.text('New appointment'), findsOneWidget);
     expect(find.text(otherUser.name), findsOneWidget);
+  });
+
+  testWidgets('the login returns to the new invoice with its selection', (
+    tester,
+  ) async {
+    final browser = FakeSessionBrowser()..fragment = '#/invoices';
+    final session = SessionEndInterceptor(
+      browser,
+      Dio()..httpClientAdapter = RecordingAdapter(status: 401),
+    );
+    final repositories = _repositories()..edits = session.edits;
+    repositories.invoices.customersToBill = [buildBillableCustomer()];
+    repositories.invoices.appointmentsToBill = [
+      buildBillableAppointment(),
+      buildBillableAppointment(id: 'appointment-2'),
+    ];
+    await pumpApp(tester, size: _tall, repositories: repositories);
+    await _tap(tester, find.text('Invoices'));
+    await _tap(tester, find.byTooltip('New invoice'));
+    await _tap(tester, find.text(customerOne.name));
+    await _tap(tester, find.byType(CheckboxListTile).first);
+    expect(find.text('1 of 2 selected'), findsOneWidget);
+
+    (Dio()
+          ..httpClientAdapter = RecordingAdapter(status: 401)
+          ..interceptors.add(session))
+        .get<void>('http://localhost/api/v1/invoices')
+        .ignore();
+    await tester.pumpAndSettle();
+    expect(browser.reloads, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    browser.fragment = '';
+    final restarted = SessionEndInterceptor(browser, Dio())..restoreLocation();
+    repositories.edits = restarted.edits;
+    await _pumpAt(tester, repositories, browser.fragment.substring(1));
+
+    expect(browser.fragment, '#/invoices/new/$customerId');
+    expect(find.text('1 of 2 selected'), findsOneWidget);
+    expect(
+      tester
+          .widget<CheckboxListTile>(find.byType(CheckboxListTile).first)
+          .value,
+      isFalse,
+    );
   });
 
   testWidgets('a pushed screen left without saving loads the list again', (

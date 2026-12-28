@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
-import '../../data/data_changes.dart';
 import '../../data/service_repository.dart';
 import '../../data/user_repository.dart';
 import '../core/load_status.dart';
@@ -15,15 +14,13 @@ class AppointmentDetailViewModel extends ChangeNotifier
     this.appointmentId,
     this._appointments,
     this._services,
-    this._users, {
-    this._dataChanges,
-  });
+    this._users,
+  );
 
   final String appointmentId;
   final AppointmentRepository _appointments;
   final ServiceRepository _services;
   final UserRepository _users;
-  final DataChanges? _dataChanges;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -99,7 +96,6 @@ class AppointmentDetailViewModel extends ChangeNotifier
   Future<void> _change(Future<Appointment> request) async {
     _reloadFailure = null;
     _appointment = await request;
-    _dataChanges?.announce(DataChange.appointmentStatus);
     notifyListeners();
   }
 }

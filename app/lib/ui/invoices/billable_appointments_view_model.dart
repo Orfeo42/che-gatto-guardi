@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
 import '../../data/invoice_repository.dart';
+import '../../data/session_edits.dart';
 import '../core/calendar.dart';
 import '../core/load_status.dart';
 import '../core/safe_change_notifier.dart';
+import 'invoice_paths.dart';
 
 typedef BillableMonth = ({
   DateTime month,
@@ -18,12 +20,24 @@ class BillableAppointmentsViewModel extends ChangeNotifier
   BillableAppointmentsViewModel(
     this._customerId,
     this._invoices,
-    this._customers,
-  );
+    this._customers, {
+    this._edits,
+  }) {
+    if (_edits?.take(_editsName) case {'excluded': final List<Object?> ids}
+        when ids.every((id) => id is String)) {
+      _excludedIds.addAll(ids.cast<String>());
+    }
+    _edits?.register(
+      _editsName,
+      _selection,
+      address: billableCustomerPath(_customerId),
+    );
+  }
 
   final String _customerId;
   final InvoiceRepository _invoices;
   final CustomerRepository _customers;
+  final SessionEdits? _edits;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -34,6 +48,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
   List<BillableAppointment> _appointments = const [];
   final _excludedIds = <String>{};
   bool _saving = false;
+  bool _created = false;
 
   LoadStatus get status => _status;
   ApiFailure get failure => _failure;
@@ -42,6 +57,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
   String get customerName => _customerName;
   List<BillableAppointment> get appointments => _appointments;
   bool get saving => _saving;
+  String get _editsName => 'new-invoice:$_customerId';
 
   List<BillableAppointment> get _selected => [
     for (final appointment in _appointments)
@@ -102,6 +118,19 @@ class BillableAppointmentsViewModel extends ChangeNotifier
     notifyListeners();
   }
 
+  Map<String, Object?>? _selection() {
+    if (_created || _excludedIds.isEmpty) {
+      return null;
+    }
+    return {'excluded': _excludedIds.toList()};
+  }
+
+  @override
+  void dispose() {
+    _edits?.unregister(_editsName, _selection);
+    super.dispose();
+  }
+
   Future<void> load() {
     _status = LoadStatus.loading;
     notifyListeners();
@@ -124,7 +153,7 @@ class BillableAppointmentsViewModel extends ChangeNotifier
     _error = null;
     notifyListeners();
     try {
-      return await _invoices.generate(
+      final invoice = await _invoices.generate(
         InvoiceGenerateInput(
           customerId: _customerId,
           appointmentIds: [
@@ -133,6 +162,8 @@ class BillableAppointmentsViewModel extends ChangeNotifier
           expectedTotal: total,
         ),
       );
+      _created = true;
+      return invoice;
     } on ApiException catch (error) {
       _error = error;
       await _reloadAfter(error);

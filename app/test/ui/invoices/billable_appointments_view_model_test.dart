@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:cgg_api/generated/exports.dart';
 import 'package:che_gatto_guardi/data/api_exception.dart';
+import 'package:che_gatto_guardi/data/session_edits.dart';
 import 'package:che_gatto_guardi/ui/core/load_status.dart';
 import 'package:che_gatto_guardi/ui/invoices/billable_appointments_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fake_repositories.dart';
+import '../../fake_session_browser.dart';
 
 const _firstId = 'appointment-1';
 const _secondId = 'appointment-2';
@@ -256,5 +258,104 @@ void main() {
 
     expect(viewModel.status, LoadStatus.loaded);
     expect(viewModel.selectedCount, 2);
+  });
+
+  group('across a login', () {
+    late FakeSessionBrowser browser;
+    late SessionEdits edits;
+
+    setUp(() {
+      browser = FakeSessionBrowser();
+      edits = SessionEdits(browser);
+    });
+
+    /// Loads the page again, at the address the login returns to.
+    void reload() {
+      browser.fragment = '#/invoices/new/$customerId';
+      edits = SessionEdits(browser)..takeStored();
+    }
+
+    Future<BillableAppointmentsViewModel> open() async {
+      final viewModel = BillableAppointmentsViewModel(
+        customerId,
+        invoices,
+        customers,
+        edits: edits,
+      );
+      await viewModel.load();
+      return viewModel;
+    }
+
+    test('an unticked appointment is still unticked', () async {
+      final before = await open();
+      before.setSelected(_firstId, selected: false);
+      edits.save();
+      before.dispose();
+      reload();
+
+      final after = await open();
+
+      expect(after.isSelected(_firstId), isFalse);
+      expect(after.selectedCount, 1);
+      expect(browser.storage, isEmpty);
+      after.dispose();
+    });
+
+    test('nothing is stored with every appointment ticked', () async {
+      final viewModel = await open();
+
+      edits.save();
+
+      expect(browser.storage, isEmpty);
+      viewModel.dispose();
+    });
+
+    test('nothing is stored after the invoice was created', () async {
+      final viewModel = await open();
+      viewModel.setSelected(_firstId, selected: false);
+      expect(await viewModel.create(), isNotNull);
+
+      edits.save();
+
+      expect(browser.storage, isEmpty);
+      viewModel.dispose();
+    });
+
+    test(
+      'the selection is stored while the invoice is being created',
+      () async {
+        invoices.generateGate = Completer<void>();
+        final before = await open();
+        before.setSelected(_firstId, selected: false);
+        final creation = before.create();
+
+        edits.save();
+        invoices.generateGate!.complete();
+        await creation;
+        before.dispose();
+        reload();
+        final after = await open();
+
+        expect(after.isSelected(_firstId), isFalse);
+        after.dispose();
+      },
+    );
+
+    test('stored values of another shape are dropped', () async {
+      edits.register(
+        'new-invoice:$customerId',
+        () => {
+          'excluded': [_firstId, 1],
+        },
+        address: '/invoices/new/$customerId',
+      );
+      edits.save();
+      reload();
+
+      final viewModel = await open();
+
+      expect(viewModel.selectedCount, 2);
+      viewModel.dispose();
+    });
   });
 }

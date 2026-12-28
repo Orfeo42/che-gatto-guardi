@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/customer_repository.dart';
-import '../../data/data_changes.dart';
 import '../../data/invoice_repository.dart';
 import '../../data/session_edits.dart';
 import '../../l10n/app_localizations.dart';
@@ -26,13 +25,11 @@ class InvoiceListScreen extends StatefulWidget {
     required this.invoices,
     required this.customers,
     required this.edits,
-    required this.dataChanges,
   });
 
   final InvoiceRepository invoices;
   final CustomerRepository customers;
   final SessionEdits edits;
-  final DataChanges dataChanges;
 
   @override
   State<InvoiceListScreen> createState() => _InvoiceListScreenState();
@@ -45,16 +42,12 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
     edits: widget.edits,
   );
 
-  late final StreamSubscription<DataChange> _writes;
   bool _covered = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load());
-    _writes = widget.dataChanges.stream
-        .where((change) => change == DataChange.invoice)
-        .listen((_) => unawaited(_viewModel.refresh()));
   }
 
   @override
@@ -69,7 +62,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
 
   @override
   void dispose() {
-    unawaited(_writes.cancel());
     _viewModel.dispose();
     super.dispose();
   }

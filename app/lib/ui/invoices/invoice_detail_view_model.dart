@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/api_exception.dart';
 import '../../data/customer_repository.dart';
-import '../../data/data_changes.dart';
 import '../../data/dog_repository.dart';
 import '../../data/invoice_repository.dart';
 import '../core/load_status.dart';
@@ -14,15 +13,13 @@ class InvoiceDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     this.invoiceId,
     this._invoices,
     this._customers,
-    this._dogs, {
-    this._dataChanges,
-  });
+    this._dogs,
+  );
 
   final String invoiceId;
   final InvoiceRepository _invoices;
   final CustomerRepository _customers;
   final DogRepository _dogs;
-  final DataChanges? _dataChanges;
 
   LoadStatus _status = LoadStatus.loading;
   ApiFailure _failure = ApiFailure.server;
@@ -133,7 +130,6 @@ class InvoiceDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     notifyListeners();
     try {
       await _invoices.delete(invoiceId);
-      _dataChanges?.announce(DataChange.invoice);
     } finally {
       _busy = false;
       notifyListeners();
@@ -145,7 +141,6 @@ class InvoiceDetailViewModel extends ChangeNotifier with SafeChangeNotifier {
     notifyListeners();
     try {
       _invoice = await request;
-      _dataChanges?.announce(DataChange.invoice);
     } finally {
       _busy = false;
       notifyListeners();

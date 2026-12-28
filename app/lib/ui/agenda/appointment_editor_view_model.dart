@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import '../../data/address_repository.dart';
 import '../../data/api_exception.dart';
 import '../../data/appointment_repository.dart';
-import '../../data/data_changes.dart';
 import '../../data/service_repository.dart';
 import '../../data/session_edits.dart';
 import '../../data/user_repository.dart';
@@ -77,7 +76,6 @@ class AppointmentEditorViewModel extends ChangeNotifier
     required this.locale,
     DateTime? today,
     this._edits,
-    this._dataChanges,
   }) : _date = dayStart(today ?? DateTime.now()),
        _endDate = dayStart(today ?? DateTime.now()) {
     // Taken at once, so that a failed load does not leave them in the storage,
@@ -100,7 +98,6 @@ class AppointmentEditorViewModel extends ChangeNotifier
   final UserRepository _users;
   final AddressRepository _addresses;
   final SessionEdits? _edits;
-  final DataChanges? _dataChanges;
 
   /// The values as loaded, to tell whether something is unsaved.
   String? _loadedValues;
@@ -710,7 +707,6 @@ class AppointmentEditorViewModel extends ChangeNotifier
         await _appointments.update(appointmentId!, input);
       }
       _saved = true;
-      _dataChanges?.announce(DataChange.appointmentSaved);
     } finally {
       _saving = false;
       notifyListeners();
