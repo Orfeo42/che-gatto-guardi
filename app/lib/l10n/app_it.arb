@@ -118,6 +118,54 @@
   "agendaModeDay": "Giorno",
   "agendaModeWeek": "Settimana",
   "agendaModeList": "Elenco",
+  "agendaModeMonth": "Mese",
+  "agendaFilters": "Filtri",
+  "agendaFiltersActive": "Filtri ({count})",
+  "@agendaFiltersActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agendaFiltersClear": "Rimuovi filtri",
+  "agendaFromToday": "Da oggi, {date}",
+  "@agendaFromToday": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agendaFromDate": "Dal {date}",
+  "@agendaFromDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "agendaPendingBanner": "{count, plural, =1{1 passato da segnare} other{{count} passati da segnare}}",
+  "@agendaPendingBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agendaPendingBack": "Torna all'elenco",
+  "agendaCreateHere": "Crea qui",
+  "agendaDayCount": "{count, plural, =0{nessun appuntamento} =1{1 appuntamento} other{{count} appuntamenti}}",
+  "@agendaDayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agendaRangeUntil": "Fino al",
+  "agendaPendingTitle": "Passati da segnare",
+  "agendaPendingUnavailable": "Impossibile controllare i passati",
   "agendaToday": "Oggi",
   "agendaPrevious": "Precedente",
   "agendaNext": "Successivo",
@@ -125,10 +173,7 @@
   "agendaAssignee": "Assegnatario",
   "agendaAllUsers": "Tutti gli assegnatari",
   "agendaStatus": "Stato",
-  "agendaFilterToMark": "Da segnare",
   "agendaFilterAll": "Tutti",
-  "agendaRangeFrom": "Dal",
-  "agendaRangeTo": "Al",
   "agendaRangeClear": "Rimuovi date",
   "statusScheduled": "Programmato",
   "statusDone": "Completato",
